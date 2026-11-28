@@ -1,13 +1,16 @@
 """Dr. K market-direction shadow model: book examples, rule mechanics, and zero production reach.
 
-Book example bars are NASDAQ Composite daily bars from yfinance (high, low, close, volume).
-Two book examples do not reproduce on this data and are pinned as recorded mismatches
-(user decision 2026-11-22: keep the book's numbers, do not bend rules to the data).
+Book example bars are NASDAQ Composite / S&P 500 daily bars from yfinance. The 2nd-read chart
+examples (pp.322-333) replay ``tests/fixtures/drk_book_nasdaq_spx_2007_2009.csv`` from 2007-09-04
+(the same events as a replay from 1984-11). Examples that do not reproduce on this data are pinned
+as recorded mismatches (user decisions 2026-11-22 and 11-29: keep the book's numbers, do not bend
+rules to the data).
 """
 import ast
-import os
+import csv
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -46,10 +49,9 @@ def _bars(start, end):
 
 
 def _kind(day):
-    bars = {b.date: b for b in _bars("1900", "2100")}
-    days = [d for d, *_ in NASDAQ]
-    prev = bars[days[days.index(day) - 1]]
-    return D.DrkDirection()._classify(bars[day], prev)[0]
+    bars = _bars("1900", "2100")
+    k = [b.date for b in bars].index(day)
+    return D.DrkDirection()._classify(bars[k], bars[k - 1], bars[:k])[0]
 
 
 def test_1998_10_08_down_on_volume_closing_upper_half_starts_rally_not_distribution():
@@ -103,9 +105,16 @@ def _dd(close, vol):
 def test_churn_and_hold_rules():
     m = D.DrkDirection()
     prev = DailyBar("a", 100.0, 100.0, high=100.5, low=99.5)
-    churn = DailyBar("b", 100.15, 130.0, high=100.8, low=99.9)  # +0.15%, volume +30%, close low half
-    assert m._classify(churn, prev)[0] == "churn"
-    assert D.DrkDirection(D.DrkConfig(churn=False))._classify(churn, prev)[0] is None
+    hist = [prev] * 20                                           # average range 1.0
+    churn = DailyBar("b", 100.05, 130.0, high=100.8, low=99.7)  # +0.05%, volume +30%, range 1.1, pos 0.32
+    assert m._classify(churn, prev, hist)[0] == "churn"
+    assert D.DrkDirection(D.DrkConfig(churn=False))._classify(churn, prev, hist)[0] is None
+    narrow = DailyBar("b", 100.05, 130.0, high=100.4, low=99.8)  # range 0.6 < average
+    assert m._classify(narrow, prev, hist)[0] is None
+    up_01 = DailyBar("b", 100.15, 130.0, high=100.8, low=99.7)   # +0.15%: not "under 0.1%"
+    assert m._classify(up_01, prev, hist)[0] is None
+    lower_wick = DailyBar("b", 100.05, 130.0, high=100.2, low=99.0)  # pos 0.88
+    assert m._classify(lower_wick, prev, hist)[0] is None
 
     rows = _flat() + [_dd(99.0, 120.0), (98.5, 110.0, 99.2, 98.4), _dd(98.0, 130.0), (98.6, 100, 98.7, 98.0)]
     bars = _seq(rows)
@@ -175,13 +184,121 @@ def test_buy_invalid_next_day_low():
     assert "buy_invalid_next_day_low" in rec[6]["events"] and rec[6]["state"] == D.CASH
 
 
-def test_first_distribution_day_after_buy_excluded_without_reset():
+def test_first_distribution_day_after_buy_counts_but_is_not_ready_day():
     rows = _rally_to_buy() + [(98.5, 100, 98.9, 96.6), _dd(98.0, 160.0), _dd(97.5, 170.0)]
     rec = D.replay(_seq(rows), D.DrkConfig(start_state=D.CASH))
-    assert "dd_first_after_buy_excluded" in rec[7]["events"]
+    assert {"dd_counted", "dd_first_after_buy_not_ready"} <= set(rec[7]["events"])
     assert "dd_counted" in rec[8]["events"]
     # No reset at the buy: the count keeps any pre-signal distribution days inside the window.
-    assert rec[8]["dd_count"] == rec[5]["dd_count"] + 1
+    assert rec[8]["dd_count"] == rec[5]["dd_count"] + 2
+    five = D.replay(_seq(rows), D.DrkConfig(start_state=D.CASH, sell_ready_count=1))
+    assert "sell_ready" not in rec[7]["events"] and "sell_ready" not in five[7]["events"]
+    assert "sell_ready" in five[8]["events"]
+
+
+def test_gap_up_buy_invalid_under_pre_gap_close():
+    rows = _rally_to_buy() + [(98.6, 100, 99.0, 97.0), (96.1, 100, 97.5, 96.0)]
+    bars = _seq(rows)
+    bars[5] = SimpleNamespace(**vars(bars[5]), open=96.9)       # open over the prior high 96.6
+    rec = D.replay(bars, D.DrkConfig(start_state=D.CASH))
+    assert "follow_through_buy" in rec[5]["events"] and rec[6]["state"] == D.INVESTED
+    assert "buy_invalid_gap" in rec[7]["events"] and rec[7]["state"] == D.CASH   # 96.1 < 96.3
+    plain = D.replay(_seq(rows), D.DrkConfig(start_state=D.CASH))                 # no open: no rule
+    assert plain[7]["state"] == D.INVESTED
+
+
+def test_shallow_undercut_keeps_rally_count():
+    rows = [(100.0, 100, 101, 99), (98.0, 100, 98.5, 97.5), (98.5, 100, 99, 97.8),
+            (98.6, 100, 99, 98.0), (98.0, 100, 98.6, 97.0), (98.4, 100, 98.7, 97.6)]
+    deep = [(100.0, 100, 101, 99), (90.0, 100, 90.5, 89.5), (90.5, 100, 91, 89.8),
+            (90.6, 100, 91, 90.0), (90.0, 100, 90.6, 89.0), (90.4, 100, 90.7, 89.6)]
+    shallow = D.replay(_seq(rows), D.DrkConfig(start_state=D.CASH))
+    # Day 1 is bar 0 (first low, close mid-range); bar 4 undercuts by 4.0% from the 101 high.
+    assert "rally_undercut_shallow" in shallow[4]["events"] and shallow[5]["rally_day"] == 6
+    fail = D.replay(_seq(deep), D.DrkConfig(start_state=D.CASH))       # 89.0 is 11.9% under 101
+    assert "rally_fail" in fail[4]["events"] and fail[5]["rally_day"] == 2   # restarted on bar 4
+
+
+def test_second_index_joins_follow_through():
+    nq = _seq([(100.0, 100, 101, 99), (95.0, 100, 96, 94.5), (96.0, 100, 96.5, 95.0),
+               (96.2, 90, 96.5, 95.5), (96.3, 90, 96.6, 95.6), (97.5, 150, 97.6, 96.4)])  # +1.25%
+    sp = _seq(_rally_to_buy())                                                            # +2.08%
+    assert D.replay(nq, D.DrkConfig(start_state=D.CASH))[5]["state"] == D.CASH
+    dual = D.replay(nq, D.DrkConfig(start_state=D.CASH), sp)
+    assert "follow_through_buy" in dual[5]["events"] and dual[5]["state"] == D.INVESTED
+
+
+# --- book chart examples, 2nd read (pp.322-333) ---------------------------------
+
+def _book():
+    path = ROOT / "tests" / "fixtures" / "drk_book_nasdaq_spx_2007_2009.csv"
+    rows = list(csv.DictReader(path.open()))
+
+    def bars(p):
+        return [SimpleNamespace(date=r["date"], open=float(r[p + "_open"]), high=float(r[p + "_high"]),
+                                low=float(r[p + "_low"]), close=float(r[p + "_close"]),
+                                volume=float(r[p + "_volume"])) for r in rows]
+    nq, sp = bars("nq"), bars("sp")
+    cfg = D.DrkConfig(event_dates=D.event_dates([b.date for b in nq], "us"))
+    return nq, {r["date"]: r for r in D.replay(nq, cfg, sp)}
+
+
+BOOK = None
+
+
+def _rec(day):
+    global BOOK
+    if BOOK is None:
+        BOOK = _book()
+    return BOOK[1][day]
+
+
+@pytest.mark.parametrize("day", ["2009-03-12", "2009-09-16", "2009-10-06"])
+def test_book_follow_through_days(day):
+    assert "follow_through_buy" in _rec(day)["events"]
+
+
+@pytest.mark.parametrize("day", ["2009-04-22", "2009-04-30", "2009-05-06", "2009-06-26", "2009-09-18",
+                                 "2008-06-12"])
+def test_book_not_distribution(day):
+    assert _rec(day)["dd_kind"] is None
+
+
+@pytest.mark.parametrize("day", ["2008-05-14", "2008-05-16"])
+def test_book_distribution(day):
+    assert "dd_counted" in _rec(day)["events"]
+
+
+def test_book_2008_01_gap_buy_ready_invalid_then_sell():
+    assert "follow_through_buy" in _rec("2007-12-21")["events"]          # gap-up signal
+    assert {"sell_ready", "buy_invalid_gap"} <= set(_rec("2008-01-02")["events"])
+    assert _rec("2008-01-02")["dd_count"] == 5
+    assert "sell_signal" in _rec("2008-01-03")["events"]
+
+
+def test_book_recorded_mismatches():
+    # 2009-08-28 distribution: close position 0.27 on this data (needs <= 0.25).
+    assert _rec("2009-08-28")["dd_kind"] is None
+    # 2008-06-12 sell from the 06-11 ready day: replay is already CASH (05-23 sell, 06-06 invalid)
+    # and 06-11 volume is down 0.75% here, so 06-11 is no distribution day.
+    assert _rec("2008-06-11")["dd_kind"] is None and _rec("2008-06-11")["state"] == D.CASH
+    # 2008-09-25 not an FTD (book: both under 1.5%): S&P closes +1.97% here, so it signals (and is
+    # invalidated the next day).
+    assert "follow_through_buy" in _rec("2008-09-25")["events"]
+    assert "buy_invalid_next_day_low" in _rec("2008-09-26")["events"]
+    # 2008-10-10 sell void: the bar meets the rule (upper half, 250-session record volume), but the
+    # replay is in CASH since 09-26 with no ready day, so there is nothing to void.
+    nq, recs = BOOK if BOOK else _book()
+    k = [b.date for b in nq].index("2008-10-10")
+    assert D.DrkDirection()._climax_support(nq[k], nq[:k])
+    assert recs["2008-10-10"]["state"] == D.CASH and "sell_void_climax_volume" not in recs["2008-10-10"]["events"]
+
+
+def test_climax_volume_voids_ready_break():
+    rows, c = _five_dd()
+    rows.append((c - 0.1, 1000.0, c + 0.5, c - 1.5))   # low break, close upper half, record volume
+    rec = D.replay(_seq(rows))
+    assert "sell_void_climax_volume" in rec[10]["events"] and rec[10]["state"] == D.INVESTED
 
 
 def test_event_dates_calendar():

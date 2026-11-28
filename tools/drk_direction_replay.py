@@ -1,11 +1,12 @@
 """Replay the Dr. K shadow model against the production Market Pulse on one index (offline, read-only).
 
-Input is a CSV with date, high, low, close, volume (any case); fetch data elsewhere. Output is a
+Input is a CSV with date, open, high, low, close, volume (any case; open optional); fetch data
+elsewhere. ``--second-csv`` adds the second index (S&P 500) to the follow-through check. Output is a
 JSON summary (and the per-day disagreement list) for the research report. Nothing here is used by
 production; see cores/drk_market_direction.py.
 
     python tools/drk_direction_replay.py --csv nasdaq.csv --market us --out out.json \
-        [--start 1974-07-01] [--book-window 1974-07-01:2009-12-31]
+        [--second-csv spx.csv] [--start 1974-07-01] [--book-window 1974-07-01:2009-12-31]
 """
 
 from __future__ import annotations
@@ -13,7 +14,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) != sys.path[0]:
@@ -26,6 +29,11 @@ from cores.market_pulse import CORRECTION, DailyBar, MarketPulse  # noqa: E402
 from cores.regime_policy import _df_to_bars  # noqa: E402
 
 
+@dataclass(frozen=True)
+class OpenBar(DailyBar):
+    open: Optional[float] = None    # gap-up rule only; production DailyBar has no open
+
+
 def load_bars(path: str, start: str | None):
     df = pd.read_csv(path)
     df.columns = [c.strip().lower() for c in df.columns]
@@ -33,7 +41,9 @@ def load_bars(path: str, start: str | None):
     df = df.set_index("date").sort_index()
     if start:
         df = df[df.index >= start]
-    return _df_to_bars(df, "close", "volume", DailyBar)
+    opens = df["open"] if "open" in df.columns else None
+    return [OpenBar(**asdict(b), open=(float(opens[b.date]) if opens is not None and opens[b.date] > 0 else None))
+            for b in _df_to_bars(df, "close", "volume", DailyBar)]
 
 
 def equity_stats(bars, invested):
@@ -98,18 +108,20 @@ def main(argv=None) -> int:
     ap.add_argument("--csv", required=True)
     ap.add_argument("--market", choices=("us", "kr"), required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--second-csv", help="second index for the FTD (book: S&P 500)")
     ap.add_argument("--start")
     ap.add_argument("--book-window", help="START:END for the book backtest comparison")
     args = ap.parse_args(argv)
 
     bars = load_bars(args.csv, args.start)
+    second = load_bars(args.second_csv, args.start) if args.second_csv else None
     dates = [b.date for b in bars]
     pulse = MarketPulse()
     pulse_states = [pulse.feed(b) for b in bars]
     pulse_corr = [s == CORRECTION for s in pulse_states]
     events = D.event_dates(dates, args.market)
 
-    out = {"csv": args.csv, "market": args.market, "first": dates[0], "last": dates[-1],
+    out = {"csv": args.csv, "second_csv": args.second_csv, "market": args.market, "first": dates[0], "last": dates[-1],
            "sessions": len(bars), "event_days": len(events),
            "pulse": {"correction_pct": round(sum(pulse_corr) / len(bars) * 100, 1),
                      **equity_stats(bars, [not c for c in pulse_corr])},
@@ -117,7 +129,7 @@ def main(argv=None) -> int:
     runs = [(name, False) for name in D.FTD_THRESHOLDS] + [("fixed_1.5", True)]  # low-day option: default only
     for name, low_day in runs:
         cfg = D.DrkConfig(ftd_threshold=name, low_day_is_day1=low_day, event_dates=events)
-        recs = D.replay(bars, cfg)
+        recs = D.replay(bars, cfg, second)
         cash = [r["state"] == D.CASH for r in recs]
         years = len(bars) / 252
         ev = [e for r in recs for e in r["events"]]
