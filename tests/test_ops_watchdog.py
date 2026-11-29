@@ -427,3 +427,15 @@ def test_summary_and_notice_only_alerts_are_off_by_default(tmp_path, monkeypatch
     _write(tmp_path, log, notice.replace("10:01", "10:20").replace("odd", "strange"))
     W.run(datetime(2026, 10, 22, 10, 21, tzinfo=KST), state_path=state, sender=send)
     assert "something strange happened" in sent[-1]                       # notices are back when switched on
+
+
+def test_us_reentry_deadline_skips_early_close(monkeypatch):
+    # 2026-11-27 NYSE closed at 13:00 ET; the 15:30 ET run found no session (no summary) -> no stale alert.
+    monkeypatch.setattr(W, "_is_session", lambda market, day: day.weekday() < 5)
+    jobs = [j for j in W.JOBS if j.key == "reentry_us"]
+    state = {"started": "2026-11-20T08:00:00+09:00", "last_run": {"reentry_us": "2026-11-26T05:30:00+09:00"}}
+    early = datetime(2026, 11, 28, 6, 0, tzinfo=KST)                       # 16:00 ET on 2026-11-27
+    assert W.stale_jobs(state, early, jobs=jobs) == []
+    state["last_run"]["reentry_us"] = "2026-11-24T05:30:00+09:00"
+    normal = datetime(2026, 11, 26, 6, 0, tzinfo=KST)                      # 16:00 ET on 2026-11-25 (full day)
+    assert [j.key for j, _, _ in W.stale_jobs(state, normal, jobs=jobs)] == ["reentry_us"]

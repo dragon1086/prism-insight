@@ -461,6 +461,8 @@ def section_leaders(a: Analysis) -> str:
              f"- 보유 {len(holding)}종목 중 진입 후 +{LEADER_PCT:.0f}% 이상 오른 종목은 {held_leaders}개입니다."]
     if not leaders:
         lines.append(f"- 최근 {a.weeks}주 진입 종목 가운데 +{LEADER_PCT:.0f}% 이상 오른 종목은 아직 없습니다.")
+    else:
+        lines.append(f"- 최근 {a.weeks}주 진입 종목 가운데 +{LEADER_PCT:.0f}% 이상 오른 종목은 청산 포함 {len(leaders)}개입니다.")
     for t in leaders[:TOP_ROWS]:
         state = (f"보유 중 {_p(t.ret)}, 비중 {t.fraction:.0%}" if t.is_open
                  else f"{_md(t.sell_date)} 청산 {_p(t.ret)}({_exit_cause(t)})")
@@ -640,7 +642,8 @@ def main(argv=None) -> int:
     parser.add_argument("--weeks", type=int, default=8)
     parser.add_argument("--as-of", help="YYYY-MM-DD (default: today in KST)")
     parser.add_argument("--db", default=os.getenv("STOCK_TRACKING_DB") or str(ROOT / "stock_tracking_db.sqlite"))
-    parser.add_argument("--max-price-calls", type=int, default=80, help="price lookups per market")
+    parser.add_argument("--max-price-calls", type=int, default=250,   # US 8-week needs ~130 tickers (11/29: 80 left 52 unpriced)
+                        help="price lookups per market")
     parser.add_argument("--no-prices", action="store_true", help="skip price lookups (DB fields only)")
     parser.add_argument("--dry-run", action="store_true", help="print only, never send to Telegram")
     args = parser.parse_args(argv)

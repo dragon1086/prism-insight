@@ -14,7 +14,7 @@ order, like the research (entry and exit at the next session's open). Per accoun
    -3x product so exposure matches the -2x research. Only families whose payoff was validated in
    the one-slot study (S18/S19) order; the other KR recorders stay virtual.
 
-Shared pool (KR, ``INVERSE_LANE_POOL_KR=<slots per product>``, default off): instead of the lane's own
+Shared pool (``INVERSE_LANE_POOL_KR`` / ``INVERSE_LANE_POOL_US`` ``=<slots per product>``, default off; US keeps three sectors): instead of the lane's own
 slot, each product is bought with that many of the stock account's slots and only while the account's
 holdings (cost / slot amount, inverse included) leave them free; a full or unreadable account is a
 recorded reject (NO_FREE_SLOT / SLOT_USAGE_UNKNOWN). The stock trackers do not count the inverse row.
