@@ -62,3 +62,10 @@ def test_rules_live_since_20261121():
 def test_market_band_switches_20261128():
     """Widened trail per market (KR bull, US non-bull) behind switches; engine sets sl_hibc (KR, PEAK=high) / sl_bwo (US)."""
     assert (sell.WIDE_DROP_BULL, sell.WIDE_DROP_WEAK) == (0.90, 0.93), WHY
+
+
+def test_core_hold_cap_20261130():
+    """Core long-term seats: default 2, per-market override CORE_HOLD_CAP_BY_MARKET (0 = no promotion); engine ops_now.CORE_CAP."""
+    from prism_core import core_hold
+    assert core_hold.CAP == 2, WHY
+    assert "CORE_HOLD_CAP_BY_MARKET" in (ROOT / "prism_core" / "core_hold_live.py").read_text(encoding="utf-8"), WHY

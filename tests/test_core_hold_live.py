@@ -212,6 +212,41 @@ def test_promotion_within_the_cap_and_skips_kept_proven(live, tmp_path, monkeypa
     assert not [a for a in again if a["action"] in ("promoted", "cap_skipped")]                 # no replacement
 
 
+def test_cap_by_market_switch(live, tmp_path, monkeypatch):
+    """CORE_HOLD_CAP_BY_MARKET: a wider cap seats what the default skips; 0 promotes nothing and marks nothing skipped."""
+    monkeypatch.setattr(L, "_emit", lambda *a, **k: None)
+    bars = _trend(300)
+    first = bars[240]["close"] / 1.35
+    proven = json.dumps({C.SCENARIO_KEY: {"version": L.LIVE_VERSION, "status": L.PROVEN,
+                                          "proven_on": bars[270]["date"], "entry_first": first}})
+    core = json.dumps({C.SCENARIO_KEY: {"version": L.LIVE_VERSION, "status": L.CORE, "entry_first": 10.0,
+                                        "promoted_on": "2026-01-01"}})
+    rows = [_row(1, "OLD", bars, 100, 10.0, core, 10.0), _row(2, "AAA", bars, 240, first, proven, first),
+            _row(3, "BBB", bars, 241, first * 1.004, proven, first)]
+    keyed = {f"{t}|{bars[i]['date']} 23:30": bars for t, i in (("OLD", 100), ("AAA", 240), ("BBB", 241))}
+
+    def promoted(env, market="US"):
+        if env is None:
+            monkeypatch.delenv("CORE_HOLD_CAP_BY_MARKET", raising=False)
+        else:
+            monkeypatch.setenv("CORE_HOLD_CAP_BY_MARKET", env)
+        path = tmp_path / f"{market}-{env}"
+        path.mkdir()
+        conn = _db(path, rows)
+        actions = L.apply_live(conn, market, keyed)
+        return (sorted((a["action"], a["ticker"]) for a in actions if a["action"] in ("promoted", "cap_skipped")),
+                _rows(conn))
+
+    assert (L.cap("KR"), L.cap("US")) == (C.CAP, C.CAP) == (2, 2)
+    assert promoted(None)[0] == [("cap_skipped", "BBB"), ("promoted", "AAA")]
+    assert promoted("KR=0, us=6")[0] == [("promoted", "AAA"), ("promoted", "BBB")]      # the other market's 0 is ignored
+    kinds, stored = promoted("US=0,KR=6")
+    assert kinds == [] and stored[1][0]["status"] == L.CORE                              # an existing core holding stays
+    assert all(stored[i][0]["status"] == L.PROVEN and "promotion_skipped" not in stored[i][0] for i in (2, 3))
+    monkeypatch.setenv("CORE_HOLD_CAP_BY_MARKET", "US=six,KR=-3")
+    assert (L.cap("US"), L.cap("KR")) == (C.CAP, 0)
+
+
 def test_apply_live_does_nothing_while_off(tmp_path, monkeypatch):
     monkeypatch.delenv("CORE_HOLD_LIVE_ENABLED", raising=False)
     bars = _trend(300)
