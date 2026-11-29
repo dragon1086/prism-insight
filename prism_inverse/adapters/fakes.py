@@ -50,6 +50,7 @@ class FakeBroker:
         self.orders: list[tuple] = []
         self.holdings: dict[str, tuple[int, Optional[float]]] = {}
         self.unavailable = False
+        self.used = 0.0   # slots the stock holdings take (shared pool)
 
     def buy_next_open(self, product, amount, exchange, ref_price):
         self.orders.append(("BUY", product, amount, exchange, ref_price))
@@ -65,6 +66,11 @@ class FakeBroker:
         if self.unavailable:
             raise Unavailable("balance query failed")
         return self.holdings.get(product)
+
+    def used_slots(self):
+        if self.unavailable:
+            raise Unavailable("balance query failed")
+        return self.used
 
 
 class _Order:

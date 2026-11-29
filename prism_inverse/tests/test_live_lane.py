@@ -9,8 +9,8 @@ from prism_inverse.adapters.registry import load_us_inverse, load_us_sectors
 from prism_inverse.adapters.sqlite_store import SqliteStore
 from prism_inverse.app.live_cycle import kr_product_map, run_live, us_product_map
 from prism_inverse.app.signals_cycle import FAMILY_MAP
-from prism_inverse.domain.lane import (CLOSED, OPEN, ORDERED_BUY, ORDERED_SELL, REJECTED, KR_LANE, US_LANE, LivePosition,
-                                       Product, plan_entries)
+from prism_inverse.domain.lane import (CLOSED, OPEN, ORDERED_BUY, ORDERED_SELL, REJECTED, KR_LANE, KR_POOL_LANE, US_LANE,
+                                       LivePosition, Pool, Product, plan_entries)
 from prism_inverse.domain.virtual import PENDING_ENTRY, PENDING_EXIT, VirtualTrade
 
 D = [date(2026, 11, 10) + timedelta(days=i) for i in range(6)]
@@ -139,6 +139,34 @@ def test_us_live_splits_the_slot_in_three_and_sizes_minus_three_x_at_two_thirds(
     r = run_live("US", D[1], [_t("US_2BR_XLK", D[1], "XLK", "XLK")] + [_t(f"US_2BR_{s}", D[0], s, s, status=OPEN) for s in ("GDX",)],
                  pm, US_LANE, [FakeBroker("us2", 3000.0)], store, events, lambda p: None)
     assert [p for p in r.positions if p.account == "us2"][0].error == "MISSING_REF_PRICE"
+
+
+def test_kr_shared_pool_buys_one_slot_per_product_only_while_the_stock_account_has_room(monkeypatch):
+    """H-1129 (2026-11-29): the inverse product takes stock-account slots; a full or unreadable account never buys."""
+    pm, two = kr_product_map(), lambda d: [_t("KQ_X10", d), _t("K200_SEMI", d, "252670", "069500")]
+    b = FakeBroker("acct", 1_000_000); b.used = 6.5                       # room for both: a full slot each, not split
+    r = run_live("KR", D[0], two(D[0]), pm, KR_POOL_LANE, [b], MemoryStore(), FakeEvents(), pool=Pool(1.0))
+    assert b.orders == [("BUY", "252670", 1_000_000, None, None), ("BUY", "251340", 1_000_000, None, None)]
+    assert [p.status for p in r.positions] == [ORDERED_BUY, ORDERED_BUY]
+    b = FakeBroker("acct", 1_000_000); b.used = 8.5                       # one slot left: the second order of the run is refused
+    r = run_live("KR", D[0], two(D[0]), pm, KR_POOL_LANE, [b], MemoryStore(), FakeEvents(), pool=Pool(1.0))
+    assert [o[1] for o in b.orders] == ["252670"]
+    assert [(p.status, (p.error or "")[:12]) for p in r.positions] == [(ORDERED_BUY, ""), (REJECTED, "NO_FREE_SLOT")]
+    b = FakeBroker("acct", 1_000_000); b.used = 9.5                       # counterexample: a full stock book -> no inverse
+    r = run_live("KR", D[0], two(D[0]), pm, KR_POOL_LANE, [b], MemoryStore(), FakeEvents(), pool=Pool(1.0))
+    assert b.orders == [] and all(p.status == REJECTED and p.error.startswith("NO_FREE_SLOT") for p in r.positions)
+    b = FakeBroker("acct", 1_000_000); b.unavailable = True               # unknown usage is not "free"
+    r = run_live("KR", D[0], [_t("KQ_X10", D[0])], pm, KR_POOL_LANE, [b], MemoryStore(), FakeEvents(), pool=Pool(1.0))
+    assert b.orders == [] and r.positions[0].error == "SLOT_USAGE_UNKNOWN"
+    b = FakeBroker("acct", 1_000_000); b.used = 7.0                       # two slots per product
+    run_live("KR", D[0], [_t("KQ_X10", D[0])], pm, KR_POOL_LANE, [b], MemoryStore(), FakeEvents(), pool=Pool(2.0))
+    assert b.orders == [("BUY", "251340", 2_000_000, None, None)]
+    b = FakeBroker("acct", 1_000_000); b.used = 9.9                       # pool off: the lane's own slot, as before
+    run_live("KR", D[0], two(D[0]), pm, KR_LANE, [b], MemoryStore(), FakeEvents())
+    assert b.orders == [("BUY", "252670", 1_000_000, None, None)]
+    import tools.run_inverse_signals as runner
+    for raw, want in (("", 0.0), ("1", 1.0), ("2", 2.0), ("x", 0.0), ("-1", 0.0)):
+        monkeypatch.setenv("INVERSE_LANE_POOL_KR", raw); assert runner.pool_slots("KR") == want
 
 
 def test_sqlite_live_positions_round_trip(tmp_path):

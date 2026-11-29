@@ -55,6 +55,15 @@ class KrBroker:
         row = next((r for r in rows if r.get("stock_code") == product), None)
         return (int(row["quantity"]), row.get("avg_price")) if row else None
 
+    def used_slots(self) -> float:
+        ok, rows = self.t._get_portfolio_checked()
+        if not ok:
+            raise Unavailable("KR balance query was not authoritative")
+        try:
+            return sum(float(r["quantity"]) * float(r["avg_price"]) for r in rows) / self.slot_amount
+        except (KeyError, TypeError, ValueError) as exc:   # a row without cost: usage is unknown, not zero
+            raise Unavailable(f"KR holding cost missing: {type(exc).__name__}") from exc
+
 
 class UsBroker:
     def __init__(self, account_name: str):
