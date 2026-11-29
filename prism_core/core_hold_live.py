@@ -12,8 +12,8 @@ observer tools/run_core_hold_observer.py; e1 = the first buy fill, entry session
   (the trend-exit loop and the batch act on the pending exit), or the price at e1 (stop_loss = e1, the
   intraday hard stop); an official corporate event still sells;
 - CORE: promotion (session >= 40, close >= 1.30 x e1, close > MA50 > MA200, MA200 rising over 20 sessions,
-  close <= 1.4 x MA50, no exit pending), at most CAP per market (rank = steady-leader score, no
-  replacement). Sells: a close below MA200 sets stop_loss to that day's low (the next session's low
+  close <= 1.4 x MA50, no exit pending), at most cap(market) per market (rank = steady-leader score, no
+  replacement; CORE_HOLD_CAP_BY_MARKET overrides core_hold.CAP, 0 = no promotion in that market). Sells: a close below MA200 sets stop_loss to that day's low (the next session's low
   under it sells, intraday hard stop), or the price at e1. The regime is recorded at the promotion.
 Sales record exit_kind proven_exit / core_exit (never the re-entry watch's stop-out).
 """
@@ -56,6 +56,22 @@ def enabled(market):
         return False
     markets = {m.strip().upper() for m in os.getenv("CORE_HOLD_LIVE_MARKETS", "KR,US").split(",") if m.strip()}
     return str(market).upper() in markets
+
+
+def cap(market):
+    """Core seats for the market: CORE_HOLD_CAP_BY_MARKET (e.g. "KR=0,US=6"), else core_hold.CAP.
+
+    0 means no promotion: the holding stays PROVEN and is not marked skipped, so a later rollback can promote it.
+    """
+    for part in os.getenv("CORE_HOLD_CAP_BY_MARKET", "").split(","):
+        name, _, value = part.partition("=")
+        if name.strip().upper() == str(market).upper():
+            try:
+                return max(int(value), 0)
+            except ValueError:
+                _LOG.warning("CORE_HOLD_CAP_BY_MARKET has a non-integer seat count for %s; using %s", market, C.CAP)
+                return C.CAP
+    return C.CAP
 
 
 def _load(scenario):
@@ -394,7 +410,7 @@ def apply_live(conn, market, bars_by_key, *, regimes=None, now=None, alert=None)
                 written = _write(conn, market, row["id"], _set_last(last))
                 if written:
                     s["block"] = written[1]
-    # 3. promotion: PROVEN, no exit pending, not skipped, eligible today; CAP per market by ticker
+    # 3. promotion: PROVEN, no exit pending, not skipped, eligible today; cap(market) seats by ticker
     held = {s["row"]["ticker"] for s in state.values() if s["block"] and s["block"]["status"] == CORE}
     held |= {row["ticker"] for row in rows if record(row["scenario"])}
     candidates = {}
@@ -408,8 +424,9 @@ def apply_live(conn, market, bars_by_key, *, regimes=None, now=None, alert=None)
             share, ret = C.rank_inputs(s["bars"], s["i"])
             candidates.setdefault(s["row"]["ticker"], {"ticker": s["row"]["ticker"], "share": share, "ret": ret,
                                                        "view": view_, "states": []})["states"].append(s)
-    ranked = C.rank(list(candidates.values()))
-    free = max(C.CAP - len(held), 0)
+    seats = cap(market)
+    ranked = C.rank(list(candidates.values())) if seats else []
+    free = max(seats - len(held), 0)
     for n, cand in enumerate(ranked):
         seat = n < free
         for s in cand["states"]:
