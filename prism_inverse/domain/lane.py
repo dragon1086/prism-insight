@@ -24,6 +24,15 @@ class LaneRules:
 
 
 KR_LANE, US_LANE = LaneRules(slots=1, timeout_days=21), LaneRules(slots=3, timeout_days=35)   # virtual max hold 10 / 20 sessions
+KR_POOL_LANE = LaneRules(slots=2, timeout_days=21)   # shared pool: one position per KR product (251340, 252670)
+
+
+@dataclass(frozen=True)
+class Pool:
+    """Shared stock pool (H-1129-inverse-kr-pool, user decision 2026-11-29): an inverse product is bought with the
+    stock account's own slots, ``per_product`` slots each, only while the account's holdings leave that much free."""
+    per_product: float = 1.0
+    max_slots: float = 10.0   # MAX_SLOTS of the stock trackers
 
 
 @dataclass(frozen=True)

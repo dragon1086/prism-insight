@@ -14,6 +14,11 @@ order, like the research (entry and exit at the next session's open). Per accoun
    -3x product so exposure matches the -2x research. Only families whose payoff was validated in
    the one-slot study (S18/S19) order; the other KR recorders stay virtual.
 
+Shared pool (KR, ``INVERSE_LANE_POOL_KR=<slots per product>``, default off): instead of the lane's own
+slot, each product is bought with that many of the stock account's slots and only while the account's
+holdings (cost / slot amount, inverse included) leave them free; a full or unreadable account is a
+recorded reject (NO_FREE_SLOT / SLOT_USAGE_UNKNOWN). The stock trackers do not count the inverse row.
+
 Nothing here runs unless ``INVERSE_LANE_LIVE_MARKETS`` names the market (tools/run_inverse_signals.py).
 """
 
@@ -26,7 +31,7 @@ from typing import Callable, Mapping, Optional, Sequence
 from prism_inverse.app.cycle import trace_id
 from prism_inverse.app.signals_cycle import FAMILY_MAP, us_family
 from prism_inverse.domain.lane import (CLOSED, OPEN, ORDERED_BUY, ORDERED_SELL, REJECTED, LaneRules, LivePosition,
-                                       Product, plan_entries)
+                                       Pool, Product, plan_entries)
 from prism_inverse.domain.virtual import PENDING_ENTRY, VirtualTrade
 from prism_inverse.ports import Broker, EventSink, LiveStore, Unavailable
 
@@ -51,9 +56,11 @@ class LiveResult:
 
 def run_live(market: str, day: date, trades: Sequence[VirtualTrade], product_map: Mapping[str, Product],
              rules: LaneRules, brokers: Sequence[Broker], store: LiveStore, events: EventSink,
-             ref_price: Callable[[Product], Optional[float]] = lambda p: None) -> LiveResult:
+             ref_price: Callable[[Product], Optional[float]] = lambda p: None, pool: Optional[Pool] = None) -> LiveResult:
     """``trades``: the market's virtual trades after today's recorder run. ``ref_price``: last close of a
-    product, needed for a US reserved buy (limit order); None skips the entry and records why."""
+    product, needed for a US reserved buy (limit order); None skips the entry and records why.
+    ``pool``: buy each product with ``pool.per_product`` of the stock account's slots, and only while the
+    account's holdings leave that much free (unknown usage never buys)."""
     out, by_id = LiveResult(), {t.trade_id: t for t in trades}
     for broker in brokers:
         positions = {p.position_id: p for p in store.live_positions(market) if p.account == broker.name}
@@ -99,6 +106,7 @@ def run_live(market: str, day: date, trades: Sequence[VirtualTrade], product_map
             save(replace(p, status=ORDERED_SELL, exit_reason=reason, exit_ordered=day, exit_order_no=r.order_no if r.ok else p.exit_order_no,
                          error=None if r.ok else f"SELL_FAILED: {r.message}"), "inverse.live_order", side="SELL", ok=r.ok)
 
+        ordered = 0.0   # slots ordered earlier in this run (not in the broker's holdings yet)
         cands = [(t, product_map[t.family]) for t in trades
                  if t.status == PENDING_ENTRY and t.signal_date == day and t.family in product_map]
         for t, prod in plan_entries(rules, list(positions.values()), cands, lambda c: (c[0].underlying, c[0].family)):
@@ -106,12 +114,25 @@ def run_live(market: str, day: date, trades: Sequence[VirtualTrade], product_map
             if pid in positions:
                 continue                                       # a re-run of the same day never orders twice
             amount = broker.slot_amount / rules.slots * prod.size_factor
+            if pool:
+                need = pool.per_product * prod.size_factor
+                try:
+                    used = broker.used_slots() + ordered
+                except Unavailable:
+                    used = None
+                if used is None or used + need > pool.max_slots + 1e-9:
+                    why = "SLOT_USAGE_UNKNOWN" if used is None else f"NO_FREE_SLOT: used={used:.2f} need={need:.2f} max={pool.max_slots:g}"
+                    save(LivePosition(pid, broker.name, market, t.trade_id, t.family, prod.code, status=REJECTED, opened=day,
+                                      closed=day, error=why), "inverse.live_reject")
+                    continue
+                amount = broker.slot_amount * need
             ref = ref_price(prod)
             if market == "US" and ref is None:
                 save(LivePosition(pid, broker.name, market, t.trade_id, t.family, prod.code, status=REJECTED, opened=day,
                                   closed=day, error="MISSING_REF_PRICE"), "inverse.live_reject")
                 continue
             r = broker.buy_next_open(prod.code, amount, prod.exchange, ref)
+            ordered += need if pool and r.ok else 0.0
             save(LivePosition(pid, broker.name, market, t.trade_id, t.family, prod.code,
                               status=ORDERED_BUY if r.ok else REJECTED, opened=day, order_no=r.order_no,
                               closed=None if r.ok else day, error=None if r.ok else f"BUY_FAILED: {r.message}"),

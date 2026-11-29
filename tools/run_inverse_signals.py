@@ -10,6 +10,8 @@ separate, user-approved server step.
 Live lane (S5): ``INVERSE_LANE_LIVE_MARKETS=KR,US`` (default empty) runs the live cycle after the
 recorder in observe mode only: next-open reserved orders on every configured real account, one
 account slot (KR one position at a time, US three sectors). ``--dry-run`` never orders.
+``INVERSE_LANE_POOL_KR=1`` (default off) switches KR to the shared pool: each inverse product takes that
+many of the stock account's slots, only while the account's holdings leave them free.
 """
 
 from __future__ import annotations
@@ -85,6 +87,14 @@ def live_markets() -> set[str]:
     return {m.strip().upper() for m in os.environ.get("INVERSE_LANE_LIVE_MARKETS", "").split(",") if m.strip()}
 
 
+def pool_slots(market: str) -> float:
+    """``INVERSE_LANE_POOL_<MARKET>``: slots per inverse product taken from the stock account (0 / unset / invalid = off)."""
+    try:
+        return max(0.0, float(os.environ.get(f"INVERSE_LANE_POOL_{market}", "") or 0))
+    except ValueError:
+        return 0.0
+
+
 def run_live_lane(market: str, day: date, trades, store, events):
     from datetime import timedelta
 
@@ -92,11 +102,14 @@ def run_live_lane(market: str, day: date, trades, store, events):
     from prism_inverse.adapters.kis_data import KisUsData
     from prism_inverse.adapters.registry import load_us_inverse
     from prism_inverse.app.live_cycle import kr_product_map, run_live, us_product_map
-    from prism_inverse.domain.lane import KR_LANE, US_LANE
+    from prism_inverse.domain.lane import KR_LANE, KR_POOL_LANE, US_LANE, Pool
     from prism_inverse.domain.models import Instrument
     from prism_inverse.ports import Unavailable, Unsupported
 
     if market == "KR":
+        k = pool_slots("KR")
+        if k:   # shared pool (H-1129): stock-account slots, one position per product
+            return run_live("KR", day, trades, kr_product_map(), KR_POOL_LANE, brokers_for("KR"), store, events, pool=Pool(k))
         return run_live("KR", day, trades, kr_product_map(), KR_LANE, brokers_for("KR"), store, events)
 
     def last_close(product):

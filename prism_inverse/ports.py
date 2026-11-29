@@ -79,6 +79,8 @@ class Broker(Protocol):
         """``qty`` None sells the whole holding as the broker sees it now (splits never leave a remainder)."""
     def holding(self, product: str) -> Optional[tuple[int, Optional[float]]]:
         """(qty, average price) of the product in this account, None when not held. Raises Unavailable."""
+    def used_slots(self) -> float:
+        """Slots of the account's money in holdings (cost / slot amount). Shared-pool markets only. Raises Unavailable."""
 
 
 class LiveStore(Protocol):
