@@ -10,8 +10,8 @@ separate, user-approved server step.
 Live lane (S5): ``INVERSE_LANE_LIVE_MARKETS=KR,US`` (default empty) runs the live cycle after the
 recorder in observe mode only: next-open reserved orders on every configured real account, one
 account slot (KR one position at a time, US three sectors). ``--dry-run`` never orders.
-``INVERSE_LANE_POOL_KR=1`` (default off) switches KR to the shared pool: each inverse product takes that
-many of the stock account's slots, only while the account's holdings leave them free.
+``INVERSE_LANE_POOL_KR=1`` / ``INVERSE_LANE_POOL_US=1`` (default off) switch a market to the shared pool: each
+inverse product takes that many of the stock account's slots, only while the account's holdings leave them free.
 """
 
 from __future__ import annotations
@@ -119,7 +119,9 @@ def run_live_lane(market: str, day: date, trades, store, events):
             return None
         return bars[-1].close if bars else None
 
-    return run_live("US", day, trades, us_product_map(load_us_inverse()), US_LANE, brokers_for("US"), store, events, last_close)
+    k = pool_slots("US")   # shared pool (H-1129): one stock-account slot per sector product, at most three sectors
+    return run_live("US", day, trades, us_product_map(load_us_inverse()), US_LANE, brokers_for("US"), store, events, last_close,
+                    pool=Pool(k) if k else None)
 
 
 if __name__ == "__main__":

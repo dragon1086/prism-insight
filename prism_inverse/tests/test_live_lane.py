@@ -169,6 +169,34 @@ def test_kr_shared_pool_buys_one_slot_per_product_only_while_the_stock_account_h
         monkeypatch.setenv("INVERSE_LANE_POOL_KR", raw); assert runner.pool_slots("KR") == want
 
 
+def test_us_shared_pool_takes_a_full_slot_per_sector_and_minus_three_x_two_thirds():
+    """H-1129 (2026-11-29): with the pool on, each US sector product is a full stock-account slot (not a third)."""
+    pm = us_product_map(load_us_inverse()); ref = lambda p: 10.0
+    tr = [VirtualTrade(f"US_2BR_{s}-{D[0]}", f"US_2BR_{s}", s, s, D[0], 1.0) for s in ("GDX", "SMH", "SOXX", "XLE")]
+    b = FakeBroker("acct", 900.0); b.used = 7.5                           # room for 2.5 slots: -2x 1.0, -2x 1.0, then -3x needs 0.67 -> refused
+    r = run_live("US", D[0], tr, pm, US_LANE, [b], MemoryStore(), FakeEvents(), ref, pool=Pool(1.0))
+    assert [(o[1], round(o[2])) for o in b.orders] == [("DUST", 900), ("SSG", 900)]
+    assert sorted((p.product, p.status, (p.error or "")[:12]) for p in r.positions) == [("DUST", ORDERED_BUY, ""), ("SOXS", REJECTED, "NO_FREE_SLOT"), ("SSG", ORDERED_BUY, "")]
+    b = FakeBroker("acct", 900.0)                                         # empty account: three sectors at most, -3x at two thirds
+    run_live("US", D[0], tr, pm, US_LANE, [b], MemoryStore(), FakeEvents(), ref, pool=Pool(1.0))
+    assert [(o[1], round(o[2])) for o in b.orders] == [("DUST", 900), ("SSG", 900), ("SOXS", 600)]
+    b = FakeBroker("acct", 900.0)                                         # pool off: thirds of the lane's own slot, as before
+    run_live("US", D[0], tr, pm, US_LANE, [b], MemoryStore(), FakeEvents(), ref)
+    assert [(o[1], round(o[2])) for o in b.orders] == [("DUST", 300), ("SSG", 300), ("SOXS", 200)]
+
+
+def test_us_buy_limit_is_ten_percent_over_the_last_close_and_shares_are_sized_at_that_close():
+    from prism_inverse.adapters import kis_broker as kb
+    calls = []
+
+    class _T:
+        def buy_reserved_order(self, product, limit, buy_amount, exchange, allow_local_queue):
+            calls.append((product, limit, round(buy_amount, 2), allow_local_queue)); return {"success": True, "order_no": "1"}
+    b = kb.UsBroker.__new__(kb.UsBroker); b.t = _T()
+    assert kb.US_LIMIT_PAD == 1.10 and b.buy_next_open("DUST", 1000.0, "AMS", 20.0).ok
+    assert calls == [("DUST", 22.0, 1100.0, False)]                       # 1100 / 22 = 50 shares = 1000 / 20
+
+
 def test_sqlite_live_positions_round_trip(tmp_path):
     store = SqliteStore(tmp_path / "lane.sqlite")
     p = LivePosition("KQ_FR-2026-11-10@acct", "acct", "KR", "KQ_FR-2026-11-10", "KQ_FR", "251340", status=OPEN, qty=3,
