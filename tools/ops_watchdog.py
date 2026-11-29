@@ -74,6 +74,7 @@ class Job:
     window: tuple[str, str] | None = None
     deadline: str | None = None    # daily job: a heartbeat by this market-local time on session days
     unit: str | None = None        # systemd unit: read from journald instead of ``log``
+    run_at: str | None = None      # US intraday run time: no alert when the session is already closed then
 
 
 # Heartbeat strings are the loops' own summary lines (pinned in tests/test_ops_watchdog.py).
@@ -90,7 +91,9 @@ JOBS = (
         ("09:35", "16:00")),
     # Re-entry intraday runs moved to 15:08 KST / 15:30 ET on 2026-11-16 (#1386); deadlines sit after the order cutoffs.
     Job("reentry_kr", "재진입", "KR", "logs/reentry_v3_shadow_kr.log", r'"phase": "intraday"', deadline="15:30"),
-    Job("reentry_us", "재진입", "US", "logs/reentry_v3_shadow_us.log", r'"phase": "intraday"', deadline="15:50"),
+    # An early close (13:00 ET, e.g. 2026-11-27) ends the session before the 15:30 run, which then exits without a summary.
+    Job("reentry_us", "재진입", "US", "logs/reentry_v3_shadow_us.log", r'"phase": "intraday"', deadline="15:50",
+        run_at="15:30"),
     # Record-only core long-term holding observer (tools/run_core_hold_observer.py, cron 08:40 KST next session day /
     # 20:20 ET: KIS daily bars follow after-hours trades; KR settled 05:30-05:45 KST next day, US after 20:00 ET).
     Job("core_hold_kr", "장기 보유 기록", "KR", "logs/core_hold_observer_kr.log", r"Core-hold KR summary", deadline="09:00"),
@@ -278,6 +281,10 @@ def stale_jobs(state, now_kst, jobs=JOBS):
             if start + limit <= local <= end and local - max(last.astimezone(TZ[job.market]), start) > limit:
                 out.append((job, last_iso, int((local - last.astimezone(TZ[job.market])).total_seconds() // 60)))
         elif job.deadline:
+            from prism_core import time_windows
+            if job.run_at and job.market == "US" and not time_windows.us_regular_session(
+                    local.replace(hour=_hm(job.run_at)[0], minute=_hm(job.run_at)[1], second=0, microsecond=0)):
+                continue
             due = local.replace(hour=_hm(job.deadline)[0], minute=_hm(job.deadline)[1], second=0, microsecond=0)
             missed = (last.astimezone(TZ[job.market]).date() < local.date() if last_iso
                       else started.astimezone(TZ[job.market]) < due)     # watching since before the deadline
