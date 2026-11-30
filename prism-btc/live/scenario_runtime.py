@@ -470,6 +470,13 @@ class ScenarioRuntime:
                            scenario_id=active["scenario_id"])
                 state["active"] = None
                 state["version"] += 1
+                handoff = state.get("pending_plan_handoff")
+                if handoff and handoff["scenario_id"] == active["scenario_id"] and settlement["execution_ids"]:
+                    state.pop("pending_plan_handoff")
+        handoff = state.get("pending_plan_handoff")
+        if handoff and (self.clock() if observed_at is None else observed_at) >= handoff["expires_at"]:
+            state.pop("pending_plan_handoff")
+            state["version"] += 1
         self._save(state)
         if (state["active"] is None and result.get("protection_confirmed") is True
                 and result.get("protection_status") == "verified_flat_no_exposure"
@@ -759,26 +766,35 @@ class ScenarioRuntime:
         return dict(status="intent_pending", reason="awaiting_exact_evidence", model_called=False,
                     **({'management_quarantine': ctx['management_quarantine']} if ctx.get('management_quarantine') else {}))
 
-    def _cancel_converging_entries(self, state, ctx, slot):
+    def _cancel_converging_entries(self, state, ctx, slot, *, arbitration=None):
         """Host cancellation only; never fabricate a model judgment or a fill."""
         from live.scenario_contract import identity_fields
         if not state.get('active'):
             return dict(status='blocked', reason='convergence_pending_owner_missing', model_called=False)
+        reason, handoff = arbitration or ('entry_convergence', None)
+        rationale = {
+            'entry_convergence': '1시간·30분 확정 MA 간격이 모두 수렴해 미체결 진입을 취소합니다.',
+            'original_plan_invalidated': '원 진입 전제가 무효화되어 미체결 주문을 취소합니다.',
+            'better_pending_plan': '같은 위험 한도에서 더 나은 계획의 재승인을 검토하기 위해 기존 주문을 취소합니다.',
+        }[reason]
         payload = dict(identity_fields(ctx), action='WAIT', confidence=0,
             expires_at=self.clock()+90, entries=[], take_profits=[], partial_stops=[],
             cancel_entry_ids=[row['id'] for row in ctx['pending_entries']], leverage=10,
-            rationale='1시간·30분 확정 MA 간격이 모두 수렴해 미체결 진입을 취소합니다.')
+            rationale=rationale)
         validated = validate_execution_prices(payload, dict(ctx, now=self.clock()))
         identity = validated['action_id']
         self.conn.execute('UPDATE llm_scenario_decisions SET proposal=? WHERE slot=?', (_json(payload), slot))
         self.conn.execute("INSERT INTO llm_scenario_intents VALUES(?,?,?,'PENDING',NULL)",
                           (identity, validated['scenario_id'], _json(validated)))
         state['active']['revision'] = validated['revision']
+        if handoff:
+            state['pending_plan_handoff'] = dict(handoff, cancel_action_id=identity)
         state['version'] += 1
         self._save(state)
         from live.scenario_provenance import record_hashed
-        record_hashed('intent_committed', dict(payload=validated, source='HOST_ENTRY_CONVERGENCE',
-            entry_convergence=ctx['entry_convergence']), scenario_id=validated['scenario_id'],
+        proof = (dict(source='HOST_PENDING_PLAN_ARBITRATION', reason=reason, handoff=handoff) if arbitration else
+                 dict(source='HOST_ENTRY_CONVERGENCE', entry_convergence=ctx['entry_convergence']))
+        record_hashed('intent_committed', dict(payload=validated, **proof), scenario_id=validated['scenario_id'],
             intent_id=identity, decision_slot=slot)
         try:
             self.broker.execute(validated, identity)
@@ -926,6 +942,14 @@ class ScenarioRuntime:
                 if (self.convergence_entry_enabled and ctx['entry_convergence']['status'] == 'BLOCKED'
                         and ctx.get('pending_entries')):
                     return self._cancel_converging_entries(current, ctx, slot)
+                if (self.pending_renewal_enabled and current.get('active')
+                        and ctx.get('pending_entries') and hasattr(self.broker, 'children')):
+                    from live.scenario_pending_handoff import arbitrate
+                    active = current['active']
+                    arbitration = arbitrate(self.conn, current, ctx, snap,
+                                           self.broker.children(active['scenario_id']), slot)
+                    if arbitration:
+                        return self._cancel_converging_entries(current, ctx, slot, arbitration=arbitration)
             stage = "proposal_call"
             from live.scenario_provenance import record_hashed
             record_hashed("decision_input", {"snapshot": snap, "context": ctx, "input_id": input_id},
@@ -1175,6 +1199,12 @@ class ScenarioRuntime:
                 stage = "execution"
                 ident = validated["action_id"]
                 if state["active"] is None:
+                    handoff = state.get("pending_plan_handoff")
+                    if handoff:
+                        from live.scenario_pending_handoff import replacement_allowed
+                        if not replacement_allowed(self.conn, handoff, validated, self.clock()):
+                            return {"status": "blocked", "reason": "pending_plan_replacement_unverified"}
+                        state.pop("pending_plan_handoff")
                     if self.conn.execute("SELECT 1 FROM llm_scenario_settlements WHERE scenario_id=?", (validated["scenario_id"],)).fetchone():
                         return {"status": "reused_scenario"}
                     if probe:
@@ -1194,9 +1224,10 @@ class ScenarioRuntime:
                             (validated["scenario_id"], _json(state["active"]["entry_contract"])))
                         if state['active']['entry_contract']['version'] == 2:
                             validated = dict(validated, host_entry_contract_id=state['active']['entry_contract']['contract_id'])
-                    from live.scenario_pending_renewal import create_anchor
-                    create_anchor(self.conn, state['active'], validated, fresh,
-                                  commit_at if self.calculated_review_enabled else self.clock())
+                    if not handoff:
+                        from live.scenario_pending_renewal import create_anchor
+                        create_anchor(self.conn, state['active'], validated, fresh,
+                                      commit_at if self.calculated_review_enabled else self.clock())
                 receipt = self._apply_review(state["active"], payload, validated,
                                              ctx["review_memory"], input_id, slot,
                                              observed_at=commit_at if self.calculated_review_enabled else None,

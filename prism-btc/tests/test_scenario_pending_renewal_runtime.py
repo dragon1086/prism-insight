@@ -21,7 +21,8 @@ from tests.test_scenario_review_guard import model_receipt_hash
 
 def renewal_runtime(tmp_path, *, reapprove=True, assessment='INTACT', before_select=None,
                     select_renewal=True, side='LONG', trade_alternatives=0, initial_risk_fraction=None,
-                    mixed_initial=False, goal_enabled=False, selection_reason='Explicit selected approval'):
+                    mixed_initial=False, goal_enabled=False, selection_reason='Explicit selected approval',
+                    after_open=None):
     conn = sqlite3.connect(tmp_path / 'renewal.db')
     exchange = Exchange()
     original_place = exchange.place_order
@@ -58,6 +59,8 @@ def renewal_runtime(tmp_path, *, reapprove=True, assessment='INTACT', before_sel
                     expected_progress='Progress after activation, not a new thesis',
                     explicit_failure=dict(source='MARK_PRICE', operator='le' if side == 'LONG' else 'ge',
                                           price=99 if side == 'LONG' else 101, minimum_observations=2)))
+            if after_open and len(exchange.orders):
+                after_open(result)
             if mixed_initial:
                 result['entries'][0]['allocation_fraction'] = .5
                 result['entries'].append(dict(id='ordinary', price=100, trigger_price=None, allocation_fraction=.5))
