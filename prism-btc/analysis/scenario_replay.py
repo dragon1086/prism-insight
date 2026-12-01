@@ -81,6 +81,7 @@ RUNTIME_EVENT_QUERIES = {
     "llm_scenario_daily_accounting_history": "SELECT * FROM llm_scenario_daily_accounting_history ORDER BY rowid",
     "llm_scenario_decisions": "SELECT * FROM llm_scenario_decisions ORDER BY rowid",
     "llm_scenario_execution_batches": "SELECT * FROM llm_scenario_execution_batches ORDER BY rowid",
+    "llm_scenario_approved_rearm": "SELECT * FROM llm_scenario_approved_rearm ORDER BY rowid",
     "llm_scenario_exit_basis": "SELECT * FROM llm_scenario_exit_basis ORDER BY rowid",
     "llm_scenario_intents": "SELECT * FROM llm_scenario_intents ORDER BY rowid",
     "llm_scenario_model_incident": "SELECT * FROM llm_scenario_model_incident ORDER BY rowid",

@@ -127,6 +127,7 @@ def _run_once(conn, broker, *, execute=False, protect_only=False,
         entry_goal_enabled=entry_contract_enabled and calculated_review,
         pending_renewal_enabled=entry_contract_enabled and calculated_review,
         convergence_entry_enabled=convergence_entry_enabled,
+        approved_rearm_enabled=calculated_review and entry_contract_enabled and convergence_entry_enabled,
         calculated_review_propose=operational_calculated_propose if calculated_review else None,
         research_review_mode=CALCULATED_REVIEW_MODE if calculated_review else "legacy")
     return runtime.tick()

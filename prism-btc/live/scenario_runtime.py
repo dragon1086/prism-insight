@@ -168,11 +168,12 @@ class ScenarioRuntime:
                  recovery_enabled=False, automatic_normalization_enabled=False,
                  calculated_review_enabled=False, calculated_review_propose=None,
                  research_review_mode="legacy", entry_contract_enabled=False, pending_renewal_enabled=False,
-                 entry_goal_enabled=False, convergence_entry_enabled=False):
+                 entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
         self.entry_goal_enabled = entry_goal_enabled
+        self.approved_rearm_enabled = approved_rearm_enabled is True
         if type(convergence_entry_enabled) is not bool:
             raise ValueError('convergence_entry_flag_must_be_bool')
         self.convergence_entry_enabled = convergence_entry_enabled
@@ -1311,7 +1312,16 @@ class ScenarioRuntime:
                                 'SELECT 1 FROM llm_scenario_children WHERE intent_id=? LIMIT 1', (ident,)).fetchone()
                         except sqlite3.Error:
                             batch = None
-                        if batch == ('ABORTED',) and child is None:
+                        if batch and batch[0] == 'ABORTED' and child is None:
+                            from live.scenario_approved_rearm import park
+                            try:
+                                parked = self.approved_rearm_enabled and park(self.broker, validated, ident, snap, slot)
+                            except (sqlite3.Error, ValueError):
+                                self.conn.rollback()
+                                parked = False
+                            if parked:
+                                return {"status": "intent_pending", "reason": "conditional_entry_wait_reset",
+                                        "_approved_rearm_intent": ident, "review_update_receipt": receipt}
                             return {"status": "intent_pending", "reason": "conditional_entry_stale_prewrite",
                                     "review_update_receipt": receipt}
                     self._notice("unknown:"+ident,dict(kind="PENDING",timestamp=self.clock()))
@@ -1443,6 +1453,18 @@ class ScenarioRuntime:
     def tick(self):
         claimed = []
         outcome = self._tick(claimed)
+        rearm = outcome.pop("_approved_rearm_intent", None)
+        if rearm:
+            from live.scenario_approved_rearm import attempt
+            try:
+                rearm_result = attempt(self.broker, rearm)
+                outcome["reason"] = ("awaiting_exact_evidence" if rearm_result == "conditional_entry_rearm_submitted"
+                                     else rearm_result)
+                outcome["conditional_rearm"] = rearm_result
+            except Exception:
+                # Any possible submission is fenced for exact-ID reconciliation.
+                outcome["reason"] = "submission_unknown"
+                self._notice("unknown:" + rearm, dict(kind="PENDING", timestamp=self.clock()))
         # Do not overwrite the original audit with a duplicate caller's status.
         if claimed:
             # Metadata only, atomic in SQLite; never contend with the execution

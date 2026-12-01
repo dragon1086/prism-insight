@@ -29,6 +29,10 @@ def create_anchor(conn, active, payload, context, created_at):
 
 
 def load(conn, active):
+    from live.scenario_approved_rearm import spent
+    initial = ((active or {}).get("stop_policy") or {}).get("initial_action_id")
+    if initial and spent(conn, initial):
+        return None
     try:
         return _load(conn, active)
     except (KeyError, TypeError, ValueError, OverflowError):

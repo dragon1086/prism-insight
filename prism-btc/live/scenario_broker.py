@@ -1014,7 +1014,12 @@ class ScenarioDemoBroker(ScenarioExecution):
                     and batch is not None and batch[0]=="COMPLETE"
                     and (not payload.get("stop_revision") or self._stop_revision_evidence("stop_revision_confirmed", ident))
                     and self._verify_protection(observed,payload["hard_stop"],active["side"]))
-                no_submit=payload["action"]=="OPEN" and observed["exchange_flat"] and not observed["open_orders"]
+                from live.scenario_approved_rearm import waiting
+                from live.scenario_incident_epoch import halted as rearm_halted
+                retained = (waiting(self.conn, ident, self.clock()) and self._new_risk_enabled()
+                            and not rearm_halted(self.conn))
+                no_submit=(payload["action"]=="OPEN" and observed["exchange_flat"] and not observed["open_orders"]
+                           and not retained)
                 # Children are durable BEFORE any submit. An explicitly aborted
                 # replacement with none cannot have placed its replacement; only
                 # release it after exact old-order evidence proves flat/terminal.

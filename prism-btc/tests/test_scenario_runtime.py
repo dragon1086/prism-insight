@@ -947,6 +947,7 @@ def test_crossed_conditional_entry_requires_no_transport_proof(setup, durable, c
     from live.scenario_broker import BrokerConditionalEntryPreflightRejected
 
     runtime, broker, _, _ = setup
+    runtime.conn.row_factory = sqlite3.Row
     notices = []
     runtime._notice = lambda ident, event: notices.append(event) or True
 
@@ -964,3 +965,40 @@ def test_crossed_conditional_entry_requires_no_transport_proof(setup, durable, c
     result = runtime.tick()
     assert result['status'] == 'intent_pending' and result['reason'] == expected
     assert any(event['kind'] == 'PENDING' for event in notices) == (expected == 'submission_unknown')
+
+
+@pytest.mark.parametrize('enabled', [False, True])
+def test_runtime_routes_exact_post_approval_rejection_to_one_in_slot_attempt(setup, monkeypatch, enabled):
+    from live import scenario_approved_rearm
+    from live.scenario_broker import BrokerConditionalEntryPreflightRejected
+
+    runtime, broker, now, _ = setup
+    runtime.conn.row_factory = sqlite3.Row
+    runtime.approved_rearm_enabled = enabled
+    broker.ctx.update(conditional_entry_version=1,price_tick=.1)
+    runtime.propose=lambda s,c:dict(proposal(s,c),
+        entries=[dict(id="e1",price=102,quantity=.1,trigger_price=101)],
+        chase=dict(max_bps=0,max_reprices=0))
+    observed=[]
+    def reject(payload, ident):
+        runtime.conn.execute('CREATE TABLE llm_scenario_execution_batches (intent_id TEXT,status TEXT)')
+        runtime.conn.execute('CREATE TABLE llm_scenario_children (intent_id TEXT)')
+        runtime.conn.execute("INSERT INTO llm_scenario_execution_batches VALUES (?,'ABORTED')",(ident,))
+        runtime.conn.commit()
+        raise BrokerConditionalEntryPreflightRejected('conditional_entry_price_direction')
+    def park(adapter, payload, ident, snapshot, slot):
+        assert adapter is broker and ident==payload['action_id'] and slot==now[0]//300
+        assert payload['entries'][0]['trigger_price']==101 and snapshot['valid'] is True
+        observed.append(ident)
+        return True
+    def attempt(adapter, ident):
+        assert adapter is broker and observed==[ident]
+        observed.append(ident)
+        return 'conditional_entry_rearm_submitted'
+    broker.execute=reject
+    monkeypatch.setattr(scenario_approved_rearm,'park',park)
+    monkeypatch.setattr(scenario_approved_rearm,'attempt',attempt)
+    result=runtime.tick()
+    assert observed==(['action-1','action-1'] if enabled else [])
+    assert result['reason']==('awaiting_exact_evidence' if enabled else 'conditional_entry_stale_prewrite')
+    assert '_approved_rearm_intent' not in result

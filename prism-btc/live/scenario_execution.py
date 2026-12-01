@@ -995,6 +995,12 @@ class ScenarioExecution:
             return renewal.receipt(self.conn, intent_id)
 
     def execute(self,payload,intent_id):
+        return self._execute_batch(payload, intent_id)
+
+    def resume_approved_entry(self, payload, intent_id, *, fraction):
+        return self._execute_batch(payload, intent_id, rearm_fraction=fraction)
+
+    def _execute_batch(self, payload, intent_id, *, rearm_fraction=None):
         from live.shared_entry_coordinator import mutation_lock
         from live.scenario_provenance import bind
         from live.scenario_broker import BrokerTargetPreflightRejected
@@ -1010,7 +1016,13 @@ class ScenarioExecution:
             self.conn.execute("INSERT OR IGNORE INTO llm_scenario_execution_batches VALUES(?,'EXECUTING')",(intent_id,))
             self.conn.commit()
             try:
-                result=self._execute(payload,intent_id)
+                if rearm_fraction is None:
+                    result=self._execute(payload,intent_id)
+                else:
+                    from live.scenario_approved_rearm import claimed_fraction
+                    if claimed_fraction(self.conn, intent_id) != rearm_fraction:
+                        self._fail("approved_rearm_claim_required")
+                    result=self._execute(payload,intent_id,rearm_fraction=rearm_fraction)
             except Exception as exc:
                 safe_rejection=False
                 if isinstance(exc,BrokerTargetPreflightRejected):
@@ -1032,7 +1044,7 @@ class ScenarioExecution:
             self.conn.commit()
             return result
 
-    def _execute(self,payload,intent_id):
+    def _execute(self,payload,intent_id, *, rearm_fraction=None):
         from live.shared_entry_coordinator import mutation_lock
         with mutation_lock(self.conn):
             if not self.execution_enabled:
@@ -1134,9 +1146,19 @@ class ScenarioExecution:
                 # Validate all not-yet-submitted child risk before each write.
                 remaining=dict(payload,entries=payload["entries"][index:])
                 self._preflight(remaining,observed,instrument,self.children(active["scenario_id"]))
+                quantity = entry["quantity"]
+                if rearm_fraction is not None:
+                    from live.scenario_approved_rearm import reset_price_ok
+                    if not reset_price_ok(payload, observed, self.clock()):
+                        self._fail("approved_rearm_price_reset_unverified")
+                    step = decimal(instrument["step"])
+                    quantity = (decimal(quantity) * rearm_fraction / step).to_integral_value(rounding=ROUND_DOWN) * step
+                    if not decimal(instrument["minimum"]) <= quantity <= decimal(instrument["maximum"]) or (
+                            quantity * decimal(entry["price"]) < decimal(instrument["notional"])):
+                        self._fail("approved_rearm_size_invalid")
                 request = dict(
                     side="Buy" if payload["side"]=="LONG" else "Sell",orderType="Limit",
-                    qty=self._aligned(entry["quantity"],instrument["step"]),price=self._aligned(entry["price"],instrument["tick"]),
+                    qty=self._aligned(quantity,instrument["step"]),price=self._aligned(entry["price"],instrument["tick"]),
                     timeInForce="GTC",reduceOnly=False,stopLoss=self._aligned(desired,instrument["tick"]),
                     tpslMode="Full",slTriggerBy="MarkPrice",slOrderType="Market")
                 if "trigger_price" in entry:
