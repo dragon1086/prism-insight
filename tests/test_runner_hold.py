@@ -448,6 +448,7 @@ def test_exit_reason_texts_name_the_rule_in_both_languages():
 # ---------------------------------------------------------------- two-week review evidence
 
 def test_blocked_sell_records_the_price_at_block_time(monkeypatch):
+    monkeypatch.setattr(L, "_now", lambda: at("KR", "2026-12-01"))
     block = {"version": R.VERSION, "status": R.RUNNER, "entry_ref": 100.0, "session": 6, "gain_pct": 21.0,
              "hold_until": "2026-12-01", "peak_close": 135.0}
     stock = {"id": 7, "ticker": "T", "buy_price": 100.0, "current_price": 130.0, "stop_loss": 100.0,
