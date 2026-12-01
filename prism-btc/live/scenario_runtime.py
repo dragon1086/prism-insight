@@ -1300,6 +1300,20 @@ class ScenarioRuntime:
                     if batch and batch[0] == target_rejection_status(validated):
                         return {"status": "intent_pending", "reason": "target_revision_rejected",
                                 "review_update_receipt": receipt}
+                    from live.scenario_broker import BrokerConditionalEntryPreflightRejected
+                    if isinstance(exc, BrokerConditionalEntryPreflightRejected) and validated['action'] == 'OPEN':
+                        # The broker persists each child before transport. Require durable
+                        # evidence of this exact failed attempt before withholding an UNKNOWN notice.
+                        try:
+                            batch = self.conn.execute(
+                                'SELECT status FROM llm_scenario_execution_batches WHERE intent_id=?', (ident,)).fetchone()
+                            child = self.conn.execute(
+                                'SELECT 1 FROM llm_scenario_children WHERE intent_id=? LIMIT 1', (ident,)).fetchone()
+                        except sqlite3.Error:
+                            batch = None
+                        if batch == ('ABORTED',) and child is None:
+                            return {"status": "intent_pending", "reason": "conditional_entry_stale_prewrite",
+                                    "review_update_receipt": receipt}
                     self._notice("unknown:"+ident,dict(kind="PENDING",timestamp=self.clock()))
                     self.conn.commit()
                     cancellation_only_wait = (validated["action"] == "WAIT"
