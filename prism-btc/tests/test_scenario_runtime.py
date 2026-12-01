@@ -967,12 +967,14 @@ def test_crossed_conditional_entry_requires_no_transport_proof(setup, durable, c
     assert any(event['kind'] == 'PENDING' for event in notices) == (expected == 'submission_unknown')
 
 
-def test_runtime_routes_exact_post_approval_rejection_to_one_in_slot_attempt(setup, monkeypatch):
+@pytest.mark.parametrize('enabled', [False, True])
+def test_runtime_routes_exact_post_approval_rejection_to_one_in_slot_attempt(setup, monkeypatch, enabled):
     from live import scenario_approved_rearm
     from live.scenario_broker import BrokerConditionalEntryPreflightRejected
 
     runtime, broker, now, _ = setup
     runtime.conn.row_factory = sqlite3.Row
+    runtime.approved_rearm_enabled = enabled
     broker.ctx.update(conditional_entry_version=1,price_tick=.1)
     runtime.propose=lambda s,c:dict(proposal(s,c),
         entries=[dict(id="e1",price=102,quantity=.1,trigger_price=101)],
@@ -997,5 +999,6 @@ def test_runtime_routes_exact_post_approval_rejection_to_one_in_slot_attempt(set
     monkeypatch.setattr(scenario_approved_rearm,'park',park)
     monkeypatch.setattr(scenario_approved_rearm,'attempt',attempt)
     result=runtime.tick()
-    assert observed==['action-1','action-1']
-    assert result['reason']=='awaiting_exact_evidence' and '_approved_rearm_intent' not in result
+    assert observed==(['action-1','action-1'] if enabled else [])
+    assert result['reason']==('awaiting_exact_evidence' if enabled else 'conditional_entry_stale_prewrite')
+    assert '_approved_rearm_intent' not in result

@@ -168,11 +168,12 @@ class ScenarioRuntime:
                  recovery_enabled=False, automatic_normalization_enabled=False,
                  calculated_review_enabled=False, calculated_review_propose=None,
                  research_review_mode="legacy", entry_contract_enabled=False, pending_renewal_enabled=False,
-                 entry_goal_enabled=False, convergence_entry_enabled=False):
+                 entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
         self.entry_goal_enabled = entry_goal_enabled
+        self.approved_rearm_enabled = approved_rearm_enabled is True
         if type(convergence_entry_enabled) is not bool:
             raise ValueError('convergence_entry_flag_must_be_bool')
         self.convergence_entry_enabled = convergence_entry_enabled
@@ -1314,7 +1315,7 @@ class ScenarioRuntime:
                         if batch and batch[0] == 'ABORTED' and child is None:
                             from live.scenario_approved_rearm import park
                             try:
-                                parked = park(self.broker, validated, ident, snap, slot)
+                                parked = self.approved_rearm_enabled and park(self.broker, validated, ident, snap, slot)
                             except (sqlite3.Error, ValueError):
                                 self.conn.rollback()
                                 parked = False
