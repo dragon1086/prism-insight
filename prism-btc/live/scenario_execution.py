@@ -994,7 +994,13 @@ class ScenarioExecution:
                            failure_stage=failure_stage)
             return renewal.receipt(self.conn, intent_id)
 
-    def execute(self,payload,intent_id, *, rearm_fraction=None):
+    def execute(self,payload,intent_id):
+        return self._execute_batch(payload, intent_id)
+
+    def resume_approved_entry(self, payload, intent_id, *, fraction):
+        return self._execute_batch(payload, intent_id, rearm_fraction=fraction)
+
+    def _execute_batch(self, payload, intent_id, *, rearm_fraction=None):
         from live.shared_entry_coordinator import mutation_lock
         from live.scenario_provenance import bind
         from live.scenario_broker import BrokerTargetPreflightRejected

@@ -5,9 +5,6 @@ from decimal import Decimal, InvalidOperation
 
 from live.shared_entry_coordinator import configuration_environment, mutation_lock
 
-_TABLE = "llm_scenario_approved_rearm"
-
-
 def _decimal(value):
     result = Decimal(str(value))
     if not result.is_finite():
@@ -26,8 +23,8 @@ def _settings():
 
 
 def _rows(conn, ident):
-    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (_TABLE,)).fetchone():
-        return conn.execute(f"SELECT payload, slot, expires, due, fraction, state FROM {_TABLE} WHERE intent_id=?",
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='llm_scenario_approved_rearm'").fetchone():
+        return conn.execute("SELECT payload, slot, expires, due, fraction, state FROM llm_scenario_approved_rearm WHERE intent_id=?",
                             (ident,)).fetchone()
     return None
 
@@ -138,10 +135,10 @@ def park(broker, payload, ident, snapshot, slot):
         AND json_extract(payload, '$.expires_at')>? LIMIT 1""", (ident, episode)).fetchone()
     if previous:
         return False
-    broker.conn.execute(f"""CREATE TABLE IF NOT EXISTS {_TABLE} (
+    broker.conn.execute("""CREATE TABLE IF NOT EXISTS llm_scenario_approved_rearm (
         intent_id TEXT PRIMARY KEY, payload TEXT NOT NULL, slot INTEGER NOT NULL,
         expires REAL NOT NULL, due REAL NOT NULL, fraction TEXT NOT NULL, state TEXT NOT NULL)""")
-    inserted = broker.conn.execute(f"INSERT OR IGNORE INTO {_TABLE} VALUES (?,?,?,?,?,?, 'WAIT_RESET')",
+    inserted = broker.conn.execute("INSERT OR IGNORE INTO llm_scenario_approved_rearm VALUES (?,?,?,?,?,?, 'WAIT_RESET')",
                                   (ident, _intent(broker, ident)[1], slot, payload["expires_at"],
                                    now + wait, str(fraction))).rowcount
     broker.conn.commit()
@@ -169,7 +166,7 @@ def attempt(broker, ident, *, sleeper=time.sleep):
             return "conditional_entry_rearm_retired"
         # Once claimed, even process death or an ambiguous transport result
         # cannot cause a second invocation.
-        changed = broker.conn.execute(f"UPDATE {_TABLE} SET state='CLAIMED' WHERE intent_id=? AND state='WAIT_RESET'",
+        changed = broker.conn.execute("UPDATE llm_scenario_approved_rearm SET state='CLAIMED' WHERE intent_id=? AND state='WAIT_RESET'",
                                      (ident,)).rowcount
         batch = broker.conn.execute("""UPDATE llm_scenario_execution_batches SET status='EXECUTING'
                                        WHERE intent_id=? AND status='ABORTED'""", (ident,)).rowcount
@@ -180,7 +177,7 @@ def attempt(broker, ident, *, sleeper=time.sleep):
         broker.conn.commit()
         from live.scenario_broker import BrokerNotReady
         try:
-            broker.execute(payload, ident, rearm_fraction=_decimal(row[4]))
+            broker.resume_approved_entry(payload, ident, fraction=_decimal(row[4]))
         except BrokerNotReady:
             batch_state = broker.conn.execute(
                 "SELECT status FROM llm_scenario_execution_batches WHERE intent_id=?", (ident,)).fetchone()
@@ -191,7 +188,7 @@ def attempt(broker, ident, *, sleeper=time.sleep):
 
 
 def _retire(broker, ident):
-    broker.conn.execute(f"UPDATE {_TABLE} SET state='RETIRED' WHERE intent_id=? AND state='WAIT_RESET'", (ident,))
+    broker.conn.execute("UPDATE llm_scenario_approved_rearm SET state='RETIRED' WHERE intent_id=? AND state='WAIT_RESET'", (ident,))
     broker.conn.commit()
 
 
