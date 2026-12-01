@@ -305,6 +305,7 @@ jobs:
             prism-btc/tests/test_scenario_flexible_net_tp_prompt.py \
             prism-btc/tests/test_scenario_runner_economics.py \
             prism-btc/tests/test_scenario_conditional_entries.py \
+            prism-btc/tests/test_scenario_approved_rearm.py \
             prism-btc/tests/test_scenario_reservation_policy.py \
             prism-btc/tests/test_scenario_recovery.py \
             prism-btc/tests/test_scenario_recovery_protocol.py \
