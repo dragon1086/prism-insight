@@ -816,7 +816,8 @@ class ScenarioExecution:
                 trigger = decimal(row["trigger_price"])
                 if ((side == "LONG" and not mark < trigger <= price) or
                         (side == "SHORT" and not mark > trigger >= price)):
-                    self._fail("conditional_entry_price_direction")
+                    from live.scenario_broker import BrokerConditionalEntryPreflightRejected
+                    raise BrokerConditionalEntryPreflightRejected("conditional_entry_price_direction")
             if not instrument["minimum"]<=qty<=instrument["maximum"] or qty*price<instrument["notional"]:
                 self._fail("entry_size_invalid")
         active=self._active()

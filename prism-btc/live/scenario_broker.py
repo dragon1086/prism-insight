@@ -39,6 +39,10 @@ class BrokerNotReady(ValueError):
     """Sanitized fail-closed reason, without transport payload or credentials."""
 
 
+class BrokerConditionalEntryPreflightRejected(BrokerNotReady):
+    """Conditional price crossed before a child could be submitted."""
+
+
 class BrokerTargetPreflightRejected(BrokerNotReady):
     """Target revision rejected before any target cancellation or submission."""
 

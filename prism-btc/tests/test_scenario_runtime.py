@@ -936,3 +936,31 @@ def test_account_snapshot_expiring_during_closed_history_skips_model(setup, monk
     assert result['status'] == 'stale_proposal'
     assert result['reason'] == 'snapshot_account_stale'
     assert calls == [] and broker.executed == []
+
+
+@pytest.mark.parametrize('durable,child,expected', [
+    (True, False, 'conditional_entry_stale_prewrite'),
+    (True, True, 'submission_unknown'),
+    (False, False, 'submission_unknown'),
+])
+def test_crossed_conditional_entry_requires_no_transport_proof(setup, durable, child, expected):
+    from live.scenario_broker import BrokerConditionalEntryPreflightRejected
+
+    runtime, broker, _, _ = setup
+    notices = []
+    runtime._notice = lambda ident, event: notices.append(event) or True
+
+    def reject(payload, ident):
+        if durable:
+            runtime.conn.execute('CREATE TABLE llm_scenario_execution_batches (intent_id TEXT,status TEXT)')
+            runtime.conn.execute('CREATE TABLE llm_scenario_children (intent_id TEXT)')
+            runtime.conn.execute("INSERT INTO llm_scenario_execution_batches VALUES (?,'ABORTED')", (ident,))
+            if child:
+                runtime.conn.execute('INSERT INTO llm_scenario_children VALUES (?)', (ident,))
+            runtime.conn.commit()
+        raise BrokerConditionalEntryPreflightRejected('conditional_entry_price_direction')
+
+    broker.execute = reject
+    result = runtime.tick()
+    assert result['status'] == 'intent_pending' and result['reason'] == expected
+    assert any(event['kind'] == 'PENDING' for event in notices) == (expected == 'submission_unknown')

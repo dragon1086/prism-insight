@@ -248,3 +248,17 @@ def test_offline_no_fill_before_trigger_or_beyond_limit(side, trigger, limit, be
     assert s.position == 0
     s.advance(300, limit, limit, 1000)
     assert s.orders[oid]['orderStatus'] == 'Filled'
+
+
+def test_crossed_mark_has_no_transport_or_child(live, monkeypatch):
+    from live.scenario_broker import BrokerConditionalEntryPreflightRejected
+
+    broker, venue = live
+    payload = persist(broker, entries=[dict(id='e1', price=102, quantity=.1, trigger_price=101)],
+                      chase=dict(max_bps=0, max_reprices=0))
+    capture = broker.capture_account
+    monkeypatch.setattr(broker, 'capture_account', lambda: dict(capture(), mark_price=102))
+    with pytest.raises(BrokerConditionalEntryPreflightRejected, match='conditional_entry_price_direction'):
+        broker.execute(payload, 'a1')
+    assert not broker.children() and not venue.writes
+    assert broker.conn.execute("SELECT status FROM llm_scenario_execution_batches WHERE intent_id='a1'").fetchone() == ('ABORTED',)
