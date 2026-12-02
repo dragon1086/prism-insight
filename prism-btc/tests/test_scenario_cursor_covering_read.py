@@ -57,3 +57,34 @@ def test_cursor_iterator_decodes_only_as_consumed_and_preserves_remaining_rows(l
     assert next(values)=={'i':0} and seen==[0]
     assert list(values)==[{'i':i}for i in range(1,30)]
     assert seen==list(range(30))
+
+
+def _stored_cursor(epoch_id, *, end=101):
+    body = dict(end_ms=end, epoch_id=epoch_id, previous_end_ms=100,
+                source_sha256='1'*64, start_ms=90)
+    return dict(body=body, sha256=epoch.digest(body))
+
+
+def test_fast_cursor_requires_canonical_bytes_and_keeps_legacy_validation():
+    normal = _stored_cursor('epoch-current')
+    legacy = _stored_cursor('epoch old', end=102)
+    stored = json.dumps(normal, sort_keys=True)
+    legacy_wire = json.dumps(legacy, separators=(',',':'))
+    assert epoch._STORED_CURSOR.fullmatch(stored)
+    assert not epoch._STORED_CURSOR.fullmatch(legacy_wire)
+    newer = _stored_cursor('epoch-current', end=103)
+    assert epoch._verified_latest_cursors(
+        [stored, legacy_wire.encode(), json.dumps(newer, sort_keys=True)], {'epoch-current','epoch old'}
+    ) == {'epoch-current':newer,'epoch old':legacy}
+
+
+@pytest.mark.parametrize('damage', [
+    lambda v: dict(v, sha256='0'*64),
+    lambda v: _stored_cursor('unapproved-epoch'),
+    lambda v: dict(v, body=dict(v['body'], end_ms=102)),
+])
+def test_fast_cursor_still_rejects_damage_in_a_superseded_row(damage):
+    good = _stored_cursor('epoch-current')
+    with pytest.raises(ValueError, match='finance_cursor_corrupt'):
+        epoch._verified_latest_cursors(
+            [json.dumps(damage(good),sort_keys=True),json.dumps(good,sort_keys=True)], {'epoch-current'})
