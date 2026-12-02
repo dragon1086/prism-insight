@@ -4,15 +4,17 @@ Cutover is intentionally not exposed by the runner. A trusted deployment probe
 must establish scheduler/worker quiescence before calling it; the local mutex
 cannot fence an unmodified process already inside its transport.
 """
+import hashlib
 import json
 import logging
 import math
 import os
+import re
 from contextlib import suppress
 from time import perf_counter_ns as _phase_clock_ns
 from pathlib import Path
 
-from live.scenario_management_quarantine import digest, _append, _events, _iter_events, ENDPOINT
+from live.scenario_management_quarantine import digest, _append, _events, _iter_event_bodies, ENDPOINT
 from live.shared_entry_coordinator import mutation_lock
 
 KIND = 'incident_epoch_v1'
@@ -28,7 +30,6 @@ UNKNOWN = 'sc_c25e58e9459f4bf7de1d0d718cb1afd8'
 
 
 def code_digest():
-    import hashlib
     root = Path(__file__).parent
     return digest({p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                    for p in sorted(root.glob('scenario_*.py'))})
@@ -189,6 +190,32 @@ def release_monitor_gap(broker, *, expected_halts_sha256):
         return body
 
 
+_STORED_CURSOR = re.compile(
+    r'\{"body": (\{"end_ms": (?:0|[1-9][0-9]{0,19}), "epoch_id": "([A-Za-z0-9_.-]{1,128})", '
+    r'"previous_end_ms": (?:0|[1-9][0-9]{0,19}), "source_sha256": "[0-9a-f]{64}", '
+    r'"start_ms": (?:0|[1-9][0-9]{0,19})\}), "sha256": "([0-9a-f]{64})"\}'
+)
+
+
+def _verified_latest_cursors(raw_bodies, approved_epochs):
+    latest = {}
+    for raw in raw_bodies:
+        # The stored layout uses sorted keys and only unescaped ASCII scalar values.
+        # Removing separator spaces produces the exact bytes used by digest().
+        matched = _STORED_CURSOR.fullmatch(raw) if isinstance(raw, str) else None
+        if matched:
+            body, epoch_id, recorded = matched.groups()
+            require(recorded == hashlib.sha256(body.replace(' ', '').encode()).hexdigest()
+                    and epoch_id in approved_epochs, 'finance_cursor_corrupt')
+        else:
+            cursor = json.loads(raw)
+            require(cursor.get('sha256') == digest(cursor.get('body'))
+                    and cursor['body']['epoch_id'] in approved_epochs, 'finance_cursor_corrupt')
+            epoch_id = cursor['body']['epoch_id']
+        latest[epoch_id] = raw
+    return {epoch_id: json.loads(raw) for epoch_id, raw in latest.items()}
+
+
 def monitor(broker, *, refresh=False):
     """One explicit bounded observation; context and POST never perform REST.
 
@@ -223,16 +250,12 @@ def monitor(broker, *, refresh=False):
     token = _MONITOR_CALL_TIMING.set(timing)
     try:
         observed_bodies = []
-        all_cursors = _iter_events(broker.conn, FINANCE_CURSOR)
+        all_cursors = _iter_event_bodies(broker.conn, FINANCE_CURSOR)
         mark('cursor_load')
         values = receipts(broker.conn)
         mark('receipt_load')
-        latest_cursors = {}
         approved_epochs = {r['epoch_id'] for r in values}
-        for cursor in all_cursors:
-            require(cursor.get('sha256') == digest(cursor.get('body'))
-                    and cursor['body']['epoch_id'] in approved_epochs, 'finance_cursor_corrupt')
-            latest_cursors[cursor['body']['epoch_id']] = cursor
+        latest_cursors = _verified_latest_cursors(all_cursors, approved_epochs)
         mark('cursor_validate')
         for value in values:
             children = broker.children(value['scenario_id'])
