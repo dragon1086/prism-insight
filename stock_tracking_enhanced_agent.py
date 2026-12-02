@@ -1971,7 +1971,7 @@ class EnhancedStockTrackingAgent(StockTrackingAgent):
                     return await llm.generate_str(
                         message=prompt_message,
                         request_params=RequestParams(
-                            model="gpt-5.6-sol",
+                            model="gpt-6.1-sol",
                             reasoning_effort="high",
                             maxTokens=30000
                         )

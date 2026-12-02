@@ -249,7 +249,7 @@ async def _generate_trading_scenario_json(
     bounded_attempts = max(1, attempts)
     for attempt in range(1, bounded_attempts + 1):
         final_auxiliary_attempt = attempt == bounded_attempts and bounded_attempts >= 3
-        model = REPORT_AUX_MODEL if final_auxiliary_attempt else "gpt-5.6-sol"
+        model = REPORT_AUX_MODEL if final_auxiliary_attempt else "gpt-6.1-sol"
         effort = REPORT_AUX_EFFORT if final_auxiliary_attempt else "high"
         try:
             last_response = await llm.generate_str(
