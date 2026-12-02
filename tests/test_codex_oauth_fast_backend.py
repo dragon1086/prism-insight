@@ -337,7 +337,7 @@ async def test_sell_dispatch_uses_isolated_settings_and_safe_fallback(monkeypatc
     else:
         attach.assert_awaited_once()
         params = legacy.await_args.kwargs["request_params"]
-        assert (params.model, params.reasoning_effort, params.maxTokens) == ("gpt-5.6-sol", "high", 30000)
+        assert (params.model, params.reasoning_effort, params.maxTokens) == ("gpt-6.1-sol", "high", 30000)
         assert host_calls == ["entered", "exited"]
 
 
