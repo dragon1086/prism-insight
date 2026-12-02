@@ -309,6 +309,45 @@ def reentry_first_size(base, scenario, market=None):
     return {"base": str(base), "sized": str(_dec(sized)), "factor": str(factor), "reason": REENTRY_SIZE_REASON}
 
 
+# Extended breakout first size (user decision 2026-12-03): in a bull regime the BUY prompt's 2a target no longer
+# needs the chase limit, so a regular first entry on that target above the limit starts at half the B3 initial.
+EXTENDED_BREAKOUT_REASON = "EXTENDED_BREAKOUT_HALF_SIZE"
+EXTENDED_BREAKOUT_FACTOR = Decimal("0.5")
+EXTENDED_BREAKOUT_REGIMES = frozenset({"strong_bull", "moderate_bull"})  # the regimes the prompt names
+
+
+def extended_breakout_size(agent, base, scenario, *, ticker, price, logger=None):
+    """{"base", "sized", "factor", "reason", ...} for a 2a entry more than MAX_CHASE above the confirmed
+    52-week high in a bull regime, else None. Kill switch MICRO_SPLIT_EXTENDED_BREAKOUT_HALF (default on).
+
+    The high is the one the trend facts showed the BUY agent; when it is unknown the size is unchanged.
+    """
+    if os.getenv("MICRO_SPLIT_EXTENDED_BREAKOUT_HALF", "true").strip().lower() in {"0", "false", "no", "off"}:
+        return None
+    provenance = scenario.get("target_provenance")
+    if not isinstance(provenance, dict) or provenance.get("source_type") != "oneil_breakout":
+        return None
+    regime = scenario.get("_deterministic_market_regime")
+    if regime not in EXTENDED_BREAKOUT_REGIMES:
+        return None
+    from prism_core.breakout_facts import MAX_CHASE
+    try:
+        high = Decimal(str(((getattr(agent, "_buy_risk_inputs", None) or {}).get(ticker) or {}).get("high52")))
+        price = Decimal(str(price))
+    except ArithmeticError:
+        high = None
+    if high is None or not high.is_finite() or high <= 0 or not price.is_finite():
+        if logger:
+            logger.warning("[MICRO_SPLIT] %s extended breakout size skipped: confirmed 52-week high unknown", ticker)
+        return None
+    if price <= high * Decimal(str(MAX_CHASE)):
+        return None
+    base = _dec(base)
+    sized = (base * EXTENDED_BREAKOUT_FACTOR).quantize(Decimal("0.0001"), rounding=ROUND_DOWN)
+    return {"base": str(base), "sized": str(_dec(sized)), "factor": str(EXTENDED_BREAKOUT_FACTOR),
+            "reason": EXTENDED_BREAKOUT_REASON, "regime": regime, "high52": str(high)}
+
+
 # H-1109-kr-reentry-bull-size SHADOW (2026-11-09, user approval): record what the first re-entry size
 # would be under regime sizing (bull 1.0; sideways/bear 0 or 0.5). Observation only, never the order.
 REGIME_SHADOW_ID = "H-1109-reentry-regime-size"
@@ -357,13 +396,15 @@ def _safe_regime_shadow(base, scenario, reentry_size):
         return None
 
 
-def entry_record(*, plan, unit_amount, market, entered_at, tilt=None, reentry_size=None, regime_shadow=None):
+def entry_record(*, plan, unit_amount, market, entered_at, tilt=None, reentry_size=None, regime_shadow=None,
+                 breakout_size=None):
     """The micro_split block stored on the new holding's scenario.
 
     With a conviction ``tilt`` the first leg and the allocation are the tilted value and the
     tilt is recorded next to the B3 plan hash (which still describes the base initial).
     """
-    initial = tilt["tilted"] if tilt else (reentry_size["sized"] if reentry_size else plan["initial_nominal"])
+    sized = breakout_size or reentry_size
+    initial = tilt["tilted"] if tilt else (sized["sized"] if sized else plan["initial_nominal"])
     block = {"contract": CONTRACT, "policy_version": plan["policy_version"], "plan_hash": plan["plan_hash"],
              "market": str(market).upper(), "unit_amount": str(_dec(unit_amount)), "allocation": str(_dec(initial)),
              "legs": [{"kind": "INITIAL", "allocation": str(_dec(initial)),
@@ -372,6 +413,8 @@ def entry_record(*, plan, unit_amount, market, entered_at, tilt=None, reentry_si
         block["conviction_tilt"] = dict(tilt)
     if reentry_size:
         block["reentry_size"] = dict(reentry_size)
+    if breakout_size:
+        block["breakout_size"] = dict(breakout_size)
     if regime_shadow:
         block["reentry_regime_shadow"] = dict(regime_shadow)
     # Why the first size is what it is (observation only; the plan hash above freezes the same values).
@@ -459,15 +502,19 @@ def prepare_entry(agent, *, market, ticker, current_price, scenario, decision_re
         unit = (account or {}).get("buy_amount_krw" if str(market).upper() == "KR" else "buy_amount_usd")
         plan = build_plan(agent, market=str(market).upper(), ticker=ticker, entry_price=current_price,
                           stop_loss=scenario.get("stop_loss"), decision_ref=decision_ref)
-        tilt = conviction_tilt(plan["initial_nominal"], market=market, buy_score=scenario.get("buy_score"),
-                               trigger_type=trigger_type)
-        size = None if tilt else reentry_first_size(plan["initial_nominal"], scenario, market)
-        initial = tilt["tilted"] if tilt else (size["sized"] if size else plan["initial_nominal"])
+        # Regular first entries only: re-entries and pyramid rows keep their own sizing.
+        half = None if pyramid_row or scenario.get("reentry") else extended_breakout_size(
+            agent, plan["initial_nominal"], scenario, ticker=ticker, price=current_price, logger=logger)
+        tilt = None if half else conviction_tilt(plan["initial_nominal"], market=market,
+                                                 buy_score=scenario.get("buy_score"), trigger_type=trigger_type)
+        size = None if tilt or half else reentry_first_size(plan["initial_nominal"], scenario, market)
+        initial = tilt["tilted"] if tilt else ((half or size)["sized"] if (half or size) else plan["initial_nominal"])
         cash = scaled_cash(unit, initial, market)
         updated = dict(scenario)
         updated[SCENARIO_KEY] = entry_record(plan=plan, unit_amount=unit, market=market,
                                              entered_at=plan["created_at"], tilt=tilt, reentry_size=size,
-                                             regime_shadow=None if tilt else _safe_regime_shadow(
+                                             breakout_size=half,
+                                             regime_shadow=None if tilt or half else _safe_regime_shadow(
                                                  plan["initial_nominal"], scenario, size))
         if pyramid_row:
             updated[SCENARIO_KEY]["pyramid_row"] = dict(pyramid_row)
@@ -556,6 +603,8 @@ def entry_message_block(scenario, market):
     tilted = f" (상위 셋업 가중, 기본 {base}%에서 상향)" if base is not None else ""
     if (block.get("reentry_size") or {}).get("reason") == REENTRY_SIZE_REASON:
         tilted = f" (재진입 첫 비중 축소, 기본 {round(float(block['reentry_size']['base']) * 100)}%에서 하향)"
+    if block.get("breakout_size"):
+        tilted = f" (신고가 대비 5% 초과 진입, 기본 {round(float(block['breakout_size']['base']) * 100)}%에서 하향)"
     plan = block.get("add_plan") or {}
     labels = [add_plan.scenario_label(s, market, "ko") for s in plan.get("scenarios") or []]
     if not plan_adds_enabled(market):

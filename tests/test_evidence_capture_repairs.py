@@ -145,10 +145,12 @@ def test_buy_prompt_reconciles_evidence_without_new_gate(market, language):
             # lines shortened (X1), JSON sell_triggers example replaced by the template pointer (X3). The volume
             # block is now the shared prism_core/volume_prompt_block.py (D7). Thresholds, matrix, stop, R/R and
             # score bands unchanged.
+            # 2026-12-03 reviewed (user decision): rules hash only — in strong_bull/moderate_bull the 2a target no
+            # longer needs the chase limit (c); other regimes unchanged. JSON unchanged.
             # Unrelated execution rules retain their original hashes.
-            "ko": ("87657f9649752b5af0e140a78169b7b4120d9143fe596f4048937a4f09021140",
+            "ko": ("88b7b9edef35a446c5bb4fbd97a771df15fcd9dc2f470d689a42d76ab73b6324",
                    "9291ce97845869954085d203671f4143c4a39cd7b298068a61df1f3b7563776b"),
-            "en": ("c24382acbc34c5133bd63eef90425b93022db62970ca5d82afbf1133c63f9e46",
+            "en": ("e5975da79ac2aa8fe49dc8bb40f110a153a474e9d50ca98d26082a5f3ab1e4db",
                    "1b62084a777eb7669479149da781e36f2b3042bec0ca193139513c195aa1d017"),
         }
         tool_heading = "## 도구 사용" if language == "ko" else "## Tool Usage"

@@ -95,3 +95,17 @@ def test_report_prompt_rejects_todays_high_as_support_or_resistance(market):
     source = (ROOT / ("prism-us" if market == "US" else "") / "cores/agents/stock_price_agents.py").read_text()
     assert source.count("진행 중인 당일 봉의 장중 고가·저가는 아직 검증되지 않은 가격이므로") == 1
     assert source.count("today's still-open session as a major resistance or support level") == 1
+
+
+@pytest.mark.parametrize("market", ["KR", "US"])
+def test_bull_regime_drops_the_2a_chase_limit_and_code_sizes_it(market):
+    """The prompt lifts 2a (c) in exactly the regimes where the entry code halves the first size."""
+    from prism_core.breakout_facts import MAX_CHASE
+    from prism_core.micro_split_live import EXTENDED_BREAKOUT_REGIMES
+
+    assert (MAX_CHASE, EXTENDED_BREAKOUT_REGIMES) == (1.05, {"strong_bull", "moderate_bull"})
+    source = (ROOT / ("prism-us" if market == "US" else "") / "cores/agents/trading_agents.py").read_text()
+    ko, en = "시장 국면이 strong_bull 또는 moderate_bull일 때에 한해", "nly when the market regime is strong_bull or moderate_bull"
+    assert source.count(ko) == source.count(en) == 3   # (b), (c) and the step-3 fallback
+    assert source.count("그 외 국면(sideways·moderate_bear·strong_bear)에서는 (c)를 그대로 적용합니다.") == 1
+    assert source.count("In every other regime (sideways, moderate_bear, strong_bear) apply (c) unchanged.") == 1

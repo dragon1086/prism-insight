@@ -867,3 +867,65 @@ def test_a_rejected_add_leg_records_zero_shares(live_on, monkeypatch, tmp_path):
     assert _FakeTrading.calls and stored["micro_split"]["allocation"] == "0.8"   # strategy ledger keeps the add
     assert stored["micro_split"]["legs"][-1]["order_cash"] == "0"
     assert row_ledger_quantity(stored) == 50                                      # the entry's shares only
+
+
+def _breakout_prepared(high52, regime="strong_bull", source="oneil_breakout", *, reentry=False, pyramid_row=None,
+                       trigger_type=None, buy_score=None):
+    agent = _wide_agent() if trigger_type else _agent()
+    agent._buy_risk_inputs = {"005930": {"high52": high52}}
+    scenario = {"stop_loss": 9300, "_deterministic_market_regime": regime,
+                "target_provenance": {"source_type": source}}
+    if reentry:
+        scenario["reentry"] = {"version": "reentry_v3"}
+    if buy_score is not None:
+        scenario["buy_score"] = buy_score
+    return live.prepare_entry(agent, market="KR", ticker="005930", current_price=10000, scenario=scenario,
+                              decision_ref="report:x.pdf", account={"buy_amount_krw": 1_000_000},
+                              trigger_type=trigger_type, pyramid_row=pyramid_row)
+
+
+def test_extended_breakout_entry_starts_at_half(live_on):
+    # The prompt drops the 2a chase limit in these regimes only; the numbers must match the facts line.
+    from decimal import Decimal
+
+    from prism_core.breakout_facts import MAX_CHASE
+    assert (MAX_CHASE, live.EXTENDED_BREAKOUT_FACTOR, live.EXTENDED_BREAKOUT_REGIMES) == (
+        1.05, Decimal("0.5"), {"strong_bull", "moderate_bull"})
+    plan, cash, scenario = _breakout_prepared(9000)   # 11% above the confirmed 52-week high
+    block = scenario["micro_split"]
+    assert plan["initial_nominal"] == "0.7777" and cash == 388_800
+    assert block["allocation"] == block["legs"][0]["allocation"] == "0.3888"
+    assert block["breakout_size"] == {"base": "0.7777", "sized": "0.3888", "factor": "0.5", "regime": "strong_bull",
+                                      "reason": "EXTENDED_BREAKOUT_HALF_SIZE", "high52": "9000"}
+    assert "신고가 대비 5% 초과 진입, 기본 78%에서 하향" in live.entry_message_block(scenario, "KR")[0]
+
+
+@pytest.mark.parametrize("kwargs", [
+    dict(high52=9600),                        # within the chase limit
+    dict(high52=9000, regime="sideways"),     # the prompt keeps the limit outside bull regimes
+    dict(high52=9000, regime=None),
+    dict(high52=9000, source="structural"),   # another target rule
+    dict(high52=None),                        # unknown high stays unknown: size unchanged
+    dict(high52="abc"),
+    dict(high52=9000, pyramid_row={"entry_no": 2}),
+])
+def test_extended_breakout_half_needs_every_condition(live_on, kwargs):
+    _, cash, scenario = _breakout_prepared(**kwargs)
+    assert cash == 777_700 and "breakout_size" not in scenario["micro_split"]
+
+
+def test_extended_breakout_half_leaves_reentry_and_switch_alone(live_on, monkeypatch):
+    monkeypatch.setenv("REENTRY_V3_FIRST_SIZE_FACTOR", "0.5")
+    _, _, scenario = _breakout_prepared(9000, reentry=True)
+    assert "breakout_size" not in scenario["micro_split"] and scenario["micro_split"]["reentry_size"]
+    monkeypatch.setenv("MICRO_SPLIT_EXTENDED_BREAKOUT_HALF", "off")
+    _, cash, scenario = _breakout_prepared(9000)
+    assert cash == 777_700 and "breakout_size" not in scenario["micro_split"]
+
+
+def test_extended_breakout_half_replaces_the_conviction_tilt(live_on):
+    _, _, scenario = _breakout_prepared(9000, trigger_type="일중 상승률 상위주", buy_score=9)
+    block = scenario["micro_split"]
+    assert block["allocation"] == "0.1944" and "conviction_tilt" not in block   # half of the 0.3888 base
+    _, _, scenario = _breakout_prepared(9600, trigger_type="일중 상승률 상위주", buy_score=9)
+    assert scenario["micro_split"]["conviction_tilt"]["tilted"] == "0.5888"
