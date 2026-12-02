@@ -205,6 +205,8 @@ def record_model_wire(raw_text, *, model=None, effort=None, fast=None):
 
 
 def hard_guards(state, ctx):
+    if state.get("incident_normal_resume"):
+        return False
     breaker = state.get("breaker", {})
     permitted_breaker = (breaker.get("blocked") is True
                          and set(breaker.get("reasons", [])) == {"three_losses"})
@@ -697,7 +699,7 @@ def consume(conn, state, payload, context, slot, now):
 
 def risk_fraction(state, scenario_id):
     recovery = state.get("recovery", {})
-    if state.get('incident_epoch'):
+    if state.get('incident_epoch') and not state.get('incident_normal_resume'):
         return min(.005, recovery['risk_fraction'])
     if (scenario_id and recovery.get("scenario_id") == scenario_id
             and recovery.get("policy_version", 1) == 1
