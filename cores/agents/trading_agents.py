@@ -277,12 +277,12 @@ def create_trading_scenario_agent(language: str = "ko", sector_names: list = Non
              The intraday high of today's still-open session is not a major resistance. If the report lists today's high as resistance, use the next confirmed past high above it; if there is none, check the 2a conditions and the '52주 확정 최고가' line in the individual trend facts.
           2a. Overhead-free breakout (O'Neil rule target): if ALL of the following hold, use target_price = entry_price × 1.20 instead of step 2.
              (a) Current price is at least 95% of the 52-week high (same basis as Step 3 momentum signal 3).
-             (b) Report 1-1 shows no major resistance above the current price other than that 52-week high (the breakout pivot), and no other major resistance within entry_price × 1.20.
-             (c) Current price is not more than 5% above the breakout pivot (O'Neil's chase limit).
+             (b) Report 1-1 shows no major resistance above the current price other than that 52-week high (the breakout pivot), and no other major resistance within entry_price × 1.20. Only when the market regime is strong_bull or moderate_bull, and when the current price is above the confirmed 52-week high, do not count as major resistance the high of today's still-open bar, psychological price levels (round numbers), the report's forecast targets or partial profit-taking suggestions, or nearby prices classified as micro-split add conditions. In that case only a confirmed past high older than 52 weeks that the report states within entry_price × 1.20 counts as another major resistance.
+             (c) Current price is not more than 5% above the breakout pivot (O'Neil's chase limit). Exception: only when the market regime is strong_bull or moderate_bull, (c) is not a condition of this target: even if the current price is more than 5% above the confirmed 52-week high (the breakout pivot), use this target when (a), (b) and (d) hold. In every other regime (sideways, moderate_bear, strong_bear) apply (c) unchanged.
              (d) Not caught by the Step 1.5 trend gate (T1/T2).
              This uses +20%, the low end of William O'Neil's 20-25% profit zone, as a rule-based R/R reference point: not a price forecast and not a sell point. Reaching it is never a sell in any regime; the trailing stop takes over, and a runner that closes +20% above entry within sessions 4-15 is held under the runner-hold rule with its stop moved to the entry price (that rule sets the conditions).
              Write target_provenance with status="supported", source_type="oneil_breakout" and cite the sections confirming (a)-(c) in source_section. Never change the 1.20 ratio or use it when a condition fails. Stop, score, momentum and the matrix R/R floor still apply unchanged.
-          3. If evidence is unavailable, leave target_price and dependent risk fields null and choose NO ENTRY. Never invent a percentage target or skip resistance to satisfy the R/R floor. The fixed rule target in 2a is the only exception.
+          3. If evidence is unavailable, leave target_price and dependent risk fields null and choose NO ENTRY. Never invent a percentage target or skip resistance to satisfy the R/R floor. The fixed rule target in 2a is the only exception. Only when the market regime is strong_bull or moderate_bull, and when the current price is at or above the confirmed 52-week high and 2a (b) and (d) hold, do not leave it as 'no evidence'; use the 2a target.
           Evaluate the existing regime R/R floor AFTER target selection. Missing target evidence is not an independent company-quality score penalty.
         - stop_loss: per "Stop Loss Construction" above.
 
@@ -636,12 +636,12 @@ def create_trading_scenario_agent(language: str = "ko", sector_names: list = Non
              판단 시점에 진행 중인 당일 봉의 장중 고가는 주요 저항이 아닙니다. 보고서가 당일 고가를 저항으로 적었다면 그 위의 확정된 과거 고점을 쓰고, 확정 저항이 없으면 2a 조건과 개별 추세 팩트의 '52주 확정 최고가' 줄을 확인합니다.
           2a. 상단 매물 없는 돌파(오닐 규칙 목표): 다음을 모두 충족하면 2번 대신 target_price = entry_price × 1.20으로 둡니다.
              (a) 현재가가 52주 최고가의 95% 이상입니다(3단계 모멘텀 신호 3과 같은 기준).
-             (b) 보고서 1-1에서 현재가 위의 주요 저항이 없거나 그 52주 최고가(돌파 대상 고점) 하나뿐이고, entry_price × 1.20 이내에 그 밖의 주요 저항이 없습니다.
-             (c) 현재가가 돌파 대상 고점보다 5% 넘게 높지 않습니다(오닐의 추격 매수 한도).
+             (b) 보고서 1-1에서 현재가 위의 주요 저항이 없거나 그 52주 최고가(돌파 대상 고점) 하나뿐이고, entry_price × 1.20 이내에 그 밖의 주요 저항이 없습니다. 시장 국면이 strong_bull 또는 moderate_bull일 때에 한해, 현재가가 52주 확정 최고가 위에 있으면 진행 중인 당일 봉의 고가, 심리적 가격대(라운드 넘버), 보고서의 전망 목표·분할 익절 제안, 초분할 증액 조건으로 분류되는 가까운 가격은 주요 저항으로 세지 않습니다. 이때는 52주보다 오래된 확정 과거 고점이 entry_price × 1.20 이내에 명시돼 있을 때만 그 밖의 주요 저항으로 봅니다.
+             (c) 현재가가 돌파 대상 고점보다 5% 넘게 높지 않습니다(오닐의 추격 매수 한도). 단, 시장 국면이 strong_bull 또는 moderate_bull일 때에 한해 (c)는 이 목표의 조건이 아닙니다: 현재가가 52주 확정 최고가(돌파 대상 고점)보다 5% 넘게 높아도 (a)·(b)·(d)를 충족하면 이 목표를 씁니다. 그 외 국면(sideways·moderate_bear·strong_bear)에서는 (c)를 그대로 적용합니다.
              (d) 1.5단계 추세 게이트(T1/T2)에 해당하지 않습니다.
              이 목표는 윌리엄 오닐의 20~25% 수익 구간 하단(+20%)을 손익비 계산의 기준점으로 쓴 규칙 기반 마일스톤이며 가격 예측도 매도 지점도 아닙니다. 목표 도달은 어떤 국면에서도 매도가 아니고 trailing stop이 이어받으며, 진입 후 4~15거래일 사이 종가로 +20%에 도달한 주도주는 주도주 보유 규칙에 따라 손절을 매수가로 옮긴 채 보유합니다(세부 조건은 그 규칙이 정합니다).
              target_provenance는 status="supported", source_type="oneil_breakout"으로 쓰고 source_section에 (a)~(c)를 확인한 절을 적습니다. 1.20 외의 비율로 바꾸거나 조건 미충족 종목에 쓰지 않습니다. 손절·점수·모멘텀·매트릭스 R/R floor 등 다른 기준은 그대로 적용합니다.
-          3. 근거가 없으면 target_price와 종속 손익비 필드는 null, 미진입으로 남깁니다. 임의 상승률로 목표를 만들거나 R/R floor를 맞추려고 저항을 건너뛰지 않습니다. 2a의 고정 규칙 목표만 예외입니다.
+          3. 근거가 없으면 target_price와 종속 손익비 필드는 null, 미진입으로 남깁니다. 임의 상승률로 목표를 만들거나 R/R floor를 맞추려고 저항을 건너뛰지 않습니다. 2a의 고정 규칙 목표만 예외입니다. 시장 국면이 strong_bull 또는 moderate_bull일 때에 한해, 현재가가 52주 확정 최고가 이상이고 2a의 (b)·(d)를 충족하면 '근거 없음'으로 두지 않고 2a 목표를 씁니다.
           목표를 확정한 후 기존 regime R/R floor를 평가합니다. 근거 미확인은 기업 품질 자체의 감점 사유가 아닙니다.
         - stop_loss: 위 "손절가 설정" 규칙대로 산정.
 

@@ -67,6 +67,7 @@ def remember_trend_inputs(agent, ticker, *, price, volume=None, high52=None, dat
             "price": _positive(price),
             "volume_signal1": (volume or {}).get("signal1"),
             "near_high": (high52 or {}).get("near_high"),
+            "high52": (high52 or {}).get("high"),
             "trading_dates": [d.isoformat() for d in days],
         }
     except Exception:  # noqa: BLE001 - optional input must never fail the trend facts
