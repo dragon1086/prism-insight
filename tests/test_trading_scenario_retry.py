@@ -64,8 +64,8 @@ async def test_final_attempt_uses_bounded_auxiliary_model_fallback():
 
     assert result["sector"] == "기계"
     assert [params.model for params in llm.request_params[:2]] == [
-        "gpt-5.6-sol",
-        "gpt-5.6-sol",
+        "gpt-6.1-sol",
+        "gpt-6.1-sol",
     ]
     assert all(
         params.reasoning_effort == "high" for params in llm.request_params[:2]
