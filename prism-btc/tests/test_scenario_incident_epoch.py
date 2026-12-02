@@ -1174,3 +1174,117 @@ def test_existing_incident_receipt_remains_valid_after_code_digest_change(flat_i
     assert policy.monitor(broker, refresh=True) is not None
     assert not policy.halted(broker.conn) and not policy.new_risk_blocked(broker)
     assert i['exchange'].writes == []
+
+
+def _normal_resume_fixture(flat_incident):
+    i=flat_incident
+    transition(i)
+    broker=restarted(i)
+    conn=broker.conn
+    state=broker._recovery_state()
+    state['breaker'].update(blocked=True,reasons=['three_losses'],consecutive_losses=1)
+    conn.execute('UPDATE llm_scenario_state SET body=? WHERE id=1',(json.dumps(state),))
+    conn.commit()
+    policy.record_late(broker,dict(status='HISTORICAL_MONITOR_OR_COVERAGE_GAP'))
+    return broker, state, dict(expected_halts_sha256=digest(policy._events(conn,policy.HALT)),
+                              expected_breaker_sha256=digest(state['breaker']))
+
+
+def test_normal_resume_releases_both_gates_with_bound_receipts(flat_incident):
+    from live import scenario_recovery
+
+    broker,before,expected=_normal_resume_fixture(flat_incident)
+    old_orders=policy._snapshot(broker,'s1')
+    old_receipts=policy.receipts(broker.conn)
+    prior_halts=policy._events(broker.conn,policy.HALT)
+    result=policy.restore_normal_risk(broker,**expected)
+    state=broker._recovery_state()
+    assert not policy.halted(broker.conn) and not policy.new_risk_blocked(broker)
+    assert state['breaker']==dict(before['breaker'],blocked=False,reasons=[])
+    assert state['incident_normal_resume']==digest(result)
+    assert state['recovery']==before['recovery']
+    assert scenario_recovery.risk_fraction(state,None)==.02
+    assert not scenario_recovery.observing_allowed(state,broker.context())
+    assert (policy.receipts(broker.conn)==old_receipts and policy._snapshot(broker,'s1')==old_orders
+            and policy._events(broker.conn,policy.HALT)==prior_halts)
+    assert flat_incident['exchange'].writes==[]
+    with pytest.raises(ValueError,match='normal_resume_already_recorded'):
+        policy.restore_normal_risk(broker,**expected)
+
+
+@pytest.mark.parametrize('fault,reason', [
+    ('breaker','normal_resume_breaker_changed'),
+    ('daily','normal_resume_daily_risk'),
+    ('old_proof','normal_resume_observation_expired'),
+    ('atomic','forced write fault'),
+])
+def test_normal_resume_cannot_partially_release(flat_incident,monkeypatch,fault,reason):
+    broker,before,expected=_normal_resume_fixture(flat_incident)
+    if fault=='breaker':
+        expected['expected_breaker_sha256']='different'
+    elif fault=='daily':
+        monkeypatch.setattr(broker,'_daily',lambda _:dict(daily_proof_complete=True,new_risk_allowed=False))
+    elif fault=='old_proof':
+        def daily(_):
+            flat_incident['now'][0]+=11
+            return dict(daily_proof_complete=True,new_risk_allowed=True)
+        monkeypatch.setattr(broker,'_daily',daily)
+    else:
+        original=policy._append
+        def fail(conn,kind,body,at):
+            if kind==policy.NORMAL_RESUME:
+                raise ValueError('forced write fault')
+            original(conn,kind,body,at)
+        monkeypatch.setattr(policy,'_append',fail)
+    with pytest.raises(ValueError,match=reason):
+        policy.restore_normal_risk(broker,**expected)
+    assert broker._recovery_state()==before and policy.halted(broker.conn)
+    assert not policy._events(broker.conn,policy.MONITOR_RELEASE)
+    assert not policy._events(broker.conn,policy.NORMAL_RESUME)
+    assert flat_incident['exchange'].writes==[]
+
+
+@pytest.mark.parametrize('fault', ['remove_marker','corrupt','later_halt','later_loss'])
+def test_normal_resume_later_risk_is_not_bypassed(flat_incident,fault):
+    broker,_,expected=_normal_resume_fixture(flat_incident)
+    policy.restore_normal_risk(broker,**expected)
+    state=broker._recovery_state()
+    if fault=='later_halt':
+        policy.record_late(broker,dict(status='HISTORICAL_MONITOR_OR_COVERAGE_GAP',reason='new_observation'))
+    elif fault=='remove_marker':
+        state.pop('incident_normal_resume')
+    elif fault=='corrupt':
+        broker.conn.execute('UPDATE llm_scenario_broker_evidence SET body=? WHERE kind=?', ('{}',policy.NORMAL_RESUME))
+    else:
+        state['breaker'].update(blocked=True,reasons=['three_losses'],consecutive_losses=3)
+    broker.conn.execute('UPDATE llm_scenario_state SET body=? WHERE id=1',(json.dumps(state),))
+    broker.conn.commit()
+    if fault in {'remove_marker','corrupt'}:
+        with pytest.raises(ValueError,match='normal_resume_receipt'):
+            policy.new_risk_blocked(broker)
+    else:
+        assert policy.new_risk_blocked(broker)
+    assert flat_incident['exchange'].writes==[]
+
+
+def test_normal_resume_reaches_regular_model_and_broker_path(flat_incident):
+    from tests.test_scenario_runtime import proposal
+
+    broker,_,expected=_normal_resume_fixture(flat_incident)
+    policy.restore_normal_risk(broker,**expected)
+    i=flat_incident
+    i['now'][0]+=300
+    i['exchange'].now=i['now'][0]
+    seen=[]
+    def model(snapshot, context):
+        seen.append((context['scenario_risk_fraction'],context.get('recovery_observing'),context['new_risk_blocked']))
+        return dict(proposal(snapshot,context),action_id='normal-approved',scenario_id='normal-scenario',
+                    hard_stop=98,entries=[dict(id='normal-entry',price=100,quantity=.1)])
+    runtime=ScenarioRuntime(broker.conn,broker,model,lambda:dict(valid=True,as_of_ms=i['now'][0]*1000),
+                            clock=lambda:i['now'][0],recovery_enabled=True)
+    result=runtime.tick()
+    assert seen==[(.02,None,False)],result
+    assert result['status']=='intent_pending' and result['reason']=='awaiting_exact_evidence',result
+    assert len([w for w in i['exchange'].writes if w[0]=='place'])==1
+    assert [(child['intent_id'], child['kind']) for child in broker.children('normal-scenario')]==[('normal-approved','entry')]
+    assert not any(entry['scenario_id']=='normal-scenario' for entry in policy.historical(broker.conn))

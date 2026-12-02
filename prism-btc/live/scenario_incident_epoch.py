@@ -23,6 +23,7 @@ ENTRY_SCENARIO = 's_55d333c6722dba9c167c4c34'
 ENTRY_UNKNOWN = 'sc_b7cafdb91c0d43da95926732c1a850b4'
 HALT = 'incident_epoch_halt_v1'
 MONITOR_RELEASE = 'incident_monitor_release_v1'
+NORMAL_RESUME = 'incident_normal_resume_v1'
 TRANSPORT = 'incident_epoch_transport_v1'
 FINANCE_CURSOR = 'incident_epoch_finance_cursor_v1'
 SCENARIO = 's_bd46ee3659f6ee1a5c630d1f'
@@ -154,40 +155,104 @@ def halted(conn):
     return bool(active_halts(conn))
 
 
+def _monitor_release_evidence(broker, expected_halts_sha256):
+    current = epoch(broker.conn)
+    require(current and current == broker._incident_epoch_bound, 'stale_worker')
+    value = receipt(broker.conn)
+    require(broker.expected_main_uid == value['approval']['main_uid']
+            and broker.session.endpoint == ENDPOINT and broker.environment == 'demo', 'epoch_identity_changed')
+    halts = _events(broker.conn, HALT)
+    require(halts and digest(halts) == expected_halts_sha256, 'release_halts_changed')
+    require(all(h.get('evidence', {}).get('status') == 'HISTORICAL_MONITOR_OR_COVERAGE_GAP'
+                and set(h.get('evidence', {})) <= {'status', 'error_type', 'reason'} for h in halts),
+            'release_contains_financial_evidence')
+    observed = monitor(broker, refresh=True)
+    account = flat_probe(broker)['account']
+    require(observed and 0 <= broker.clock()-observed['started_at'] <= 10, 'release_observation_expired')
+    require(digest(_events(broker.conn, HALT)) == expected_halts_sha256, 'release_new_evidence')
+    require(float(account['position']['size']) == 0 and not account['open_orders']
+            and not account['legacy_fenced'] and not unresolved(broker.conn), 'release_not_flat')
+    for historical in receipts(broker.conn):
+        snapshot = _snapshot(broker, historical['scenario_id'])
+        expected = dict(historical['snapshot'])
+        expected['management'] = expected['management'] + ([historical['management_revocation']]
+            if historical.get('management_revocation') else [])
+        require(snapshot == expected, 'release_history_changed')
+    new_risk_blocked(broker)  # Validate unchanged recovery permissions before releasing this halt.
+    require(digest(_events(broker.conn, HALT)) == expected_halts_sha256, 'release_new_evidence')
+    require(0 <= broker.clock()-observed['started_at'] <= 10, 'release_observation_expired')
+    body = dict(epoch_id=current, halts_sha256=expected_halts_sha256,
+                source_sha256=observed['source_sha256'], observed_at=observed['started_at'],
+                released_at=broker.clock())
+    return body, account
+
+
 def release_monitor_gap(broker, *, expected_halts_sha256):
-    """Explicit operational release after complete revalidation; never called by runner."""
+    """Record a monitoring-only release after complete revalidation."""
     with mutation_lock(broker.conn):
-        current = epoch(broker.conn)
-        require(current and current == broker._incident_epoch_bound, 'stale_worker')
-        value = receipt(broker.conn)
-        require(broker.expected_main_uid == value['approval']['main_uid']
-                and broker.session.endpoint == ENDPOINT and broker.environment == 'demo', 'epoch_identity_changed')
-        halts = _events(broker.conn, HALT)
-        require(halts and digest(halts) == expected_halts_sha256, 'release_halts_changed')
-        require(all(h.get('evidence', {}).get('status') == 'HISTORICAL_MONITOR_OR_COVERAGE_GAP'
-                    and set(h.get('evidence', {})) <= {'status', 'error_type', 'reason'} for h in halts),
-                'release_contains_financial_evidence')
-        observed = monitor(broker, refresh=True)
-        account = flat_probe(broker)['account']
-        require(observed and 0 <= broker.clock()-observed['started_at'] <= 10, 'release_observation_expired')
-        require(digest(_events(broker.conn, HALT)) == expected_halts_sha256, 'release_new_evidence')
-        require(float(account['position']['size']) == 0 and not account['open_orders']
-                and not account['legacy_fenced'] and not unresolved(broker.conn), 'release_not_flat')
-        for historical in receipts(broker.conn):
-            snapshot = _snapshot(broker, historical['scenario_id'])
-            expected = dict(historical['snapshot'])
-            expected['management'] = expected['management'] + ([historical['management_revocation']]
-                if historical.get('management_revocation') else [])
-            require(snapshot == expected, 'release_history_changed')
-        new_risk_blocked(broker)  # Validate unchanged recovery permissions before releasing this halt.
-        require(digest(_events(broker.conn, HALT)) == expected_halts_sha256, 'release_new_evidence')
-        require(0 <= broker.clock()-observed['started_at'] <= 10, 'release_observation_expired')
-        body = dict(epoch_id=current, halts_sha256=expected_halts_sha256,
-                    source_sha256=observed['source_sha256'], observed_at=observed['started_at'],
-                    released_at=broker.clock())
+        body, _ = _monitor_release_evidence(broker, expected_halts_sha256)
         _append(broker.conn, MONITOR_RELEASE, dict(body=body, sha256=digest(body)), broker.clock())
         broker.conn.commit()
         return body
+
+
+def restore_normal_risk(broker, *, expected_halts_sha256, expected_breaker_sha256):
+    """An explicit DEMO operator transition, never called by the runner."""
+    conn = broker.conn
+    with mutation_lock(conn):
+        state = broker._recovery_state()
+        breaker = state.get('breaker') or {}
+        recovery = state.get('recovery') or {}
+        require(not state.get('incident_normal_resume') and not _events(conn, NORMAL_RESUME), 'normal_resume_already_recorded')
+        require(state.get('active') is None and recovery.get('phase') == 'OBSERVING' and not unresolved(conn), 'normal_resume_not_flat')
+        require(digest(breaker) == expected_breaker_sha256 and breaker.get('blocked') is True
+                and breaker.get('reasons') == ['three_losses']
+                and type(breaker.get('consecutive_losses')) is int
+                and 0 <= breaker['consecutive_losses'] < 3, 'normal_resume_breaker_changed')
+        require(broker.execution_enabled and broker.environment == 'demo' and broker.lane == 'MAIN'
+                and broker._new_risk_enabled() and halted(conn), 'normal_resume_not_authorized')
+        release, account = _monitor_release_evidence(broker, expected_halts_sha256)
+        daily = broker._daily(account)
+        require(daily.get('daily_proof_complete') is True and daily.get('new_risk_allowed') is True,
+                'normal_resume_daily_risk')
+        now = broker.clock()
+        require(0 <= now-release['observed_at'] <= 10, 'normal_resume_observation_expired')
+        require(state == broker._recovery_state() and broker._new_risk_enabled() and not unresolved(conn)
+                and digest(_events(conn, HALT)) == expected_halts_sha256, 'normal_resume_state_changed')
+        release_hash = digest(release)
+        body = dict(epoch_id=release['epoch_id'], monitor_release_sha256=release_hash,
+                    prior_breaker=breaker, restored_at=now)
+        normal_hash = digest(body)
+        changed = dict(state, breaker=dict(breaker, blocked=False, reasons=[]),
+                       incident_normal_resume=normal_hash, version=state['version']+1)
+        # Both permissions become visible together. Any failure rolls back both
+        # entries, leaving the original breaker and monitor gate in place.
+        conn.execute('BEGIN IMMEDIATE')
+        try:
+            _append(conn, MONITOR_RELEASE, dict(body=release, sha256=release_hash), now)
+            _append(conn, NORMAL_RESUME, dict(body=body, sha256=normal_hash), now)
+            conn.execute('UPDATE llm_scenario_state SET body=? WHERE id=1', (json.dumps(changed),))
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+        return body
+
+
+def _normal_resume_verified(conn, state, epoch_id):
+    stored = _events(conn, NORMAL_RESUME)
+    marker = state.get('incident_normal_resume')
+    if not stored and not marker:
+        return False
+    require(len(stored) == 1 and isinstance(marker, str), 'normal_resume_receipt_missing')
+    event = stored[0]
+    require(marker == event.get('sha256') == digest(event.get('body')), 'normal_resume_receipt_corrupt')
+    body = event['body']
+    releases = _events(conn, MONITOR_RELEASE)
+    require(body.get('epoch_id') == epoch_id and releases
+            and body.get('monitor_release_sha256') == releases[-1].get('sha256')
+            == digest(releases[-1].get('body')), 'normal_resume_release_changed')
+    return True
 
 
 _STORED_CURSOR = re.compile(
@@ -628,6 +693,7 @@ def new_risk_blocked(broker):
             and recovery.get('epoch_id') == value['epoch_id']
             and recovery.get('risk_fraction') == value['risk_fraction']
             and recovery.get('auto_promotion') is False and recovery.get('stage') == 0, 'recovery_changed')
+    normal = _normal_resume_verified(broker.conn, state, value['epoch_id'])
     changed = False
     for historical in receipts(broker.conn):
         current = _snapshot(broker, historical['scenario_id'])
@@ -643,7 +709,7 @@ def new_risk_blocked(broker):
     observed = getattr(broker, '_incident_observation', None)
     fresh = bool(observed and observed['epoch_id'] == value['epoch_id']
                  and 0 <= broker.clock()-observed['started_at'] <= 10)
-    return changed or halted(broker.conn) or not fresh
+    return changed or halted(broker.conn) or not fresh or (normal and state["breaker"]["blocked"] is not False)
 
 
 def guard_write(broker, method, params):
