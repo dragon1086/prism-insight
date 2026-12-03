@@ -14,8 +14,10 @@ import json
 import re
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
+from prism_core import rail_add
 from prism_core.oneil_adaptive_policy import _hash, _time
 
 TABLES = {"KR": ("stock_holdings", "trading_history"), "US": ("us_stock_holdings", "us_trading_history")}
@@ -102,6 +104,7 @@ class B3AeWorker:
         self.market, self.store, self.holdings_db = market, store, str(holdings_db)
         self.providers, self.clock, self.max_slots = providers, clock, max_slots
         self._close_done, self._announced = set(), set()
+        self._rail_done, self._rail_executed = set(), set()  # (campaign, session) of the bull add rail
         self._day_tally = {}   # (campaign, plan_hash, session) -> per-scenario wait reasons, emitted at the close
 
     def _reader(self):
@@ -340,6 +343,7 @@ class B3AeWorker:
         evaluate = session_open and moment - boundary <= EVALUATION_WINDOW
         plans_on = self._plans_on()
         close_day = self.providers["close_ready"](moment) if plans_on and "close_ready" in self.providers else None
+        rail_on = plans_on and "previous_regime" in self.providers and rail_add.enabled(self.market)
         db = self._reader()
         try:
             for campaign in self.store.active(self.market):
@@ -360,6 +364,8 @@ class B3AeWorker:
                         steps.append((self._plan_step, ("INTRADAY", None)))
                 if live and close_day and (campaign["campaign_id"], close_day) not in self._close_done:
                     steps.append((self._close_step, (close_day,)))
+                if live and close_day and rail_on and (campaign["campaign_id"], close_day) not in self._rail_done:
+                    steps.append((self._rail_step, (close_day,)))  # after the AI close add, like the engine
                 for step, args in steps:
                     try:
                         row_result = step(db, campaign, row, *args)
@@ -380,6 +386,86 @@ class B3AeWorker:
         if not str(out.get("reason", "")).startswith("EVIDENCE_"):
             self._close_done.add((campaign["campaign_id"], close_day))
         return out
+
+    def _rail_step(self, db, campaign, row, today):
+        """Bull add rail (prism_core/rail_add.py): buy the step triggered in the previous session, then judge today.
+
+        Runs once per row and session in the close window, after the AI close add, on a fresh read of
+        the row. Triggers live on the campaign state (``rail_triggers``, k = their count); a step is
+        pending until its leg key is on the row. A stale quote or an unknown regime retries next tick.
+        """
+        from observability.events import emit_event
+        from prism_core import add_plan, micro_split_live
+
+        cid, symbol, done = campaign["campaign_id"], campaign["symbol"], (campaign["campaign_id"], today)
+        out = dict(campaign_id=cid, kind="rail_add", phase="CLOSE")
+        row = db.execute(_HOLDING_SQL[self.market], (row["id"], row["ticker"], row["account_key"])).fetchone()
+        block = micro_split_live.record(json.loads(row["scenario"] or "{}")) if row else None
+        if not rail_add.eligible(block):
+            self._rail_done.add(done)
+            return dict(out, status="SKIP", reason="NOT_ELIGIBLE" if row else "ROW_SOLD")
+        try:
+            price = float(self.providers["quote"](campaign["plan"], campaign["position_id"], self.clock())["price"])
+        except ValueError as error:  # stale or missing quote: input not ready yet
+            return dict(out, status="WAIT", reason=str(error))
+        current = self.clock()
+        previous = rail_add.previous_session(self.market, date.fromisoformat(today)).isoformat()
+        triggers = list(campaign.get("rail_triggers") or [])
+        used = {leg.get("bar_end") for leg in block["legs"]}
+        last = triggers[-1] if triggers else None
+        pending = last if last and rail_add.key(last["session"], last["step"]) not in used else None
+        if pending and pending["session"] == today:
+            self._rail_done.add(done)
+            return dict(out, status="WAIT", reason="PENDING")
+        if pending and pending["session"] == previous and done not in self._rail_executed:
+            self._rail_executed.add(done)
+            out["execution"] = self._rail_execute(db, campaign, block, pending, price, today, current)
+            out["submitted"] = out["execution"].pop("submitted", False)
+        elif pending and pending["session"] != previous:
+            out["expired_step"] = pending["step"]  # its execution session passed without the worker
+        if add_plan.entry_session_date(self.market, block["legs"][0]["at"]).isoformat() == today:
+            self._rail_done.add(done)
+            return dict(out, status="WAIT", reason="ENTRY_SESSION")
+        label = self.providers["previous_regime"](previous)
+        if label is None:  # unknown is not bull: no trigger; retried next tick inside the window
+            return dict(out, status="WAIT", reason="REGIME_UNKNOWN", previous_session=previous)
+        self._rail_done.add(done)
+        k, first = len(triggers), block["legs"][0]["price"]
+        need = rail_add.level(first, k)
+        if label not in rail_add.BULL_PREVIOUS:
+            return dict(out, status="WAIT", reason="PREVIOUS_SESSION_NOT_BULL", label=label)
+        if Decimal(str(price)) < need:
+            return dict(out, status="WAIT", reason="BELOW_LEVEL", level=float(need))
+        trigger = dict(session=today, step=k + 1, close=price, level=str(need), first_price=str(first),
+                       previous_session=previous, previous_label=label)
+        self.store.update_data(cid, rail_triggers=[*triggers, trigger])
+        self.store.record_event(cid, current, "rail_add.triggered", trigger)
+        emit_event("micro_split.rail_add_triggered", service=f"prism-{self.market.lower()}-micro-split",
+                   market=self.market, ticker=symbol, position_id=campaign["position_id"],
+                   **_trace(self.market, campaign), attributes=dict(trigger, campaign_id=cid))
+        return dict(out, status="TRIGGERED", step=k + 1)
+
+    def _rail_execute(self, db, campaign, block, pending, price, today, now):
+        """Hand the pending rail step to the LIVE executor (which re-sizes it under the row lock)."""
+        cid = campaign["campaign_id"]
+        target = rail_add.target(block)
+        data = dict(pending, execute_session=today, price=price, slot_allocation=block["allocation"],
+                    target_allocation=None if target is None else str(target))
+        blocked = self._sell_day_block(db, campaign["symbol"], today, now)
+        if blocked or target is None:
+            reason = blocked or "BELOW_MIN_STEP"
+            self.store.record_event(cid, now, "rail_add.dropped", dict(data, reason=reason))
+            return {"status": "DROPPED", "reason": reason}
+        gain = (Decimal(str(pending["close"])) / Decimal(pending["first_price"]) - 1) * 100
+        meta = dict(rail=rail_add.RAIL, rail_step=pending["step"], session=today, trigger_session=pending["session"],
+                    trigger_price=float(pending["level"]), trigger_close=pending["close"],
+                    gain_pct=float(gain.quantize(Decimal("0.01"))), previous_label=pending["previous_label"])
+        live = self.providers["live_add"](campaign, dict(target_allocation=str(target), price=price,
+                                                         bar_end=rail_add.key(pending["session"], pending["step"]),
+                                                         add_plan=meta), now)
+        result = {k: live.get(k) for k in ("status", "allocation", "cash")}
+        self.store.record_event(cid, now, "rail_add.executed", dict(data, live=result))
+        return dict(result, submitted=bool((live.get("broker") or {}).get("success")))
 
 
 def kr_providers():
@@ -608,5 +694,20 @@ def us_providers():
                 return dict(status="MISSING", reason="CLOSE_BAR_UNAVAILABLE")
         return out
 
+    def previous_regime(session_date):
+        """US K8b label of a completed session (bull add rail), or None (MISSING) when not computed for it.
+
+        A label is kept for the day; a failure is retried after five minutes.
+        """
+        from tools.run_reentry_v3_shadow import us_k8b
+        at, hit = datetime.now(timezone.utc), plan_cache.get(("k8b", session_date))
+        if hit and (hit["label"] or (at - hit["at"]).total_seconds() < 300):
+            return hit["label"]
+        value = us_k8b(session_date) or {}
+        label = value.get("label") if value.get("asof") == session_date else None  # an older session is not D-1
+        plan_cache[("k8b", session_date)] = dict(at=at, label=label)
+        return label
+
     return dict(session_open=lambda moment: regular_session(moment.isoformat()), intraday=intraday,
-                quote=quote, market=market, close_ready=close_ready, add_inputs=add_inputs)
+                quote=quote, market=market, close_ready=close_ready, add_inputs=add_inputs,
+                previous_regime=previous_regime)
