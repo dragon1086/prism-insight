@@ -769,6 +769,12 @@ async def run_market(market: str, run_id: str) -> Dict[str, Any]:
     summary = {"market": market, "open_orders": 0, "evaluated": 0, "shadow": 0,
                "amended": 0, "cancelled": 0, "skipped": 0, "no_move": 0,
                "ceiling_skipped": 0, "exhausted": 0, "grace_skipped": 0}
+    from prism_core import time_windows
+    # KRX rejects amends after the close (APBK0918, 2026-12-03 15:31); cron runs until 15:59.
+    if market == "KR" and time_windows.domestic_order_window() != "regular":
+        summary["skipped_outside_session"] = True
+        logger.info("[KR] outside the regular session -> skip (amends are rejected)")
+        return summary
     conn = _connect()
     try:
         _ensure_schema(conn)
