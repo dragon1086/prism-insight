@@ -632,6 +632,7 @@ class EnhancedStockTrackingAgent(StockTrackingAgent):
                     "gate_allowed": bool(_buy_gate.get("allowed")),
                     "gate_reason": _buy_gate.get("reason"),
                     "gate_findings": _buy_gate.get("findings") or [],
+                    "sideways_from_bull": _buy_gate.get("sideways_from_bull"),
                     "sector_diverse": bool(sector_diverse),
                     "is_add": bool(is_add),
                     "rebound_pilot": bool(rebound_pilot),
