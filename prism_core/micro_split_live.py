@@ -878,6 +878,10 @@ def add_message(*, market, company_name, ticker, before, after, price, average, 
             facts = (f" (최초 매수가 대비 +{gain:.1f}%, 거래량 평소의 {pace:.1f}배)"
                      if gain is not None and pace else "")
             why += f"가속 구간: 오늘 두 번째 추가 매수{facts}\n"
+        if scenario.get("rail") == "RAIL_ADD":
+            gain = scenario.get("gain_pct")
+            facts = f"최초 매수가 대비 +{gain:.1f}% 마감, " if gain is not None else ""
+            why += f"근거: 직전 거래일 {facts}그 전날 강세장 → 상승 단계 추가 매수 {scenario.get('rail_step')}단계\n"
     stop = f"손절가: {money(float(stop_loss))} (손절 시 전량 매도)\n" if stop_loss else ""
     return (f"📈 추가 매수(비중 확대): {company_name}({ticker})\n"
             f"비중: {old}% → {new}% (1슬롯 기준)\n추가 매수가: {money(price)}\n"
@@ -952,6 +956,7 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
     holding up to the ticker allocation (the slot delta when the holding is unknown).
     """
     from observability.events import emit_event
+    from prism_core import rail_add
     from prism_core.execution_service import ExecutionService
     from prism_core.oneil_adaptive_policy import _hash
     from prism_core.order_budget import whole_share_quantity
@@ -959,7 +964,11 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
 
     market = str(market).upper()
     meta = decision.get("add_plan")
-    if not isinstance(meta, dict) or not meta.get("plan_hash") or not meta.get("scenario_id"):
+    # The bull add rail (prism_core/rail_add.py) has no AI plan: no plan hash to match, sized here.
+    rail = isinstance(meta, dict) and meta.get("rail") == rail_add.RAIL
+    if rail and not rail_add.enabled(market):
+        return {"status": "RAIL_OFF"}
+    if not rail and (not isinstance(meta, dict) or not meta.get("plan_hash") or not meta.get("scenario_id")):
         return {"status": "NOT_A_PLAN_ADD"}  # the fixed ladder never orders LIVE
     row_id = int(str(campaign["position_id"]).rsplit(":", 1)[1])
     account = next(a for a in agent.account_configs if a.get("account_key") == campaign["account_key"])
@@ -978,11 +987,18 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
             agent.conn.rollback()
             return {"status": "NOT_MICRO_SPLIT"}
         from prism_core.add_plan import plan_for_session
-        if (plan_for_session(block, meta.get("session")) or {}).get("plan_hash") != meta["plan_hash"]:
+        if rail:
+            target = rail_add.target(block) if rail_add.eligible(block) else None
+            if target is None:  # a pyramid row, or no room for a step after another add
+                agent.conn.rollback()
+                return {"status": "RAIL_NO_STEP"}
+        elif (plan_for_session(block, meta.get("session")) or {}).get("plan_hash") != meta["plan_hash"]:
             agent.conn.rollback()
             return {"status": "PLAN_CHANGED"}
+        else:
+            target = _dec(decision["target_allocation"])
         before = float(block["allocation"])
-        delta = _dec(decision["target_allocation"]) - _dec(block["allocation"])
+        delta = target - _dec(block["allocation"])
         if market in money_slot_markets():  # rows may exceed MAX_SLOTS, so the add itself keeps weight <= MAX_SLOTS
             used = used_slots(r[0] for r in agent.cursor.execute(_ACCOUNT_SCENARIOS_SQL[market],
                                                                  (campaign["account_key"],)).fetchall())
@@ -990,11 +1006,17 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
                 agent.conn.rollback()
                 return {"status": "MONEY_SLOT_CAP", "used_slots": round(used, 4), "delta": float(delta)}
         price = float(_dec(decision["price"]))
-        extra = {k: meta.get(k) for k in ("scenario_id", "scenario_type", "lens", "plan_hash", "session",
-                                          "trigger_price")}
-        extra["source"] = "add_plan"
-        if meta.get("rail"):  # second add of an ACCELERATION session (reason code on the leg)
-            extra.update(rail=meta["rail"], acceleration=meta.get("acceleration"))
+        if rail:  # the leg tag counts the row's rail steps (prism_core.rail_add.target)
+            # No ``session`` key: the AI plan's one-add-per-session count (add_plan.evaluate_plan) skips rail legs.
+            extra = {k: meta.get(k) for k in ("rail", "rail_step", "trigger_session", "trigger_price", "trigger_close",
+                                              "previous_label")}
+            extra.update(source="rail_add", execute_session=meta.get("session"))
+        else:
+            extra = {k: meta.get(k) for k in ("scenario_id", "scenario_type", "lens", "plan_hash", "session",
+                                              "trigger_price")}
+            extra["source"] = "add_plan"
+            if meta.get("rail"):  # second add of an ACCELERATION session (reason code on the leg)
+                extra.update(rail=meta["rail"], acceleration=meta.get("acceleration"))
         updated, average = apply_add(scenario, delta=delta, price=price, at=now, bar_end=decision["bar_end"],
                                      extra=extra)
         agent.cursor.execute(_UPDATE_SQL[market], (json.dumps(updated, ensure_ascii=False), row_id))
@@ -1068,9 +1090,10 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
                ticker=campaign["symbol"], position_id=campaign["position_id"], decision_id=_decision,
                trace_id=trade_trace(market, decision_id=_decision, position_id=campaign["position_id"]),
                attributes={"campaign_id": campaign["campaign_id"], "slot_allocation": after,
-                           "scenario_id": meta["scenario_id"], "scenario_type": meta.get("scenario_type"),
-                           "lens": meta.get("lens"), "plan_hash": meta["plan_hash"],
+                           "scenario_id": meta.get("scenario_id"), "scenario_type": meta.get("scenario_type"),
+                           "lens": meta.get("lens"), "plan_hash": meta.get("plan_hash"),
                            "rail": meta.get("rail"), "acceleration": meta.get("acceleration"),
+                           "rail_step": meta.get("rail_step"), "trigger_session": meta.get("trigger_session"),
                            "allocation_before": before,
                            "allocation_after": after, "add_price": price, "average_entry": average,
                            "order_cash": cash, "cash_basis": cash_basis,

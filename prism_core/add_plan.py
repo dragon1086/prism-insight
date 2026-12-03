@@ -11,6 +11,7 @@ volume pace >= 1.5x, decided by code, never by the scenario label), the risk cli
 versus the current stop on the initial-entry basis, profitable positions only, a
 chase limit versus the trigger price, a plan valid for one session, and no add on
 a sell/stop day. There is deliberately no market-regime ban (user decision, 2026-10-02).
+The US bull add rail (prism_core/rail_add.py, 2026-12-03) is a separate add with its own bull trigger.
 """
 from __future__ import annotations
 

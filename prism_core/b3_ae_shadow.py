@@ -182,6 +182,17 @@ class B3AeShadowStore:
                                                    "bar_end", "evidence_hash", "evidence_status")})
             return decision
 
+    def update_data(self, campaign_id, **fields):
+        """Set top-level fields of the campaign state (e.g. ``rail_triggers`` of the bull add rail)."""
+        with self._db() as db:
+            row = db.execute("SELECT data FROM b3_campaigns WHERE campaign_id=?", (campaign_id,)).fetchone()
+            if row is None:
+                raise ValueError("unknown campaign")
+            state = dict(json.loads(row[0]), **fields)
+            db.execute("UPDATE b3_campaigns SET data=? WHERE campaign_id=?",
+                       (json.dumps(state, sort_keys=True), campaign_id))
+            return state
+
     def record_event(self, campaign_id, at, kind, data):
         """Append an audit event (e.g. ``add_plan.qualified``) to the campaign; idempotent per content."""
         with self._db() as db:

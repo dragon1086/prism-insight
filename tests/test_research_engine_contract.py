@@ -80,3 +80,15 @@ def test_core_hold_cap_20261130():
     from prism_core import core_hold
     assert core_hold.CAP == 2, WHY
     assert "CORE_HOLD_CAP_BY_MARKET" in (ROOT / "prism_core" / "core_hold_live.py").read_text(encoding="utf-8"), WHY
+
+
+def test_us_bull_add_rail_20261203():
+    """Bull add rail (user decision 2026-12-03): close steps over the first fill after a bull previous
+    session, bought at the next session's close, min(MAX_STEP, previous rail step, room) up to one slot."""
+    from prism_core import rail_add
+    assert (rail_add.SWITCH, rail_add.DEFAULT_MARKETS) == ("MICRO_SPLIT_RAIL_ADD_MARKETS", "US"), WHY
+    assert (rail_add.FIRST_GAIN, rail_add.STEP_GAIN, rail_add.MAX_STEP, rail_add.SLOT, rail_add.MIN_STEP) == (
+        Decimal("0.05"), Decimal("0.05"), Decimal("0.25"), Decimal(1), Decimal("0.01")), WHY
+    assert rail_add.BULL_PREVIOUS == {"strong_bull", "moderate_bull"}, WHY
+    worker = (ROOT / "prism_core" / "b3_ae_worker.py").read_text(encoding="utf-8")
+    assert 'pending["session"] == previous' in worker, WHY  # executed in the session after the trigger
