@@ -18,7 +18,7 @@ class CodexFastTimeout(CodexFastError):
     """The Codex call ran out of its time budget (a subclass, so callers keep their fallback)."""
 
 
-SUPPORTED_MODELS = frozenset({"gpt-5.6-sol", "gpt-6-astra", "gpt-6.1-sol"})
+SUPPORTED_MODELS = frozenset({"gpt-5.6-sol", "gpt-6-astra", "gpt-6.1-sol", "gpt-6.2-sol"})
 SUPPORTED_REASONING_EFFORTS = frozenset({"low", "medium", "high", "xhigh", "max", "ultra"})
 MAX_TIMEOUT_SECONDS = 600
 

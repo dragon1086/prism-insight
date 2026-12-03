@@ -37,6 +37,13 @@ def test_buy_sell_overrides_are_independent():
     assert resolve_buy_codex_settings({k: v for k, v in env.items() if "BUY" not in k}) == BuyCodexSettings("gpt-5.6-sol", None, 55)
 
 
+def test_gpt62_sol_accepted_for_buy_and_sell():
+    # 2026-12-03 user switch: KR buy 21/21 same decisions as 6.1-sol, median 224s -> 135s.
+    env = {"PRISM_BUY_CODEX_MODEL": "gpt-6.2-sol", "PRISM_SELL_CODEX_MODEL": "gpt-6.2-sol"}
+    assert resolve_buy_codex_settings(env).model == "gpt-6.2-sol"
+    assert resolve_sell_codex_settings(env).model == "gpt-6.2-sol"
+
+
 @pytest.mark.parametrize("key,value", [("MODEL", "arbitrary"), ("EFFORT", ""), ("EFFORT", "invalid"), *[("TIMEOUT", value) for value in ["", "nan", "inf", "-1", "0", "601", "abc"]]])
 def test_invalid_sell_settings_fail_closed(key, value):
     with pytest.raises(CodexFastError):
