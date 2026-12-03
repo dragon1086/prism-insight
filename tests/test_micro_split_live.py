@@ -509,6 +509,7 @@ def test_conviction_tilt_reaches_every_consumer(live_on, monkeypatch, market, tr
     from messaging.redis_signal_publisher import SignalPublisher
     from prism_core.oneil_adaptive_policy import _validate
 
+    monkeypatch.setenv("MICRO_SPLIT_FIRST_HALF_MARKETS", "")   # the tilt alone (first-buy half: its own test)
     raw = {"thesis_check": "intact", "scenarios": [
         {"id": "b_low", "type": "breakout", "trigger": {"price_above": 10500}, "target_allocation": 0.55},
         {"id": "b_high", "type": "breakout", "trigger": {"price_above": 10800}, "target_allocation": 0.60},
@@ -929,3 +930,52 @@ def test_extended_breakout_half_replaces_the_conviction_tilt(live_on):
     assert block["allocation"] == "0.1944" and "conviction_tilt" not in block   # half of the 0.3888 base
     _, _, scenario = _breakout_prepared(9600, trigger_type="일중 상승률 상위주", buy_score=9)
     assert scenario["micro_split"]["conviction_tilt"]["tilted"] == "0.5888"
+
+
+def test_us_regular_first_buy_starts_at_half_kr_unchanged(live_on, monkeypatch):
+    monkeypatch.delenv("MICRO_SPLIT_FIRST_HALF_MARKETS", raising=False)   # default US
+    raw = {"thesis_check": "intact", "scenarios": [
+        {"id": "b_ok", "type": "breakout", "trigger": {"price_above": 10500}, "target_allocation": 0.35},
+        {"id": "b_big", "type": "breakout", "trigger": {"price_above": 10800}, "target_allocation": 0.45}]}
+    plan, cash, scenario = _tilted("US", None, add_plan=raw)
+    block = scenario["micro_split"]
+    assert plan["initial_nominal"] == "0.3888" and block["allocation"] == block["legs"][0]["allocation"] == "0.1944"
+    assert cash == live.scaled_cash(1_000_000, "0.1944", "US")
+    assert block["first_half_size"] == {"base": "0.3888", "sized": "0.1944", "factor": "0.5", "reason": "FIRST_HALF_SIZE"}
+    assert "첫 매수 절반, 기본 39%에서 하향" in live.entry_message_block(scenario, "US")[0]
+    assert "first-buy half of 39%" in live.journal_position_line(scenario)
+    # Like the extended-breakout half: targets are not rebased; the rails judge steps from the halved first leg.
+    assert [s["id"] for s in block["add_plan"]["scenarios"]] == ["b_ok"]
+    _, cash, scenario = _tilted("KR", None)
+    assert cash == 388_800 and "first_half_size" not in scenario["micro_split"]
+
+
+def test_us_first_half_applies_after_the_tilt(live_on, monkeypatch):
+    monkeypatch.delenv("MICRO_SPLIT_FIRST_HALF_MARKETS", raising=False)
+    _, _, scenario = _tilted("US", "Gap Up Momentum Top", 8)
+    block = scenario["micro_split"]
+    assert block["conviction_tilt"]["tilted"] == "0.5888"
+    assert block["first_half_size"]["base"] == "0.5888" and block["allocation"] == "0.2944"
+
+
+def test_us_first_half_leaves_reentry_pyramid_breakout_and_switch_alone(live_on, monkeypatch):
+    monkeypatch.delenv("MICRO_SPLIT_FIRST_HALF_MARKETS", raising=False)
+    _, _, scenario = _tilted("US", None, reentry={"version": "reentry_v3"})
+    assert scenario["micro_split"]["allocation"] == "0.3888" and "first_half_size" not in scenario["micro_split"]
+    _, _, scenario = live.prepare_entry(
+        _wide_agent("US"), market="US", ticker="005930", current_price=10000,
+        scenario={"stop_loss": 9300, "sector": "IT"}, decision_ref="report:x.pdf",
+        account={"buy_amount_usd": 1_000_000}, pyramid_row={"entry_no": 2})
+    assert scenario["micro_split"]["allocation"] == "0.3888" and "first_half_size" not in scenario["micro_split"]
+    agent = _agent("US")
+    agent._buy_risk_inputs = {"005930": {"high52": 9000}}
+    _, _, scenario = live.prepare_entry(
+        agent, market="US", ticker="005930", current_price=10000,
+        scenario={"stop_loss": 9300, "_deterministic_market_regime": "strong_bull",
+                  "target_provenance": {"source_type": "oneil_breakout"}},
+        decision_ref="report:x.pdf", account={"buy_amount_usd": 1_000_000})
+    block = scenario["micro_split"]                       # the extended-breakout half is never halved again
+    assert block["allocation"] == "0.3888" and block["breakout_size"] and "first_half_size" not in block
+    monkeypatch.setenv("MICRO_SPLIT_FIRST_HALF_MARKETS", "")
+    _, cash, scenario = _tilted("US", None)
+    assert scenario["micro_split"]["allocation"] == "0.3888" and "first_half_size" not in scenario["micro_split"]

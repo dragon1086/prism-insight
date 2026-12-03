@@ -348,6 +348,26 @@ def extended_breakout_size(agent, base, scenario, *, ticker, price, logger=None)
             "reason": EXTENDED_BREAKOUT_REASON, "regime": regime, "high52": str(high)}
 
 
+# First-buy half size (user decision 2026-12-03): a regular first entry in a listed market starts at half
+# of its size after the conviction tilt. Rollback = empty MICRO_SPLIT_FIRST_HALF_MARKETS.
+FIRST_HALF_REASON = "FIRST_HALF_SIZE"
+FIRST_HALF_FACTOR = Decimal("0.5")
+
+
+def first_half_markets():
+    return {m.strip().upper() for m in os.getenv("MICRO_SPLIT_FIRST_HALF_MARKETS", "US").split(",") if m.strip()}
+
+
+def first_half_size(base, market):
+    """{"base", "sized", "factor", "reason"} halving ``base`` for a listed market, else None."""
+    if str(market).upper() not in first_half_markets():
+        return None
+    base = _dec(base)
+    sized = (base * FIRST_HALF_FACTOR).quantize(Decimal("0.0001"), rounding=ROUND_DOWN)
+    return {"base": str(base), "sized": str(_dec(sized)), "factor": str(FIRST_HALF_FACTOR),
+            "reason": FIRST_HALF_REASON}
+
+
 # H-1109-kr-reentry-bull-size SHADOW (2026-11-09, user approval): record what the first re-entry size
 # would be under regime sizing (bull 1.0; sideways/bear 0 or 0.5). Observation only, never the order.
 REGIME_SHADOW_ID = "H-1109-reentry-regime-size"
@@ -397,14 +417,15 @@ def _safe_regime_shadow(base, scenario, reentry_size):
 
 
 def entry_record(*, plan, unit_amount, market, entered_at, tilt=None, reentry_size=None, regime_shadow=None,
-                 breakout_size=None):
+                 breakout_size=None, first_half=None):
     """The micro_split block stored on the new holding's scenario.
 
     With a conviction ``tilt`` the first leg and the allocation are the tilted value and the
     tilt is recorded next to the B3 plan hash (which still describes the base initial).
     """
     sized = breakout_size or reentry_size
-    initial = tilt["tilted"] if tilt else (sized["sized"] if sized else plan["initial_nominal"])
+    initial = (first_half["sized"] if first_half else tilt["tilted"] if tilt
+               else sized["sized"] if sized else plan["initial_nominal"])
     block = {"contract": CONTRACT, "policy_version": plan["policy_version"], "plan_hash": plan["plan_hash"],
              "market": str(market).upper(), "unit_amount": str(_dec(unit_amount)), "allocation": str(_dec(initial)),
              "legs": [{"kind": "INITIAL", "allocation": str(_dec(initial)),
@@ -415,6 +436,8 @@ def entry_record(*, plan, unit_amount, market, entered_at, tilt=None, reentry_si
         block["reentry_size"] = dict(reentry_size)
     if breakout_size:
         block["breakout_size"] = dict(breakout_size)
+    if first_half:
+        block["first_half_size"] = dict(first_half)
     if regime_shadow:
         block["reentry_regime_shadow"] = dict(regime_shadow)
     # Why the first size is what it is (observation only; the plan hash above freezes the same values).
@@ -508,12 +531,16 @@ def prepare_entry(agent, *, market, ticker, current_price, scenario, decision_re
         tilt = None if half else conviction_tilt(plan["initial_nominal"], market=market,
                                                  buy_score=scenario.get("buy_score"), trigger_type=trigger_type)
         size = None if tilt or half else reentry_first_size(plan["initial_nominal"], scenario, market)
-        initial = tilt["tilted"] if tilt else ((half or size)["sized"] if (half or size) else plan["initial_nominal"])
+        # After the tilt; the extended-breakout half already halved its entry (never compounded).
+        first = None if pyramid_row or scenario.get("reentry") or half else first_half_size(
+            tilt["tilted"] if tilt else plan["initial_nominal"], market)
+        initial = first["sized"] if first else tilt["tilted"] if tilt else (
+            (half or size)["sized"] if (half or size) else plan["initial_nominal"])
         cash = scaled_cash(unit, initial, market)
         updated = dict(scenario)
         updated[SCENARIO_KEY] = entry_record(plan=plan, unit_amount=unit, market=market,
                                              entered_at=plan["created_at"], tilt=tilt, reentry_size=size,
-                                             breakout_size=half,
+                                             breakout_size=half, first_half=first,
                                              regime_shadow=None if tilt or half else _safe_regime_shadow(
                                                  plan["initial_nominal"], scenario, size))
         if pyramid_row:
@@ -605,6 +632,8 @@ def entry_message_block(scenario, market):
         tilted = f" (재진입 첫 비중 축소, 기본 {round(float(block['reentry_size']['base']) * 100)}%에서 하향)"
     if block.get("breakout_size"):
         tilted = f" (신고가 대비 5% 초과 진입, 기본 {round(float(block['breakout_size']['base']) * 100)}%에서 하향)"
+    if block.get("first_half_size"):
+        tilted = f" (첫 매수 절반, 기본 {round(float(block['first_half_size']['base']) * 100)}%에서 하향)"
     plan = block.get("add_plan") or {}
     labels = [add_plan.scenario_label(s, market, "ko") for s in plan.get("scenarios") or []]
     if not plan_adds_enabled(market):
@@ -1438,6 +1467,8 @@ def journal_position_line(scenario, profit_rate=None):
         adds = max(len(legs) - 1, 0)
         tilt = block.get("conviction_tilt") or {}
         tilted = f" (top-setup tilt from {float(tilt['base']):.0%})" if tilt.get("base") else ""
+        half = block.get("first_half_size") or {}
+        tilted += f" (first-buy half of {float(half['base']):.0%})" if half.get("base") else ""
         parts.append(f"initial {first:.0%}{tilted}, {adds} add(s)")
         if adds:
             parts.append(f"cost-weighted entry {float(weighted_entry(legs)):,.2f}")

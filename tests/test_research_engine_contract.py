@@ -71,6 +71,14 @@ def test_core_hold_cap_20261130():
     assert "CORE_HOLD_CAP_BY_MARKET" in (ROOT / "prism_core" / "core_hold_live.py").read_text(encoding="utf-8"), WHY
 
 
+def test_us_first_buy_half_20261203(monkeypatch):
+    """Regular first entry x0.5 after the conviction tilt in MICRO_SPLIT_FIRST_HALF_MARKETS; never after the breakout half."""
+    monkeypatch.delenv("MICRO_SPLIT_FIRST_HALF_MARKETS", raising=False)
+    assert micro_split_live.first_half_markets() == {"US"}, WHY
+    assert micro_split_live.FIRST_HALF_FACTOR == Decimal("0.5"), WHY
+    assert micro_split_live.FIRST_HALF_REASON == "FIRST_HALF_SIZE", WHY
+
+
 def test_us_bull_add_rail_20261203():
     """Bull add rail (user decision 2026-12-03): close steps over the first fill after a bull previous
     session, bought at the next session's close, min(MAX_STEP, previous rail step, room) up to one slot."""
