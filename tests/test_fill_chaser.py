@@ -168,6 +168,25 @@ def _run(market="KR"):
     return asyncio.run(lc.run_market(market, "run-test"))
 
 
+@pytest.fixture(autouse=True)
+def _kr_regular_session(monkeypatch):
+    """Tests run at any wall-clock time; act as if inside the KRX regular session."""
+    from prism_core import time_windows
+    monkeypatch.setattr(time_windows, "domestic_order_window", lambda now=None: "regular")
+
+
+def test_kr_after_close_skips_without_amending(tmp_db, monkeypatch):
+    """2026-12-03 15:31: KRX rejected an amend after the close (APBK0918) -> no inquiry, no amend."""
+    from prism_core import time_windows
+    monkeypatch.setattr(time_windows, "domestic_order_window", lambda now=None: "unavailable")
+    trader = FakeTrader([_row("O1", "005930", "01", 10, 70000)], {"005930": 69000})
+    _patch_ctx(monkeypatch, trader)
+    _seed_seen(tmp_db, "O1")
+    summary = _run()
+    assert summary["skipped_outside_session"] is True and summary["evaluated"] == 0
+    assert trader.calls == []
+
+
 # ── Tests ───────────────────────────────────────────────────────────────────────
 def test_disabled_kill_switch(tmp_db, monkeypatch):
     monkeypatch.setattr(lc, "FILL_CHASER_ENABLED", False)
