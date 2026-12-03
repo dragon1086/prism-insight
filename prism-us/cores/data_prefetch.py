@@ -1424,6 +1424,45 @@ def _compute_us_regime_k8b_shadow(sp500_df, sp_close: str, nasdaq_df) -> dict:
     return out
 
 
+# History window prefetch_us_macro_intelligence_data hands _compute_us_regime (calendar days).
+US_REGIME_WINDOW_DAYS = 400
+
+
+def us_regime_labels_before(today=None) -> list:
+    """US regime labels of the completed sessions before ``today`` (ET), oldest first.
+
+    Each label is _compute_us_regime (K8b when US_REGIME_K8B_MODE=live) on that session's own
+    production window of S&P 500/NASDAQ/VIX, walked back only as far as prism_core.sideways_from_bull
+    needs. No NASDAQ history, or a window the fetch cannot fully cover, stays unknown.
+    """
+    from prism_core.sideways_from_bull import LOOKBACK_SESSIONS, walk_back_labels
+
+    today = today or datetime.now(ZoneInfo("America/New_York")).date()
+    start = (today - timedelta(days=US_REGIME_WINDOW_DAYS + 2 * LOOKBACK_SESSIONS)).strftime("%Y-%m-%d")
+    client = _get_us_data_client()
+    frames = {}
+    for symbol in ("^GSPC", "^IXIC", "^VIX"):
+        # end is exclusive: completed sessions only, today's bar is still forming.
+        df = client.get_ohlcv(symbol, start=start, end=today.strftime("%Y-%m-%d"), interval="1d")
+        df = None if df is None or df.empty else df.sort_index()
+        frames[symbol] = None if df is None else df[df.index.date < today]
+    sp, nd, vix = frames["^GSPC"], frames["^IXIC"], frames["^VIX"]
+    if sp is None or sp.empty or nd is None or nd.empty:
+        return []
+
+    def label_at(i):
+        day = sp.index[i]
+        window_start = day - pd.Timedelta(days=US_REGIME_WINDOW_DAYS)
+        if max(sp.index[0], nd.index[0]) > window_start + pd.Timedelta(days=7):
+            return None
+
+        def cut(df):
+            return None if df is None else df[(df.index >= window_start) & (df.index <= day)]
+        return _compute_us_regime(cut(sp), cut(nd), cut(vix)).get("market_regime")
+
+    return walk_back_labels(label_at, len(sp))
+
+
 def _compute_us_regime(sp500_df: pd.DataFrame, nasdaq_df: pd.DataFrame = None, vix_df: pd.DataFrame = None) -> dict:
     """Compute US market regime programmatically from index data.
 

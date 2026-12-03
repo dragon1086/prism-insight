@@ -671,6 +671,40 @@ def _compute_kr_regime(kospi_ohlcv: dict, kosdaq_ohlcv: dict = None) -> dict:
     }
 
 
+# Window prefetch_macro_intelligence_data hands _compute_kr_regime (calendar days ending on the session).
+KR_REGIME_WINDOW_DAYS = 250
+
+
+def kr_regime_labels_before(today=None) -> list:
+    """KR regime labels of the completed sessions before ``today`` (KST), oldest first.
+
+    Each label is _compute_kr_regime on that session's own production window, walked back only as
+    far as prism_core.sideways_from_bull needs. A session whose window the fetch cannot fully cover
+    gets None (unknown), never a label from a shorter history.
+    """
+    from cores.market_data import get_index_ohlcv_by_date
+    from prism_core.sideways_from_bull import LOOKBACK_SESSIONS, walk_back_labels
+
+    today = today or datetime.now(ZoneInfo("Asia/Seoul")).date()
+    start = today - timedelta(days=KR_REGIME_WINDOW_DAYS + 2 * LOOKBACK_SESSIONS)
+    frame = get_index_ohlcv_by_date(start.strftime("%Y%m%d"), today.strftime("%Y%m%d"), "1001")
+    if frame is None or frame.empty or "Close" not in frame.columns:
+        return []
+    closes = frame["Close"].dropna().sort_index()
+    closes = closes[closes.index.date < today]   # today's bar is still forming
+
+    def label_at(i):
+        day = closes.index[i]
+        window_start = day - pd.Timedelta(days=KR_REGIME_WINDOW_DAYS)
+        if closes.index[0] > window_start + pd.Timedelta(days=7):
+            return None
+        window = closes[(closes.index >= window_start) & (closes.index <= day)]
+        return _compute_kr_regime({d.strftime("%Y-%m-%d"): {"Close": float(v)} for d, v in window.items()}
+                                  ).get("market_regime")
+
+    return walk_back_labels(label_at, len(closes))
+
+
 def _prefetch_corporate_action_flags(company_code: str, reference_date: str):
     """KIS per-session 락구분 flags covering the 30-session flow window, or None (unknown)."""
     # Same provider module as the other prefetch reads; a module without the

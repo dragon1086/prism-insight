@@ -2979,6 +2979,27 @@ class StockTrackingAgent:
             self._buy_floor_regime_cache = _c
         return _c
 
+    def _sideways_from_bull_flag(self) -> Optional[bool]:
+        """Previous KR session sideways right after a bull run (buy gate), once per process; None = unknown."""
+        if getattr(self, "_no_order_effects", None) is not None:
+            return None   # the isolated runtime registers no label history
+        cached = getattr(self, "_sideways_from_bull_cache", "__UNSET__")
+        if cached != "__UNSET__":
+            return cached
+        flag, labels = None, []
+        try:
+            from cores.buy_gate import sideways_from_bull_markets
+            if "KR" in sideways_from_bull_markets():
+                from cores.data_prefetch import kr_regime_labels_before
+                from prism_core.sideways_from_bull import sideways_from_bull
+                labels = kr_regime_labels_before()
+                flag = sideways_from_bull(labels)
+        except Exception as exc:  # noqa: BLE001 - unknown stays unknown and does not block
+            logger.warning("[BUY_GATE][KR] sideways-from-bull labels unavailable: %s", type(exc).__name__)
+        logger.info("[BUY_GATE][KR] sideways_from_bull=%s labels=%s", flag, labels[-6:])
+        self._sideways_from_bull_cache = flag
+        return flag
+
     @staticmethod
     def _pilot_broker_budget_block(scenario, amount, price):
         """Keep account funding failures outside strategy eligibility."""
@@ -3045,6 +3066,7 @@ class StockTrackingAgent:
                 score_exempt=_reentry_rule_approved(scenario),
                 t1_exempt=_reentry_rule_approved(scenario),
                 market="KR",
+                sideways_from_bull=self._sideways_from_bull_flag(),
             )
             if result.get("score_policy"):
                 logger.info("[ENTRY_SCORE_POLICY][KR] regime=%s pulse=%s policy=%s", computed_regime, pulse, result["score_policy"])
@@ -4620,6 +4642,7 @@ class StockTrackingAgent:
                         "gate_allowed": bool(_buy_gate.get("allowed")),
                         "gate_reason": _buy_gate.get("reason"),
                         "gate_findings": _buy_gate.get("findings") or [],
+                        "sideways_from_bull": _buy_gate.get("sideways_from_bull"),
                         "cooldown_blocked": bool(_cd_block),
                         "regime_floor_blocked": bool(_regime_floor_block),
                         "slots_used": current_slots,

@@ -2872,6 +2872,26 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                 raise ValueError(f"broker quote gate: {gate.get('reason', 'blocked')}")
         return validate
 
+    def _sideways_from_bull_flag(self, gate_module) -> Optional[bool]:
+        """Previous US session sideways right after a bull run (buy gate), once per process; None = unknown."""
+        if getattr(self, "_no_order_effects", None) is not None:
+            return None   # the isolated runtime registers no label history
+        cached = getattr(self, "_sideways_from_bull_cache", "__UNSET__")
+        if cached != "__UNSET__":
+            return cached
+        flag, labels = None, []
+        try:
+            if "US" in gate_module.sideways_from_bull_markets():
+                from cores.data_prefetch import us_regime_labels_before
+                from prism_core.sideways_from_bull import sideways_from_bull
+                labels = us_regime_labels_before()
+                flag = sideways_from_bull(labels)
+        except Exception as exc:  # noqa: BLE001 - unknown stays unknown and does not block
+            logger.warning("[BUY_GATE][US] sideways-from-bull labels unavailable: %s", type(exc).__name__)
+        logger.info("[BUY_GATE][US] sideways_from_bull=%s labels=%s", flag, labels[-6:])
+        self._sideways_from_bull_cache = flag
+        return flag
+
     @staticmethod
     def _pilot_broker_budget_block(scenario, amount, price):
         """Keep account funding failures outside strategy eligibility."""
@@ -2935,6 +2955,7 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                 score_exempt=_reentry_rule_approved(scenario),
                 t1_exempt=_reentry_rule_approved(scenario),
                 market="US",
+                sideways_from_bull=self._sideways_from_bull_flag(_gate),
             )
             if result.get("score_policy"):
                 logger.info("[ENTRY_SCORE_POLICY][US] regime=%s pulse=%s policy=%s", computed_regime, pulse, result["score_policy"])
@@ -4714,6 +4735,7 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                         "gate_allowed": bool(_buy_gate.get("allowed")),
                         "gate_reason": _buy_gate.get("reason"),
                         "gate_findings": _buy_gate.get("findings") or [],
+                        "sideways_from_bull": _buy_gate.get("sideways_from_bull"),
                         "cooldown_blocked": bool(_cd_block),
                         "sector_diverse": bool(sector_diverse),
                         "rebound_pilot": bool(rebound_pilot),

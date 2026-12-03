@@ -51,6 +51,17 @@ def test_reentry_and_slots():
         assert re.search(r"^\s+MAX_SLOTS = 10\b", (ROOT / path).read_text(encoding="utf-8"), re.M), WHY
 
 
+def test_sideways_from_bull_gate_20261203(monkeypatch):
+    """Regular first buy refused while the previous session is sideways in a run that began right after a bull label."""
+    from cores import buy_gate
+    from prism_core import sideways_from_bull
+    monkeypatch.delenv("BUY_GATE_SIDEWAYS_FROM_BULL_MARKETS", raising=False)
+    assert buy_gate.sideways_from_bull_markets() == {"KR", "US"}, WHY
+    assert sideways_from_bull.BULL == {"strong_bull", "moderate_bull"}, WHY
+    assert sideways_from_bull.LOOKBACK_SESSIONS == 250, WHY
+    assert '"sideways_from_bull_first_buy"' in (ROOT / "cores" / "buy_gate.py").read_text(encoding="utf-8"), WHY
+
+
 def test_rules_live_since_20261121():
     """Non-bull 52-week gate and bull-regime money slots (H-1121); the engine mirrors both in ops_now.py."""
     from cores import buy_gate

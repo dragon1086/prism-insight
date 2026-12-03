@@ -117,6 +117,11 @@ def nonbull_52w_gate_markets() -> set[str]:
     return {m.strip().upper() for m in os.getenv("NONBULL_52W_GATE_MARKETS", "").split(",") if m.strip()}
 
 
+def sideways_from_bull_markets() -> set[str]:
+    # User-approved LIVE 2026-12-03. Rollback = empty BUY_GATE_SIDEWAYS_FROM_BULL_MARKETS.
+    return {m.strip().upper() for m in os.getenv("BUY_GATE_SIDEWAYS_FROM_BULL_MARKETS", "KR,US").split(",") if m.strip()}
+
+
 def effective_buy_regime(regime: Any, distribution_days: int | None) -> tuple[str | None, bool]:
     """Return the computed regime after the deterministic distribution caution."""
     base = normalize_regime(regime)
@@ -141,6 +146,7 @@ def evaluate_production_buy_gate(
     score_exempt: bool = False,
     t1_exempt: bool = False,
     market: str | None = None,
+    sideways_from_bull: bool | None = None,
 ) -> dict[str, Any]:
     """Evaluate one candidate immediately before the simulator buy call.
 
@@ -159,6 +165,11 @@ def evaluate_production_buy_gate(
     re-entry) is refused while the computed regime is not bullish and the price
     is below 75% of the confirmed 52-week high in the trend facts. An unknown
     high stays unknown and does not block.
+
+    ``sideways_from_bull`` (prism_core.sideways_from_bull) is True when the previous completed
+    session was sideways in a run that began right after a bull session. With ``market`` listed in
+    BUY_GATE_SIDEWAYS_FROM_BULL_MARKETS it refuses a regular new buy (not an add, not a rule-approved
+    re-entry). None is unknown: recorded in the result as None, never a block.
 
     ``market_regime`` must be the programmatically computed regime.  A missing
     regime is a hard stop for a new buy: a data outage may reduce opportunity,
@@ -326,6 +337,13 @@ def evaluate_production_buy_gate(
                 f"price is {high52_ratio * 100:.1f}% of the 52-week high (< {NONBULL_52W_MIN_RATIO * 100:.0f}%) in {computed_regime}",
             ))
 
+    if (sideways_from_bull is True and not is_add and not score_exempt
+            and str(market or "").upper() in sideways_from_bull_markets()):
+        findings.append(_finding(
+            "sideways_from_bull_first_buy",
+            "previous session is sideways in a run that began right after a bull session",
+        ))
+
     if distribution_caution:
         findings.append(_finding(
             "distribution_day_caution",
@@ -347,6 +365,7 @@ def evaluate_production_buy_gate(
         "score_policy": score_policy,
         "recomputed_rr": recomputed_rr,
         "high52_ratio": high52_ratio,
+        "sideways_from_bull": sideways_from_bull,
         "findings": findings,
         "hard_findings": hard_findings,
         "shadow_findings": shadow_findings,
