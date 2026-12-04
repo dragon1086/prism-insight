@@ -247,7 +247,8 @@ def verify_calculated_completion(report, exchange):
 
 def verify_economic_rejections(directory, report):
     """Independently recount durable evidence, including mixed-candidate rejections."""
-    profiles = {"economic-reject-single-v1", "economic-reject-calculated-v1", "economic-reject-goal-v2"}
+    profiles = {"economic-reject-single-v1", "economic-reject-calculated-v1", "economic-reject-goal-v2",
+                "deployed-main-v3", "deployed-cost-reference-v4", "deployed-entry-plans-v5"}
     if report["contract"].get("policy_profile") not in profiles:
         require("economic_rejections" not in report, "unexpected_rejection_protocol")
         return
@@ -260,8 +261,8 @@ def verify_economic_rejections(directory, report):
         events = [(slot, json.loads(read_event(body, conn, slot, sequence, decode_legacy=review_text)))
                   for slot, sequence, body in conn.execute(
             "SELECT slot,sequence,body FROM llm_scenario_review_events ORDER BY slot,sequence")]
-        decisions = {slot: (proposal, context) for slot, proposal, context in conn.execute(
-            "SELECT slot,proposal,context FROM llm_scenario_decisions")}
+        decisions = {slot: (proposal, context, outcome) for slot, proposal, context, outcome in conn.execute(
+            "SELECT slot,proposal,context,outcome FROM llm_scenario_decisions")}
         intent_inputs = {json.loads(payload)["input_id"] for (payload,) in conn.execute(
             "SELECT payload FROM llm_scenario_intents")}
         consumed_slots = {slot for (slot,) in conn.execute(
@@ -294,7 +295,23 @@ def verify_economic_rejections(directory, report):
                     rejected_candidates=len(candidates), codes=dict(Counter(candidates.values())),
                     durable_events_sha256=digest(events))
     require(report.get("economic_rejections") == expected, "economic_rejection_evidence_mismatch")
-    require(len(slots) == report["decision_outcomes"].get("rejected_no_action", 0),
+    guard_slots = []
+    for slot, (proposal, _, raw_outcome) in decisions.items():
+        outcome = json.loads(review_text(raw_outcome)) if raw_outcome else {}
+        if (outcome.get("status"), outcome.get("reason")) != ("rejected_no_action", "opposed_confirmed_entry"):
+            continue
+        plan = json.loads(review_text(proposal)) if proposal else {}
+        require(plan.get("action") == "OPEN" and isinstance(plan.get("input_id"), str)
+                and plan["input_id"] not in intent_inputs and slot not in consumed_slots,
+                "opposed_entry_authority_mutation")
+        guard_slots.append(slot * 300000)
+    enabled = "opposed_entry_room_ratio" in report["contract"].get("runtime_flags", {})
+    if enabled:
+        require(report.get("opposed_entry_rejections") ==
+                dict(slots_ms=sorted(guard_slots), count=len(guard_slots)), "opposed_entry_evidence_mismatch")
+    else:
+        require(not guard_slots and "opposed_entry_rejections" not in report, "unexpected_opposed_entry_rejections")
+    require(len(slots) + len(guard_slots) == report["decision_outcomes"].get("rejected_no_action", 0),
             "economic_rejection_tick_mismatch")
     for slot in slots:
         require(slot in decisions and decisions[slot][0] is None
