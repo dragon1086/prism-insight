@@ -872,7 +872,7 @@ class ScenarioRuntime:
                     profit_bar = completed_mark_bar(self.broker, snap)
                 except Exception:
                     # Optional market evidence cannot interrupt ordinary protection.
-                    pass
+                    logging.getLogger(__name__).warning("pre_target_protection_mark_unavailable")
             input_id = str(uuid.uuid4())
             ctx.update(now=self.clock(), input_id=input_id, input_captured_at=captured,
                        max_input_age_seconds=120)
