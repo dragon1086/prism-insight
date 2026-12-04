@@ -127,6 +127,7 @@ def test_edit_reminder_once_per_session(tmp_path, monkeypatch):
     first = hook.run("edit", payload)
     assert first["hookSpecificOutput"]["hookEventName"] == "PreToolUse"
     assert "prism-trading-change-review" in first["hookSpecificOutput"]["additionalContext"]
+    assert "스크리닝과 매수 판단은 한 쌍" in first["hookSpecificOutput"]["additionalContext"]  # user rule 2026-12-05
     assert hook.run("edit", payload) is None
     again = hook.run("prompt", {"session_id": "s1", "prompt": "손절 바꿔줘"})
     assert "(재알림)" in again["hookSpecificOutput"]["additionalContext"]
