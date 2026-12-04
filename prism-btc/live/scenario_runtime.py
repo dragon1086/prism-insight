@@ -169,13 +169,14 @@ class ScenarioRuntime:
                  calculated_review_enabled=False, calculated_review_propose=None,
                  research_review_mode="legacy", entry_contract_enabled=False, pending_renewal_enabled=False,
                  entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False,
-                 opposed_entry_room_ratio=None):
+                 opposed_entry_room_ratio=None, pre_target_protection=None):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
         self.entry_goal_enabled = entry_goal_enabled
         self.approved_rearm_enabled = approved_rearm_enabled is True
         self.opposed_entry_room_ratio = opposed_entry_room_ratio
+        self.pre_target_protection = pre_target_protection
         if type(convergence_entry_enabled) is not bool:
             raise ValueError('convergence_entry_flag_must_be_bool')
         self.convergence_entry_enabled = convergence_entry_enabled
@@ -859,6 +860,19 @@ class ScenarioRuntime:
             if snap.get("valid") is not True:
                 raise ValueError("invalid_market_snapshot")
             captured = snapshot_input_time(snap)
+            profit_bar = None
+            active = state["active"]
+            if (self.pre_target_protection is not None and self.calculated_review_enabled
+                    and slot % 6 == 0
+                    and active and not active.get("pre_target_protection")
+                    and ctx.get("positions") and ctx.get("pending_entries") == []
+                    and ctx.get("accounting_status") == "confirmed"):
+                from live.scenario_profit_protection import completed_mark_bar
+                try:
+                    profit_bar = completed_mark_bar(self.broker, snap)
+                except Exception:
+                    # Optional market evidence cannot interrupt ordinary protection.
+                    pass
             input_id = str(uuid.uuid4())
             ctx.update(now=self.clock(), input_id=input_id, input_captured_at=captured,
                        max_input_age_seconds=120)
@@ -1196,8 +1210,12 @@ class ScenarioRuntime:
                                                  ctx["review_memory"], input_id, slot,
                                                  observed_at=commit_at if self.calculated_review_enabled else None,
                                                  persisted_proposal_json=persisted_proposal_json)
+                    profit_reason = None
+                    if profit_bar is not None and state["active"]:
+                        from live.scenario_profit_protection import apply
+                        profit_reason = apply(self, state, fresh, profit_bar, self.pre_target_protection)
                     self._save(state)
-                    return {"status": "wait", **({"review_update_receipt": receipt} if receipt else {}),
+                    return {"status": "wait", **({"reason": profit_reason} if profit_reason else {}), **({"review_update_receipt": receipt} if receipt else {}),
                             **({'management_quarantine': fresh['management_quarantine']} if fresh.get('management_quarantine') else {})}
                 if (self.opposed_entry_room_ratio is not None and self.calculated_review_enabled
                         and state["active"] is None and not state.get("pending_plan_handoff")

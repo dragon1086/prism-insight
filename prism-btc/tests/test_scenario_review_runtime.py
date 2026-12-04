@@ -959,3 +959,25 @@ def test_opposed_entry_after_selection_creates_no_intent(tmp_path, restriction, 
         assert json.loads(outcome) == result
     else:
         assert result["status"] == "intent_pending", result
+
+
+@pytest.mark.parametrize("approve_exit", [False, True])
+def test_profit_protection_respects_selected_management_action(tmp_path, monkeypatch, approve_exit):
+    from live import scenario_profit_protection
+
+    r, broker, calls = runtime(tmp_path, candidate_action="EXIT", empty=not approve_exit)
+    r.pre_target_protection = ("fixture", "fixture")
+    monkeypatch.setattr(scenario_profit_protection,"completed_mark_bar",lambda *_:(1,2,3))
+    applied = []
+
+    def adjust(rt, state, context, bar, policy):
+        applied.append((state["active"]["scenario_id"],bar))
+        return "pre_target_protection_confirmed"
+
+    monkeypatch.setattr(scenario_profit_protection, "apply", adjust)
+    result = r.tick()
+    if approve_exit:
+        assert not applied and broker.executed[0]["action"]=="EXIT"
+    else:
+        assert result["status"]=="wait" and result["reason"]=="pre_target_protection_confirmed"
+        assert applied==[("existing",(1,2,3))] and not broker.executed
