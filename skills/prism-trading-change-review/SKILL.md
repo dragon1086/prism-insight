@@ -28,6 +28,9 @@ read the sections named below. Development-time only; never add a runtime compon
 
 ## 2. Trace the real path (not just the prompt)
 
+Screening and the BUY decision are one tightly coupled pair (user rule 2026-12-05): a change on either side reviews the
+other in the same task, with per-trigger approval rate and rejection reasons before and after.
+
 Follow one candidate end to end and note file:line and the final authority at each step:
 
 | Step | KR | US |
