@@ -48,11 +48,12 @@ _ERROR_TYPES = {"Exception", "ValueError", "RuntimeError", "PermissionError", "T
 
 def run_once(conn, broker, *, execute=False, protect_only=False,
              snapshot=collect_snapshot, proposal=propose, calculated_review=False, entry_contract_enabled=False,
-             convergence_entry_enabled=False):
+             convergence_entry_enabled=False, opposed_entry_room_ratio=None):
     with run_capture(conn):
         return _run_once(conn, broker, execute=execute, protect_only=protect_only,
                          snapshot=snapshot, proposal=proposal, calculated_review=calculated_review,
-                         entry_contract_enabled=entry_contract_enabled, convergence_entry_enabled=convergence_entry_enabled)
+                         entry_contract_enabled=entry_contract_enabled, convergence_entry_enabled=convergence_entry_enabled,
+                         opposed_entry_room_ratio=opposed_entry_room_ratio)
 
 
 def _provider_retry_at(conn, now):
@@ -85,7 +86,7 @@ def _provider_retry_at(conn, now):
 
 def _run_once(conn, broker, *, execute=False, protect_only=False,
               snapshot=collect_snapshot, proposal=propose, calculated_review=False, entry_contract_enabled=False,
-             convergence_entry_enabled=False):
+             convergence_entry_enabled=False, opposed_entry_room_ratio=None):
     if type(convergence_entry_enabled) is not bool:
         raise ValueError('convergence_entry_flag_must_be_bool')
     if convergence_entry_enabled:
@@ -128,6 +129,7 @@ def _run_once(conn, broker, *, execute=False, protect_only=False,
         pending_renewal_enabled=entry_contract_enabled and calculated_review,
         convergence_entry_enabled=convergence_entry_enabled,
         approved_rearm_enabled=calculated_review and entry_contract_enabled and convergence_entry_enabled,
+        opposed_entry_room_ratio=opposed_entry_room_ratio,
         calculated_review_propose=operational_calculated_propose if calculated_review else None,
         research_review_mode=CALCULATED_REVIEW_MODE if calculated_review else "legacy")
     return runtime.tick()
@@ -343,10 +345,16 @@ def main():
             snapshots.append(value)
             return value
         failure_stage="run"
+        opposed_entry_room_ratio = None
+        if args.execute and args.calculated_review:
+            from core.scenario_opposed_entry import configured_room_ratio
+            from live.shared_entry_coordinator import configuration_environment
+            opposed_entry_room_ratio = configured_room_ratio(
+                configuration_environment().get("BTC_OPPOSED_ENTRY_ROOM_R"))
         result=run_once(conn,broker,execute=args.execute,protect_only=args.protect_only,
                         snapshot=snapshot,proposal=operational_propose,
                         calculated_review=args.calculated_review, entry_contract_enabled=args.entry_contract,
-                        convergence_entry_enabled=True)
+                        convergence_entry_enabled=True, opposed_entry_room_ratio=opposed_entry_room_ratio)
         pending_observation = (result.get('status') == 'intent_pending' or
             (result.get('status') == 'blocked' and result.get('reason') in {
                 'quarantine_release_required', 'flat_quarantined_unsettled'}))
