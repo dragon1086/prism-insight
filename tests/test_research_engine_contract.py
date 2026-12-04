@@ -1,7 +1,7 @@
 """Production values the full-ops research engine mirrors (user rule 2026-11-18).
 
-The engine (local `tasks/research-20261117/full-ops/acct4.py`, checklist `FIDELITY_CHECKLIST_ko.md`)
-is the baseline for strategy research and copies these production numbers. When one of them
+The engine (local `tasks/research-20261117/full-ops/`, current baseline = `ops_now.BASE_NOW` + `SEC_NOW` run by
+`m127_acct.py`, checklist `FIDELITY_CHECKLIST_ko.md`) is the baseline for strategy research and copies these production numbers. When one of them
 changes, this test fails on purpose: update the engine to the new rule, rerun its
 `revalidate.sh` until the scorecard passes, then update the value here in the same PR.
 Rules that live only in server `.env`/crontab are not covered; check `tools/feature_status.py`.
@@ -49,6 +49,17 @@ def test_reentry_and_slots():
     assert (reentry_v3_live.DAILY_CAP, reentry_campaign.MAX_ATTEMPTS) == (2, 3), WHY
     for path in ("stock_tracking_agent.py", "prism-us/us_stock_tracking_agent.py"):
         assert re.search(r"^\s+MAX_SLOTS = 10\b", (ROOT / path).read_text(encoding="utf-8"), re.M), WHY
+
+
+def test_sector_cap_20261204():
+    """Same-sector cap on first and re-entry buys: 3 names, or a share >= 30 % once 4+ holdings (engine SEC127=p, ops_now.SEC_NOW)."""
+    from prism_core import sector_cap
+    assert helpers.MIN_HOLDINGS_FOR_RATIO_CHECK == sector_cap.MIN_HOLDINGS_FOR_RATIO_CHECK == 4, WHY
+    for path in ("stock_tracking_agent.py", "prism-us/us_stock_tracking_agent.py"):
+        text = (ROOT / path).read_text(encoding="utf-8")
+        assert re.search(r"^\s+MAX_SAME_SECTOR = 3\b", text, re.M), WHY
+        assert re.search(r"^\s+SECTOR_CONCENTRATION_RATIO = 0\.3\b", text, re.M), WHY
+    assert re.search(r"^MIN_HOLDINGS_FOR_RATIO_CHECK = 4\b", (ROOT / "prism-us/us_stock_tracking_agent.py").read_text(encoding="utf-8"), re.M), WHY
 
 
 def test_sideways_from_bull_gate_20261203(monkeypatch):
