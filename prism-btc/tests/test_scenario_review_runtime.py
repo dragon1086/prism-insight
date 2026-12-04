@@ -931,3 +931,31 @@ def test_old_recovery_wait_model_records_can_be_pruned_with_full_evidence(tmp_pa
     assert r.conn.execute('SELECT count(*) FROM llm_scenario_review_events WHERE slot=?', (slot,)).fetchone() == (0,)
     assert r.conn.execute('SELECT count(*) FROM llm_scenario_recovery_events WHERE slot=?', (slot,)).fetchone() == (len(preserved),)
     assert r.conn.execute('SELECT count(*) FROM llm_scenario_decisions WHERE slot=?', (slot,)).fetchone() == (1,)
+
+
+@pytest.mark.parametrize("restriction, expected", [(None, False), ("1", True)])
+def test_opposed_entry_after_selection_creates_no_intent(tmp_path, restriction, expected):
+    from core.scenario_opposed_entry import configured_room_ratio
+
+    r, broker, calls = runtime(tmp_path)
+    r.opposed_entry_room_ratio = configured_room_ratio(restriction)
+    now = int(r.test_clock[0]*1000)
+    frames = {}
+    for tf, period in (("1h", 3600000), ("30m", 1800000)):
+        frames[tf] = {"ma_path": {"confirmed_points": [
+            dict(close_time_ms=now-offset*period, is_confirmed=True, close=close, high=105, low=90)
+            for offset, close in zip((2,1,0), (102,101,100))
+        ]}}
+    r.snapshot = lambda: dict(valid=True, as_of_ms=now, timeframes=frames)
+    result = r.tick()
+    assert len(calls) == 2
+    intents = r.conn.execute("SELECT count(*) FROM llm_scenario_intents").fetchone()[0]
+    assert len(broker.executed) == intents == int(not expected)
+    if expected:
+        assert result == {"status": "rejected_no_action", "reason": "opposed_confirmed_entry"}
+        assert r.state()["active"] is None
+        approved, outcome = r.conn.execute("SELECT proposal,outcome FROM llm_scenario_decisions").fetchone()
+        assert json.loads(approved)["action"] == "OPEN"
+        assert json.loads(outcome) == result
+    else:
+        assert result["status"] == "intent_pending", result

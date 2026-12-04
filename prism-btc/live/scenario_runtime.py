@@ -168,12 +168,14 @@ class ScenarioRuntime:
                  recovery_enabled=False, automatic_normalization_enabled=False,
                  calculated_review_enabled=False, calculated_review_propose=None,
                  research_review_mode="legacy", entry_contract_enabled=False, pending_renewal_enabled=False,
-                 entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False):
+                 entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False,
+                 opposed_entry_room_ratio=None):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
         self.entry_goal_enabled = entry_goal_enabled
         self.approved_rearm_enabled = approved_rearm_enabled is True
+        self.opposed_entry_room_ratio = opposed_entry_room_ratio
         if type(convergence_entry_enabled) is not bool:
             raise ValueError('convergence_entry_flag_must_be_bool')
         self.convergence_entry_enabled = convergence_entry_enabled
@@ -1197,6 +1199,12 @@ class ScenarioRuntime:
                     self._save(state)
                     return {"status": "wait", **({"review_update_receipt": receipt} if receipt else {}),
                             **({'management_quarantine': fresh['management_quarantine']} if fresh.get('management_quarantine') else {})}
+                if (self.opposed_entry_room_ratio is not None and self.calculated_review_enabled
+                        and state["active"] is None and not state.get("pending_plan_handoff")
+                        and not ctx.get("recovery_observing")):
+                    from core.scenario_opposed_entry import should_wait
+                    if should_wait(snap, validated, fresh, self.opposed_entry_room_ratio):
+                        return {"status": "rejected_no_action", "reason": "opposed_confirmed_entry"}
                 stage = "execution"
                 ident = validated["action_id"]
                 if state["active"] is None:
