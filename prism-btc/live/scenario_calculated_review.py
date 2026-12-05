@@ -1096,7 +1096,7 @@ def research_review(snapshot, context, response_contract, *, generate, record,
             with_followup = dict(payload, wait_followup=followup)
             if len(_encoded(with_followup).encode()) <= 100_000:
                 payload = with_followup
-    if prepared and frozen_context.get("prepared_entry_goal_examples") is True:
+    if prepared and payload.get("wait_followup") and frozen_context.get("prepared_entry_goal_examples") is True:
         from live.scenario_goal_layout_evidence import examples_for_layouts
         examples = examples_for_layouts(prepared, frozen_context)
         if examples:
