@@ -1756,6 +1756,33 @@ def test_emergency_ioc_partial_cancel_reduces_remaining_only_after_terminal_proo
     assert len([c for c in b.children() if c["local_id"].startswith("hard-stop-race:")])==2
 
 
+def test_emergency_exit_skips_post_when_native_stop_finishes_during_preflight(live, monkeypatch):
+    b, e = live
+    b.execute(persist(b), "a1")
+    e.fill(next(iter(e.orders)), .1)
+    b.reconcile()
+    e.fill("native", .05)
+
+    def failed_protection(**kwargs):
+        raise TimeoutError()
+
+    monkeypatch.setattr(e, "set_trading_stop", failed_protection)
+    original_transport = b._write_transport
+    raced = []
+
+    def fill_before_transport(method, **params):
+        if method == "place_order" and params.get("orderType") == "Market" and params.get("reduceOnly"):
+            e.fill("native", .05)
+            raced.append(True)
+        return original_transport(method, **params)
+
+    monkeypatch.setattr(b, "_write_transport", fill_before_transport)
+    b.reconcile()
+    assert raced == [True]
+    assert not any(child["local_id"].startswith("hard-stop-race:") for child in b.children())
+    assert b.reconcile()["settlement"]["flat_confirmed"] is True
+
+
 def test_unknown_financial_context_retains_live_position_and_unknown_costs(live):
     b,e=live
     b.execute(persist(b),"a1")

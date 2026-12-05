@@ -922,9 +922,17 @@ class ScenarioDemoBroker(ScenarioExecution):
                 pending_exit=any(c["kind"] in {"exit", "reduce"} and c["status"]!="TERMINAL"
                                  for c in self.children(active["scenario_id"]))
                 if not pending_exit and (not emergency or emergency[-1]["status"]=="TERMINAL"):
-                    self._submit(json.loads(parent[1]),parent[0],"exit","hard-stop-race:"+str(len(emergency)),
+                    def verify_residual_before_transport():
+                        latest = self.capture_account()
+                        if (latest["exchange_flat"] or latest["legacy_fenced"]
+                                or latest["position"]["side"] != observed["position"]["side"]
+                                or decimal(latest["position"]["size"]) != size):
+                            raise BrokerNotReady("emergency_exit_position_changed")
+
+                    self._submit(json.loads(parent[1]), parent[0], "exit", "hard-stop-race:"+str(len(emergency)),
                         dict(side="Sell" if active["side"]=="LONG" else "Buy",orderType="Market",
-                            qty=str(size),reduceOnly=True,closeOnTrigger=True))
+                            qty=str(size),reduceOnly=True,closeOnTrigger=True), single_attempt=True,
+                        pretransport_guard=verify_residual_before_transport)
             except Exception:
                 unknown=True
         # GTC entries commonly fill after execute() returned. Synchronize the
