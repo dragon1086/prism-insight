@@ -262,7 +262,12 @@ def window_decision_slots(bundle, windows):
 
 def contract_for(bundle,path,cost_multiplier,initial_equity,origin="luna",policy_profile="current-live-v2",
                  initial_state="fresh-unblocked", *, observed_manifest=None,
-                 market_input_mode="historical", allow_input_gaps=False, initial_fee_context=None, decision_slots_ms=None, holding_review_slots_ms=None):
+                 market_input_mode="historical", allow_input_gaps=False, initial_fee_context=None, decision_slots_ms=None,
+                 holding_review_slots_ms=None, opposed_entry_room_r=None):
+    from core.scenario_opposed_entry import configured_room_ratio
+    room_ratio = configured_room_ratio(opposed_entry_room_r)
+    if room_ratio is not None and policy_profile != "deployed-entry-plans-v5":
+        raise ValueError("opposed_entry_requires_deployed_entry_plans_profile")
     if policy_profile not in POLICY_PROFILES:
         raise ValueError("explicit_replay_policy_profile_required")
     if initial_state not in {"fresh-unblocked","recovery-stage0"}:
@@ -378,6 +383,8 @@ def contract_for(bundle,path,cost_multiplier,initial_equity,origin="luna",policy
             contract['broker_flags'].update(prepared_entry_plans_enabled=True,convergence_entry_enabled=True)
         contract['initial_fee_context']=fee_seed
         contract['fee_seed_scope']='OBSERVED_RATE_ASSUMPTION_PSEUDONYMOUS_OFFLINE_UID_NO_TRADES_OR_PNL'
+    if room_ratio is not None:
+        contract["runtime_flags"]["opposed_entry_room_ratio"] = str(room_ratio)
     if decision_slots_ms is not None:
         contract['sampled_model_decision_slots_ms']=decision_slots_ms.copy()
         contract['between_model_samples']='NATIVE_PROTECTION_AND_RECONCILIATION_ONLY_NO_FORCED_CLOSE'
@@ -608,7 +615,8 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
                policy_profile="current-live-v2",initial_state="fresh-unblocked",clock_monotonic=None,
                observed_packet=None,observed_packet_sha256=None,market_input_mode="historical",
                allow_input_gaps=False,before_http=None,failure_callback=None,
-               before_decision=None,initial_fee_context=None,decision_slots_ms=None,holding_review_slots_ms=None):
+               before_decision=None,initial_fee_context=None,decision_slots_ms=None,holding_review_slots_ms=None,
+               opposed_entry_room_r=None):
     """No production paths accepted; fresh DB per run and explicit data provenance."""
     if before_decision is not None and (not callable(before_decision) or mode=='frozen'):
         raise ValueError('external_decision_wait_requires_fresh_or_fixture')
@@ -660,7 +668,8 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
         if origin not in {"fixture","luna"}:raise ValueError("unknown_decision_origin")
     contract=contract_for(bundle,path,cost_multiplier,initial_equity,origin,policy_profile,initial_state,
         observed_manifest=observed.manifest() if observed is not None else None,
-        market_input_mode=market_input_mode,allow_input_gaps=allow_input_gaps,initial_fee_context=initial_fee_context,decision_slots_ms=decision_slots_ms,holding_review_slots_ms=holding_review_slots_ms)
+        market_input_mode=market_input_mode,allow_input_gaps=allow_input_gaps,initial_fee_context=initial_fee_context,decision_slots_ms=decision_slots_ms,
+        holding_review_slots_ms=holding_review_slots_ms,opposed_entry_room_r=opposed_entry_room_r)
     output=Path(output).resolve()
     if output.exists():raise ValueError("never_overwrite_replay")
     if any(p in output.parts for p in ("state","logs","trading")):
@@ -705,8 +714,12 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
             return market.snapshot((session.ts_ms//300000)*300000)
         captured = observed.snapshot(session.ts_ms)
         return captured if market_input_mode == "observed" else market.snapshot((session.ts_ms//300000)*300000)
+    runtime_flags = dict(contract["runtime_flags"])
+    if "opposed_entry_room_ratio" in runtime_flags:
+        from core.scenario_opposed_entry import configured_room_ratio
+        runtime_flags["opposed_entry_room_ratio"] = configured_room_ratio(runtime_flags["opposed_entry_room_ratio"])
     runtime=ScenarioRuntime(conn,broker,provider,snapshot,
-                            clock=clock,**POLICY_PROFILES[policy_profile],
+                            clock=clock,**runtime_flags,
                             calculated_review_enabled=policy_profile in REVIEW_PROFILES,
                             calculated_review_propose=provider.calculated if policy_profile in REVIEW_PROFILES else None,
                             **({"research_review_mode": RESEARCH_PROFILES[policy_profile]}
@@ -900,8 +913,16 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
                 for candidate in bundle["candidates"]:
                     if candidate.get("rejection_type") == "PREAUTHORITY_ECONOMIC":
                         candidates[(slot, candidate["id"])] = candidate["rejection"]
-            if stopped is None and len(rejected_slots) != statuses.get("rejected_no_action", 0):
+            economic_rejections = outcome_reasons.get("rejected_no_action:economic_rejection", 0)
+            guard_rejections = [tick["at_ms"] for tick in tape.ticks if
+                tick["outcome"].get("status") == "rejected_no_action"
+                and tick["outcome"].get("reason") == "opposed_confirmed_entry"]
+            if stopped is None and (
+                    len(rejected_slots) != economic_rejections
+                    or economic_rejections + len(guard_rejections) != statuses.get("rejected_no_action", 0)):
                 raise TapeMismatch("economic_rejection_outcome_evidence_mismatch")
+            if "opposed_entry_room_ratio" in contract["runtime_flags"]:
+                report["opposed_entry_rejections"] = dict(slots_ms=guard_rejections, count=len(guard_rejections))
             report["economic_rejections"] = dict(
                 policy="preauthority-economic-reject-v1", rejected_ticks=len(rejected_slots),
                 rejected_candidates=len(candidates), codes=dict(Counter(candidates.values())),
@@ -940,6 +961,7 @@ def main():
     parser.add_argument("--observed-packet-sha256")
     parser.add_argument("--market-input-mode",choices=("historical","observed","reconstructed_at_observed_schedule"),default="historical")
     parser.add_argument("--allow-input-gaps",action="store_true")
+    parser.add_argument("--opposed-entry-room-r",help="Explicit first-entry guard setting for the deployed entry-plans profile")
     args=parser.parse_args()
     bundle,market=load_bundle(args.input)
     with network_boundary(args.mode,os.environ.get("PRISM_BTC_SCENARIO_OAUTH_URL")) as blocked:
@@ -947,7 +969,7 @@ def main():
             cost_multiplier=args.cost_multiplier,max_decisions=args.max_decisions,policy_profile=args.policy_profile,
             initial_state=args.initial_state,observed_packet=args.observed_packet,
             observed_packet_sha256=args.observed_packet_sha256,market_input_mode=args.market_input_mode,
-            allow_input_gaps=args.allow_input_gaps)
+            allow_input_gaps=args.allow_input_gaps, opposed_entry_room_r=args.opposed_entry_room_r)
         if blocked:raise RuntimeError("forbidden_network_attempt_detected")
     print(json.dumps({"status":"complete","result_hash":report["result_hash"],"economic":report["economic"],
                       "execution_metadata":report["execution_metadata"]},ensure_ascii=False))

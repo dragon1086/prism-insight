@@ -59,3 +59,25 @@ def test_wait_is_outside_simulated_model_deadline_and_seed_has_no_trades(tmp_pat
     assert result['economic']['net_change']==0
     with pytest.raises(ValueError,match='external_decision_wait'):
         run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tmp_path/'tape',before_decision=before)
+
+
+def test_opposed_entry_setting_is_explicit_and_bound_to_the_tape(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from backtest.scenario_tape import TapeMismatch
+
+    bundle, market = inputs(300000)
+    profile = "deployed-entry-plans-v5"
+    monkeypatch.setenv("BTC_OPPOSED_ENTRY_ROOM_R", "9")
+    before = contract_for(bundle, "OHLC", 1., 10000., policy_profile=profile)
+    after = contract_for(bundle, "OHLC", 1., 10000., policy_profile=profile, opposed_entry_room_r="1")
+    assert "opposed_entry_room_ratio" not in before["runtime_flags"]
+    assert after["runtime_flags"]["opposed_entry_room_ratio"] == "1"
+    with pytest.raises(ValueError, match="requires_deployed_entry_plans"):
+        contract_for(bundle, "OHLC", 1., 10000., opposed_entry_room_r="1")
+    tape = tmp_path / "tape.json"
+    kwargs = dict(tape_path=tape, policy_profile=profile, opposed_entry_room_r="1")
+    report = run_replay(bundle, market, tmp_path / "armed", mode="fixture",
+               model_generator=lambda **_: SimpleNamespace(text="{}"), **kwargs)
+    assert report["contract"]["runtime_flags"]["opposed_entry_room_ratio"] == "1"
+    with pytest.raises(TapeMismatch, match="economic_tape_contract"):
+        run_replay(bundle, market, tmp_path / "other", mode="frozen", **{**kwargs, "opposed_entry_room_r": None})
