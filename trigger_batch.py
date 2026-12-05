@@ -1976,7 +1976,6 @@ def run_batch(trigger_time: str, log_level: str = "INFO", output_file: str = Non
 
     # === New triggers: active based on market regime ===
     if macro_context:
-        market_regime = macro_context.get("market_regime", "sideways")
         # #289: Macro sector trigger now active in ALL regimes (incl. strong_bull) so that
         # sector leaders surface even in surging markets; downstream RS/extension blend
         # re-ranks them to favor non-extended leaders.
@@ -1985,12 +1984,8 @@ def run_batch(trigger_time: str, log_level: str = "INFO", output_file: str = Non
             triggers["매크로 섹터 리더"] = res_macro
             logger.info(f"매크로 섹터 리더: {len(res_macro)} candidates")
 
-        # Contrarian value: active in sideways, moderate_bear, strong_bear
-        if market_regime in ("sideways", "moderate_bear", "strong_bear"):
-            res_value = trigger_contrarian_value(trade_date, snapshot, prev_snapshot, cap_df)
-            if not res_value.empty:
-                triggers["역발상 가치주"] = res_value
-                logger.info(f"역발상 가치주: {len(res_value)} candidates")
+        # Contrarian value is not called since 2026-12-05 (0 buys of 26 candidates in 11 months; no edge
+        # over the near-high control in a 5-year price replay). trigger_contrarian_value stays for a one-block revert.
 
     # Log results by trigger
     for name, df in triggers.items():

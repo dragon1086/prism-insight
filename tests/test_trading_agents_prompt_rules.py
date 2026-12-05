@@ -217,18 +217,8 @@ def test_macro_sector_leader_detail_present_en():
     assert "the matrix momentum-signal requirement still applies" in agent.instruction
 
 
-# 2026-11-11 prompt diet (audit D13): the contrarian "analysis points" block restated the trigger line,
-# so only the trigger line remains and it must still carry the temporary-vs-structural rule.
-def test_contrarian_value_detail_present_ko():
-    agent = create_trading_scenario_agent(language="ko")
-    assert "**역발상 가치주 트리거 분석 포인트:**" not in agent.instruction
-    assert "구조적(실적 악화/경쟁력 상실)이면 미진입" in agent.instruction
-
-
-def test_contrarian_value_detail_present_en():
-    agent = create_trading_scenario_agent(language="en")
-    assert "**Contrarian Value Stock trigger — analysis points:**" not in agent.instruction
-    assert "earnings deterioration / loss of competitive edge" in agent.instruction
+# 2026-12-05: the contrarian trigger line left the prompt with the screening call; its absence is pinned in
+# tests/test_buy_prompt_alignment_20261019.py::test_contrarian_trigger_is_off_on_both_sides_of_the_pair.
 
 
 # 2026-11-11 prompt diet (audit X6): the portfolio analysis guide duplicated the per-report user message

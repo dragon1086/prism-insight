@@ -218,7 +218,6 @@ parabolic일 때만 적용하며, 현재 시스템 국면 계산은 parabolic을
 
 트리거 유형 자동 가산:
 - "Macro Sector Leader" 트리거 → 추가 확인 +1 (섹터 주도)
-- "Contrarian Value Pick" 트리거 → 자동 가산 없음. F1~F4 펀더 게이트 모두 통과 + 하락 원인이 일시적(시장 센티먼트/섹터 로테이션)일 때만 반등 시나리오를 rationale에 명시한 뒤 진입 검토. 하락이 구조적(실적 악화/경쟁력 상실)이면 미진입.
 
 **Macro Sector Leader 트리거 분석 포인트:**
 - 거시경제 분석에서 주도 섹터로 식별된 업종의 대표주
@@ -581,7 +580,6 @@ Count each that holds:
 
 Trigger-type credit:
 - "Macro Sector Leader" trigger → +1 extra confirmation (sector leader)
-- "Contrarian Value Pick" trigger → no extra credit. Consider entry only when F1~F4 all pass and the decline is temporary (sentiment / sector rotation), spelling out the rebound scenario in rationale; a structural decline (earnings deterioration / loss of competitive edge) → No Entry
 
 **Macro Sector Leader trigger — analysis points:**
 - Stock identified by macro analysis as the representative of a leading sector
