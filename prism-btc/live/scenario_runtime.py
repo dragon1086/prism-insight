@@ -955,6 +955,10 @@ class ScenarioRuntime:
                     # Baseline, mandatory INPUT and the full decision input must
                     # share one commit. _save() would commit the baseline early.
                     self.conn.execute("UPDATE llm_scenario_state SET body=? WHERE id=1", (_json(current),))
+                if ctx.get("prepared_entry_goal_examples") is True:
+                    from live.scenario_wait_followup import confirmed_changes
+                    if confirmed_changes(snap, ctx) is None:
+                        ctx.pop("prepared_entry_goal_examples")
                 from live.scenario_review_storage import snapshot_storage
                 self.conn.execute("UPDATE llm_scenario_decisions SET snapshot=?, context=? WHERE slot=?",
                                   (snapshot_storage(_json(snap)), _json(ctx), slot))
