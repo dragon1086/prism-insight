@@ -2,6 +2,7 @@
 import json
 from decimal import Decimal, DecimalException, ROUND_CEILING, ROUND_FLOOR
 
+from core.scenario_entry_priority import zero_fill_settlement
 from live.scenario_pending_renewal import fingerprint, load, retention_allowed
 
 
@@ -120,9 +121,7 @@ def replacement_allowed(conn, handoff, validated, now):
     pending_ids = {entry["id"] for entry in original["entries"]}
     return (cancel["action"] == "WAIT" and bool(pending_ids)
             and set(cancel.get("cancel_entry_ids") or []) == pending_ids
-            and all(proof.get(k) is True for k in ("flat_confirmed", "orders_terminal", "no_fills_confirmed",
-                    "executions_complete", "fees_complete", "funding_complete"))
-            and proof.get("execution_ids") == []
+            and zero_fill_settlement(proof)
             and now < validated["expires_at"] <= handoff["expires_at"]
             and validated["risk"]["total_risk"] <= original["risk"]["total_risk"]
             and improves(original, validated))
