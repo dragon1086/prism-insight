@@ -1204,7 +1204,7 @@ class StockTrackingAgent:
 
         Args:
             report_content: Analysis report content
-            rank_change_msg: Trading value ranking change info
+            rank_change_msg: Trading value ranking change info (kept for callers; not sent to the LLM since the KR helper only returns UNKNOWN)
             ticker: Stock ticker code (for journal context lookup)
             sector: Stock sector (for journal context lookup)
             trigger_type: Trigger type that activated this analysis (e.g., 'Volume Surge Top Stocks')
@@ -1349,8 +1349,6 @@ class StockTrackingAgent:
                 ### Current Portfolio Status:
                 {portfolio_info}
                 {trigger_info_section}
-                ### Trading Value Analysis:
-                {rank_change_msg}
                 {score_adjustment_info}
                 {trend_facts}
                 {decision_facts}{risk_facts}{growth_facts}
@@ -1366,8 +1364,6 @@ class StockTrackingAgent:
                 ### Current Portfolio Status:
                 {portfolio_info}
                 {trigger_info_section}
-                ### Trading Value Analysis:
-                {rank_change_msg}
                 {score_adjustment_info}
                 {trend_facts}
                 {decision_facts}{risk_facts}{growth_facts}

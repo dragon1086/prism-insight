@@ -205,13 +205,16 @@ def test_sector_constraint_applied_en():
 def test_macro_sector_leader_detail_present_ko():
     agent = create_trading_scenario_agent(language="ko")
     assert "**매크로 섹터 리더 트리거 분석 포인트:**" in agent.instruction
-    assert "단기 모멘텀이 약해도 섹터 순풍에 의한 중기 상승 가능성" in agent.instruction
+    # 2026-12-05: the old "weak momentum is fine" sentence contradicted the matrix and buy-gate momentum floor.
+    assert "단기 모멘텀이 약해도" not in agent.instruction
+    assert "섹터 순풍은 위 추가 확인 +1로만 반영하고, 매트릭스의 모멘텀 신호 요건은 그대로 적용합니다" in agent.instruction
 
 
 def test_macro_sector_leader_detail_present_en():
     agent = create_trading_scenario_agent(language="en")
     assert "**Macro Sector Leader trigger — analysis points:**" in agent.instruction
-    assert "weigh the medium-term tailwind from the sector" in agent.instruction
+    assert "Even if short-term momentum signals are weak" not in agent.instruction
+    assert "the matrix momentum-signal requirement still applies" in agent.instruction
 
 
 # 2026-11-11 prompt diet (audit D13): the contrarian "analysis points" block restated the trigger line,
