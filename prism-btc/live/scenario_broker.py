@@ -740,6 +740,54 @@ class ScenarioDemoBroker(ScenarioExecution):
         old,current=decimal(plan.get("hard_stop")),decimal(active.get("hard_stop"))
         return (active["side"]=="LONG" and current>=old) or (active["side"]=="SHORT" and current<=old)
 
+    def _reconcile_flat_emergency_exit(self, active, observed, children, failed_links):
+        """Settle fully explained exposure while retaining the unmatched POST as UNKNOWN."""
+        unresolved = [c for c in children if c["status"] != "TERMINAL" or not c["evidence"]]
+        if (len(unresolved) != 1 or not observed["exchange_flat"] or observed["open_orders"]
+                or observed["legacy_fenced"]):
+            return None
+        child, = unresolved
+        request = child["request"]
+        link = child["link_id"]
+        expected_side = "Sell" if active["side"] == "LONG" else "Buy"
+        if (failed_links != [link] or child["kind"] != "exit"
+                or not child["local_id"].startswith("hard-stop-race:")
+                or child["status"] != "UNKNOWN" or child["order_id"] or child["evidence"]
+                or request.get("reduceOnly") is not True or request.get("closeOnTrigger") is not True
+                or type(request.get("positionIdx")) is not int
+                or request != dict(category="linear", symbol="BTCUSDT", positionIdx=0,
+                    orderLinkId=link, side=expected_side, orderType="Market", qty=request.get("qty"),
+                    reduceOnly=True, closeOnTrigger=True)
+                or decimal(request["qty"]) <= 0
+                or self.clock() - child["created_at"] < 120):
+            return None
+        parent = self.conn.execute("SELECT payload FROM llm_scenario_intents WHERE id=? AND scenario_id=?",
+                                   (child["intent_id"], active["scenario_id"])).fetchone()
+        if not parent or json.loads(parent[0]).get("action") != "OPEN":
+            return None
+        terminal = [c for c in children if c["link_id"] != link]
+        if not any(c["kind"] == "native_sl" and any(
+                abs(float(e["execTime"]) / 1000 - child["created_at"]) <= 120
+                for e in c["evidence"]["executions"]) for c in terminal):
+            return None
+        exact = dict(category="linear", symbol="BTCUSDT", orderLinkId=link)
+        # Complete, empty exact-link reads do not establish POST acceptance.
+        # Accounting must independently explain all fills and zero exposure.
+        live = read_complete(self._call, "get_open_orders", **exact)
+        if (not live or live["result"]["list"]
+                or read_evidence_pages(self._call, "get_order_history", **exact)
+                or read_evidence_pages(self._call, "get_executions", **exact)):
+            return None
+        accounting = self._accounting(observed, active, terminal)
+        settlement = accounting.get("settlement")
+        fresh = self.capture_account()
+        if (not settlement or not settlement["execution_ids"] or not fresh["exchange_flat"]
+                or fresh["open_orders"] or fresh["legacy_fenced"] or self._active() != active
+                or self.children(active["scenario_id"]) != children):
+            return None
+        settlement["unconfirmed_residual_exit_link_id"] = link
+        return terminal, accounting, fresh
+
     def reconcile(self):
         observed=self.capture_account()
         active=self._active()
@@ -768,10 +816,12 @@ class ScenarioDemoBroker(ScenarioExecution):
             except Exception:
                 protection=False
         unknown=False
+        failed_links = []
         for child in self.children(active["scenario_id"]):
             try:
                 self._query_child(child)
             except Exception:
+                failed_links.append(child["link_id"])
                 unknown=True
         observed=self.capture_account()
         if observed["legacy_fenced"] and not unknown:
@@ -922,9 +972,22 @@ class ScenarioDemoBroker(ScenarioExecution):
                 pending_exit=any(c["kind"] in {"exit", "reduce"} and c["status"]!="TERMINAL"
                                  for c in self.children(active["scenario_id"]))
                 if not pending_exit and (not emergency or emergency[-1]["status"]=="TERMINAL"):
-                    self._submit(json.loads(parent[1]),parent[0],"exit","hard-stop-race:"+str(len(emergency)),
+                    def verify_residual_before_transport():
+                        started = self.clock()
+                        latest = read_complete(self._call, "get_positions", max_pages=1,
+                                               category="linear", symbol="BTCUSDT")
+                        rows = latest["result"]["list"] if latest else []
+                        if (len(rows) != 1 or rows[0].get("symbol") != "BTCUSDT"
+                                or rows[0].get("positionIdx") != 0
+                                or rows[0].get("side") != observed["position"]["side"]
+                                or decimal(rows[0].get("size")) != size
+                                or not 0 <= self.clock() - started <= 10):
+                            raise BrokerNotReady("emergency_exit_position_changed")
+
+                    self._submit(json.loads(parent[1]), parent[0], "exit", "hard-stop-race:"+str(len(emergency)),
                         dict(side="Sell" if active["side"]=="LONG" else "Buy",orderType="Market",
-                            qty=str(size),reduceOnly=True,closeOnTrigger=True))
+                            qty=str(size),reduceOnly=True,closeOnTrigger=True), single_attempt=True,
+                        pretransport_guard=verify_residual_before_transport)
             except Exception:
                 unknown=True
         # GTC entries commonly fill after execute() returned. Synchronize the
@@ -991,6 +1054,16 @@ class ScenarioDemoBroker(ScenarioExecution):
                     unknown = True
             protection = self._verify_protection(observed, active['hard_stop'], active['side'])
             children = self.children(active['scenario_id'])
+        recovered_accounting = None
+        if unknown and len(failed_links) == 1 and self.execution_enabled:
+            try:
+                recovery = self._reconcile_flat_emergency_exit(active, observed, children, failed_links)
+            except Exception:
+                recovery = None  # Incomplete financial or order proof retains the pending state.
+            if recovery is not None:
+                children, recovered_accounting, observed = recovery
+                protection = True
+                unknown = False
         items=[]
         for (ident,body) in self.conn.execute("SELECT id,payload FROM llm_scenario_intents WHERE scenario_id=?",(active["scenario_id"],)).fetchall():
             payload=json.loads(body)
@@ -1066,7 +1139,10 @@ class ScenarioDemoBroker(ScenarioExecution):
         settlement=None
         accounting=None
         financial_pending=False
-        if not children and observed["exchange_flat"] and not observed["open_orders"]:
+        if recovered_accounting is not None:
+            accounting = recovered_accounting
+            settlement = accounting["settlement"]
+        elif not children and observed["exchange_flat"] and not observed["open_orders"]:
             settlement=dict(scenario_id=active["scenario_id"],flat_confirmed=True,orders_terminal=True,
                 executions_complete=True,fees_complete=True,funding_complete=True,no_fills_confirmed=True,
                 gross_pnl=0.,fees=0.,funding_net=0.,net_pnl=0.,execution_ids=[])
