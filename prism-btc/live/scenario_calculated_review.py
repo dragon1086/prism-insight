@@ -608,6 +608,7 @@ def _receipt_model_view(receipt):
 def _base_model_payload(snapshot, context, response_contract, *, calculated_candidates=None, prepared_plans=None):
     model_context = deepcopy(context)
     model_context.pop('seen_action_ids', None)
+    model_context.pop('discretionary_wait_at_ms', None)
     model_context.pop('entry_goal_source', None)
     model_context.pop('entry_goal_decision_slot', None)
     model_context.pop('explanation_source', None)
@@ -1087,6 +1088,13 @@ def research_review(snapshot, context, response_contract, *, generate, record,
             proposed_payload=_model_payload(frozen_snapshot,frozen_context,contract,prepared_plans=menu)
             if len(_encoded(proposed_payload).encode())<=100_000:
                 draft_schema,payload,prepared=offered,proposed_payload,menu
+    if "discretionary_wait_at_ms" in frozen_context and draft_schema["properties"]["candidates"]["maxItems"] > 0:
+        from live.scenario_wait_followup import confirmed_changes
+        followup = confirmed_changes(frozen_snapshot, frozen_context)
+        if followup:
+            with_followup = dict(payload, wait_followup=followup)
+            if len(_encoded(with_followup).encode()) <= 100_000:
+                payload = with_followup
     draft = call("candidate", draft_prompt, payload, draft_schema)
     category = "FIRST_OBSERVATION" if first_observation else "CANDIDATES_PROVIDED" if draft["candidates"] else "NO_CANDIDATES_SUPPLIED"
     if not explanation_enabled(context) and (len(draft["no_candidate_reason"]) > 2000 or (not draft["candidates"] and not draft["no_candidate_reason"].strip())):
