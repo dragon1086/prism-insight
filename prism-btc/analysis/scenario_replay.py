@@ -262,7 +262,13 @@ def window_decision_slots(bundle, windows):
 
 def contract_for(bundle,path,cost_multiplier,initial_equity,origin="luna",policy_profile="current-live-v2",
                  initial_state="fresh-unblocked", *, observed_manifest=None,
-                 market_input_mode="historical", allow_input_gaps=False, initial_fee_context=None, decision_slots_ms=None, holding_review_slots_ms=None):
+                 market_input_mode="historical", allow_input_gaps=False, initial_fee_context=None, decision_slots_ms=None, holding_review_slots_ms=None,
+                 wait_followup_enabled=False, prepared_entry_goal_examples=False):
+    if type(wait_followup_enabled) is not bool or (wait_followup_enabled and policy_profile not in REVIEW_PROFILES):
+        raise ValueError("wait_followup_requires_calculated_replay")
+    if type(prepared_entry_goal_examples) is not bool or (
+            prepared_entry_goal_examples and policy_profile != "deployed-entry-plans-v5"):
+        raise ValueError("goal_examples_require_prepared_entry_plan_profile")
     if policy_profile not in POLICY_PROFILES:
         raise ValueError("explicit_replay_policy_profile_required")
     if initial_state not in {"fresh-unblocked","recovery-stage0"}:
@@ -370,12 +376,16 @@ def contract_for(bundle,path,cost_multiplier,initial_equity,origin="luna",policy
             clock="OBSERVED_AVAILABILITY_BEFORE_SIMULATED_CONTEXT",
             account_source="INDEPENDENT_SIMULATED_ACCOUNT_ONLY"),
             replay_scope="HYBRID_OBSERVED_INPUT_ASSUMED_EXECUTION")
+    if wait_followup_enabled:
+        contract["runtime_flags"]["wait_followup_enabled"] = True
     if policy_profile in {'deployed-main-v3','deployed-cost-reference-v4','deployed-entry-plans-v5'}:
         contract['broker_flags']={'entry_economics_enabled':True}
         if policy_profile in {'deployed-cost-reference-v4','deployed-entry-plans-v5'}:
             contract['broker_flags']['entry_fee_reference_enabled']=True
         if policy_profile=='deployed-entry-plans-v5':
             contract['broker_flags'].update(prepared_entry_plans_enabled=True,convergence_entry_enabled=True)
+            if prepared_entry_goal_examples:
+                contract["broker_flags"]["prepared_entry_goal_examples"] = True
         contract['initial_fee_context']=fee_seed
         contract['fee_seed_scope']='OBSERVED_RATE_ASSUMPTION_PSEUDONYMOUS_OFFLINE_UID_NO_TRADES_OR_PNL'
     if decision_slots_ms is not None:
@@ -608,7 +618,8 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
                policy_profile="current-live-v2",initial_state="fresh-unblocked",clock_monotonic=None,
                observed_packet=None,observed_packet_sha256=None,market_input_mode="historical",
                allow_input_gaps=False,before_http=None,failure_callback=None,
-               before_decision=None,initial_fee_context=None,decision_slots_ms=None,holding_review_slots_ms=None):
+               before_decision=None,initial_fee_context=None,decision_slots_ms=None,holding_review_slots_ms=None,
+               wait_followup_enabled=False, prepared_entry_goal_examples=False):
     """No production paths accepted; fresh DB per run and explicit data provenance."""
     if before_decision is not None and (not callable(before_decision) or mode=='frozen'):
         raise ValueError('external_decision_wait_requires_fresh_or_fixture')
@@ -660,7 +671,8 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
         if origin not in {"fixture","luna"}:raise ValueError("unknown_decision_origin")
     contract=contract_for(bundle,path,cost_multiplier,initial_equity,origin,policy_profile,initial_state,
         observed_manifest=observed.manifest() if observed is not None else None,
-        market_input_mode=market_input_mode,allow_input_gaps=allow_input_gaps,initial_fee_context=initial_fee_context,decision_slots_ms=decision_slots_ms,holding_review_slots_ms=holding_review_slots_ms)
+        market_input_mode=market_input_mode,allow_input_gaps=allow_input_gaps,initial_fee_context=initial_fee_context,decision_slots_ms=decision_slots_ms,holding_review_slots_ms=holding_review_slots_ms,
+        wait_followup_enabled=wait_followup_enabled, prepared_entry_goal_examples=prepared_entry_goal_examples)
     output=Path(output).resolve()
     if output.exists():raise ValueError("never_overwrite_replay")
     if any(p in output.parts for p in ("state","logs","trading")):
@@ -684,7 +696,8 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
     broker=ScenarioDemoBroker(conn,session=session,expected_main_uid="42",clock=session.clock,execution_enabled=True,
         entry_economics_enabled=policy_profile in {'deployed-main-v3','deployed-cost-reference-v4','deployed-entry-plans-v5'},
         **({'entry_fee_reference_enabled':True} if policy_profile in {'deployed-cost-reference-v4','deployed-entry-plans-v5'} else {}),
-        **({'prepared_entry_plans_enabled':True,'convergence_entry_enabled':True} if policy_profile=='deployed-entry-plans-v5' else {}))
+        **({'prepared_entry_plans_enabled':True,'convergence_entry_enabled':True} if policy_profile=='deployed-entry-plans-v5' else {}),
+        **({"prepared_entry_goal_examples": True} if prepared_entry_goal_examples else {}))
     seed=contract.get('initial_fee_context')
     if seed is not None:
         # Observed rate only: no execution, balance, settlement or prior-loss seed.
@@ -706,7 +719,7 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
         captured = observed.snapshot(session.ts_ms)
         return captured if market_input_mode == "observed" else market.snapshot((session.ts_ms//300000)*300000)
     runtime=ScenarioRuntime(conn,broker,provider,snapshot,
-                            clock=clock,**POLICY_PROFILES[policy_profile],
+                            clock=clock,**contract["runtime_flags"],
                             calculated_review_enabled=policy_profile in REVIEW_PROFILES,
                             calculated_review_propose=provider.calculated if policy_profile in REVIEW_PROFILES else None,
                             **({"research_review_mode": RESEARCH_PROFILES[policy_profile]}
@@ -940,6 +953,7 @@ def main():
     parser.add_argument("--observed-packet-sha256")
     parser.add_argument("--market-input-mode",choices=("historical","observed","reconstructed_at_observed_schedule"),default="historical")
     parser.add_argument("--allow-input-gaps",action="store_true")
+    parser.add_argument("--prepared-entry-goal-examples", action="store_true")
     args=parser.parse_args()
     bundle,market=load_bundle(args.input)
     with network_boundary(args.mode,os.environ.get("PRISM_BTC_SCENARIO_OAUTH_URL")) as blocked:
@@ -947,7 +961,7 @@ def main():
             cost_multiplier=args.cost_multiplier,max_decisions=args.max_decisions,policy_profile=args.policy_profile,
             initial_state=args.initial_state,observed_packet=args.observed_packet,
             observed_packet_sha256=args.observed_packet_sha256,market_input_mode=args.market_input_mode,
-            allow_input_gaps=args.allow_input_gaps)
+            allow_input_gaps=args.allow_input_gaps, prepared_entry_goal_examples=args.prepared_entry_goal_examples)
         if blocked:raise RuntimeError("forbidden_network_attempt_detected")
     print(json.dumps({"status":"complete","result_hash":report["result_hash"],"economic":report["economic"],
                       "execution_metadata":report["execution_metadata"]},ensure_ascii=False))

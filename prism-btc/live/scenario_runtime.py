@@ -169,7 +169,7 @@ class ScenarioRuntime:
                  calculated_review_enabled=False, calculated_review_propose=None,
                  research_review_mode="legacy", entry_contract_enabled=False, pending_renewal_enabled=False,
                  entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False,
-                 opposed_entry_room_ratio=None, pre_target_protection=None):
+                 opposed_entry_room_ratio=None, pre_target_protection=None, wait_followup_enabled=False):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
@@ -177,6 +177,7 @@ class ScenarioRuntime:
         self.approved_rearm_enabled = approved_rearm_enabled is True
         self.opposed_entry_room_ratio = opposed_entry_room_ratio
         self.pre_target_protection = pre_target_protection
+        self.wait_followup_enabled = wait_followup_enabled is True
         if type(convergence_entry_enabled) is not bool:
             raise ValueError('convergence_entry_flag_must_be_bool')
         self.convergence_entry_enabled = convergence_entry_enabled
@@ -577,7 +578,7 @@ class ScenarioRuntime:
             "SELECT context,proposal,outcome FROM llm_scenario_decisions "
             "WHERE slot>=? AND slot<? AND outcome IS NOT NULL ORDER BY slot DESC",
             (slot - 6, slot)).fetchall()
-        for context, proposal, outcome in rows:
+        for index, (context, proposal, outcome) in enumerate(rows):
             if json.loads(outcome).get("status") != "wait" or not context or not proposal:
                 continue
             previous, decision = json.loads(context), json.loads(proposal)
@@ -586,6 +587,10 @@ class ScenarioRuntime:
             waits.append({"as_of_ms": int(previous["input_captured_at"] * 1000),
                           "rationale": decision["rationale"],
                           "confidence": decision["confidence"]})
+            if self.wait_followup_enabled and index == 0:
+                from live.scenario_wait_followup import flat_review_allowed
+                if flat_review_allowed(previous):
+                    ctx["discretionary_wait_at_ms"] = waits[-1]["as_of_ms"]
             if len(waits) == 3:
                 break
         ctx["recent_waits"] = list(reversed(waits))
@@ -950,6 +955,10 @@ class ScenarioRuntime:
                     # Baseline, mandatory INPUT and the full decision input must
                     # share one commit. _save() would commit the baseline early.
                     self.conn.execute("UPDATE llm_scenario_state SET body=? WHERE id=1", (_json(current),))
+                if ctx.get("prepared_entry_goal_examples") is True:
+                    from live.scenario_wait_followup import confirmed_changes
+                    if confirmed_changes(snap, ctx) is None:
+                        ctx.pop("prepared_entry_goal_examples")
                 from live.scenario_review_storage import snapshot_storage
                 self.conn.execute("UPDATE llm_scenario_decisions SET snapshot=?, context=? WHERE slot=?",
                                   (snapshot_storage(_json(snap)), _json(ctx), slot))
