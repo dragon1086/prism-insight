@@ -361,9 +361,12 @@ def test_submission_unknown_is_preserved_as_error_even_without_decision_slot(tmp
 
 
 @pytest.mark.parametrize('flags,enabled',[(['--execute','--calculated-review'],True),(['--execute','--calculated-review','--demo-fee-reference'],True),(['--execute','--calculated-review','--prepared-entry-plans'],True),(['--protect-only'],False)])
-def test_cli_enables_economics_only_for_decision_broker(tmp_path,monkeypatch,capsys,flags,enabled):
+@pytest.mark.parametrize("goal_examples", [False, True])
+def test_cli_enables_economics_only_for_decision_broker(tmp_path,monkeypatch,capsys,flags,enabled,goal_examples):
     import inspect
-    from live import scenario_broker
+    from live import scenario_broker, shared_entry_coordinator
+    monkeypatch.setattr(shared_entry_coordinator, "configuration_environment",
+                        lambda: {"BTC_PREPARED_ENTRY_GOAL_EXAMPLES": "1"} if goal_examples else {})
     runner,path,_=_main_failure_fixture(tmp_path,monkeypatch,ValueError('unused'),'none')
     monkeypatch.setattr(sys,'argv',['runner',*flags,'--root-db',str(path)])
     configured={}
@@ -378,6 +381,8 @@ def test_cli_enables_economics_only_for_decision_broker(tmp_path,monkeypatch,cap
     assert configured['entry_economics_enabled'] is enabled
     assert configured['entry_fee_reference_enabled'] is ('--demo-fee-reference' in flags)
     assert configured.get('prepared_entry_plans_enabled',False) is ('--prepared-entry-plans' in flags)
+    assert configured.get("prepared_entry_goal_examples", False) is (
+        goal_examples and "--prepared-entry-plans" in flags)
     assert json.loads(capsys.readouterr().out)['status']=='wait'
 
 

@@ -318,11 +318,17 @@ def main():
             return 1
         failure_stage="broker_init"
         from live.scenario_broker import ScenarioDemoBroker
+        environment = {}
+        if args.execute and args.calculated_review:
+            from live.shared_entry_coordinator import configuration_environment
+            environment = configuration_environment()
+        goal_examples = args.prepared_entry_plans and environment.get("BTC_PREPARED_ENTRY_GOAL_EXAMPLES") == "1"
         broker=ScenarioDemoBroker(conn,expected_main_uid=main_uid,execution_enabled=True,
                                   convergence_entry_enabled=True,
                                   entry_economics_enabled=args.calculated_review,
                                   entry_fee_reference_enabled=args.demo_fee_reference,
-                                  **({'prepared_entry_plans_enabled':True} if args.prepared_entry_plans else {}))
+                                  **({'prepared_entry_plans_enabled':True} if args.prepared_entry_plans else {}),
+                                  **({"prepared_entry_goal_examples": True} if goal_examples else {}))
         if args.activate:
             failure_stage="activation"
             from live.scenario_control import begin_transition,activate,flat_handoff_probe
@@ -356,8 +362,6 @@ def main():
         if args.execute and args.calculated_review:
             from core.scenario_opposed_entry import configured_room_ratio
             from live.scenario_profit_protection import settings
-            from live.shared_entry_coordinator import configuration_environment
-            environment = configuration_environment()
             opposed_entry_room_ratio = configured_room_ratio(environment.get("BTC_OPPOSED_ENTRY_ROOM_R"))
             pre_target_protection = settings(environment)
             wait_followup_enabled = environment.get("BTC_CONFIRMED_WAIT_FOLLOWUP") == "1"

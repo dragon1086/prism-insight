@@ -609,6 +609,7 @@ def _base_model_payload(snapshot, context, response_contract, *, calculated_cand
     model_context = deepcopy(context)
     model_context.pop('seen_action_ids', None)
     model_context.pop('discretionary_wait_at_ms', None)
+    model_context.pop('prepared_entry_goal_examples', None)
     model_context.pop('entry_goal_source', None)
     model_context.pop('entry_goal_decision_slot', None)
     model_context.pop('explanation_source', None)
@@ -1095,6 +1096,17 @@ def research_review(snapshot, context, response_contract, *, generate, record,
             with_followup = dict(payload, wait_followup=followup)
             if len(_encoded(with_followup).encode()) <= 100_000:
                 payload = with_followup
+    if prepared and frozen_context.get("prepared_entry_goal_examples") is True:
+        from live.scenario_goal_layout_evidence import examples_for_layouts
+        examples = examples_for_layouts(prepared, frozen_context)
+        if examples:
+            augmented = dict(payload, prepared_entry_goal_examples=dict(
+                layouts=examples,
+                meaning="Examples of compatible goals at listed prices. Choose the goal that matches "
+                        "your thesis and selected targets. Missing examples do not exclude a goal. "
+                        "Final checks still use actual sizing, fractions, and effective prices."))
+            if len(_encoded(augmented).encode()) <= 100_000:
+                payload = augmented
     draft = call("candidate", draft_prompt, payload, draft_schema)
     category = "FIRST_OBSERVATION" if first_observation else "CANDIDATES_PROVIDED" if draft["candidates"] else "NO_CANDIDATES_SUPPLIED"
     if not explanation_enabled(context) and (len(draft["no_candidate_reason"]) > 2000 or (not draft["candidates"] and not draft["no_candidate_reason"].strip())):
