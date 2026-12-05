@@ -923,10 +923,15 @@ class ScenarioDemoBroker(ScenarioExecution):
                                  for c in self.children(active["scenario_id"]))
                 if not pending_exit and (not emergency or emergency[-1]["status"]=="TERMINAL"):
                     def verify_residual_before_transport():
-                        latest = self.capture_account()
-                        if (latest["exchange_flat"] or latest["legacy_fenced"]
-                                or latest["position"]["side"] != observed["position"]["side"]
-                                or decimal(latest["position"]["size"]) != size):
+                        started = self.clock()
+                        latest = read_complete(self._call, "get_positions", max_pages=1,
+                                               category="linear", symbol="BTCUSDT")
+                        rows = latest["result"]["list"] if latest else []
+                        if (len(rows) != 1 or rows[0].get("symbol") != "BTCUSDT"
+                                or rows[0].get("positionIdx") != 0
+                                or rows[0].get("side") != observed["position"]["side"]
+                                or decimal(rows[0].get("size")) != size
+                                or not 0 <= self.clock() - started <= 10):
                             raise BrokerNotReady("emergency_exit_position_changed")
 
                     self._submit(json.loads(parent[1]), parent[0], "exit", "hard-stop-race:"+str(len(emergency)),
