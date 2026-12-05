@@ -2093,20 +2093,8 @@ def run_batch(trigger_time: str, log_level: str = "INFO", output_file: str = Non
                 triggers["Macro Sector Leader"] = res_macro
                 logger.info(f"Macro Sector Leader: {len(res_macro)} candidates")
 
-        # Contrarian value: active in sideways, moderate_bear, strong_bear
-        if market_regime in ("sideways", "moderate_bear", "strong_bear"):
-            res_value = _run_trigger_fail_open(
-                "Contrarian Value Pick",
-                trigger_contrarian_value,
-                trade_date,
-                snapshot,
-                prev_snapshot,
-                cap_df,
-                _diagnostics=trigger_errors,
-            )
-            if not res_value.empty:
-                triggers["Contrarian Value Pick"] = res_value
-                logger.info(f"Contrarian Value Pick: {len(res_value)} candidates")
+        # Contrarian value is not called since 2026-12-05 (0 buys of 26 candidates in 11 months; no edge
+        # over the near-high control in a 5-year price replay). trigger_contrarian_value stays for a one-block revert.
 
     # Log trigger results
     active_triggers = sum(1 for df in triggers.values() if not df.empty)

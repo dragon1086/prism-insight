@@ -99,9 +99,11 @@ def test_decision_rules_and_json_schema_are_byte_preserved(prompt):
     # 2026-12-05 reviewed (user-approved prompt hygiene): rules hash only — the Macro Sector Leader point no longer
     # says weak short-term momentum is acceptable (it contradicted the matrix and buy-gate momentum floor); the sector
     # tailwind is the +1 extra confirmation only. Thresholds, matrix and JSON unchanged.
+    # 2026-12-05 reviewed (user decision): rules hash only — the Contrarian Value trigger line is removed together
+    # with the screening call (the trigger can no longer arrive). Thresholds, matrix and JSON unchanged.
     expected = {
-        "ko": ("4ec754e97eb7f3e67f1e08b82367d4d5777ab8be96628501773fc6ed5898ff08","e88da32df1ca5f154fdaa35a31f5576e0e9a5facb65037d374d61c551deb13f9"),
-        "en": ("01dcf18c189714a62082ed9b33657b4f9323794134845dc89a73d5100a3b6af2","485508136c680b285700c99fccd447a9167962c5b46e6d10cfee9650747e3e09"),
+        "ko": ("fe0537a9ca89cd88fbf56760ca0d05810c8088d221f015fdd7cfe1138f5bf9cb","e88da32df1ca5f154fdaa35a31f5576e0e9a5facb65037d374d61c551deb13f9"),
+        "en": ("b0309535d3848368045ae97fb8de4d2640c84e1bff1a9b0c9b3167885d8814ee","485508136c680b285700c99fccd447a9167962c5b46e6d10cfee9650747e3e09"),
     }
     assert hashlib.sha256(text.split(heading)[0].encode()).hexdigest() == expected[language][0]
     assert hashlib.sha256(text[text.index(json_heading):].encode()).hexdigest() == expected[language][1]

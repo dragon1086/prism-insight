@@ -151,9 +151,11 @@ def test_buy_prompt_reconciles_evidence_without_new_gate(market, language):
             # 2026-12-05 reviewed (user-approved prompt hygiene): rules hash only — the Macro Sector Leader point no longer
             # says weak short-term momentum is acceptable (it contradicted the matrix and buy-gate momentum floor); the sector
             # tailwind is the +1 extra confirmation only. Thresholds, matrix and JSON unchanged.
-            "ko": ("573690c88e322a3b033aec04962d69afc9ca57be903fe5fb0a9c603a37c96dd6",
+            # 2026-12-05 reviewed (user decision): rules hash only — the Contrarian Value trigger line is removed together
+            # with the screening call (the trigger can no longer arrive). Thresholds, matrix and JSON unchanged.
+            "ko": ("9cc8c2fa9a37a1336b7a7a8083869d64dba10a4cdfb80295acc618e74309e8bf",
                    "9291ce97845869954085d203671f4143c4a39cd7b298068a61df1f3b7563776b"),
-            "en": ("1bd9202a52882b984ca93f358646bbc740002ae5fdd101c9191d8fa378e43c95",
+            "en": ("894e1eee0e770534427dbaa41c00fadd9340640d9d3dcac4f1b7d15e3ec56e65",
                    "1b62084a777eb7669479149da781e36f2b3042bec0ca193139513c195aa1d017"),
         }
         tool_heading = "## 도구 사용" if language == "ko" else "## Tool Usage"

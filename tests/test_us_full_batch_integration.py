@@ -335,7 +335,7 @@ with ExitStack() as stack:
         if scenario == "cap_error":
             expected.remove("Value-to-Cap Ratio Top")
             expected.add("Market Cap Lookup")
-        expected |= {"Macro Sector Leader", "Contrarian Value Pick"}
+        expected |= {"Macro Sector Leader"}  # 2026-12-05: Contrarian Value Pick is no longer called
         assert {row["trigger"] for row in errors} == expected, errors
         assert all(row["error_type"] == "ValueError" and set(row) == {"trigger", "error_type"} for row in errors)
         assert "private provider response" not in json.dumps(metadata)

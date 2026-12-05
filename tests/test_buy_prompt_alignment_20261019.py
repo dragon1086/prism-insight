@@ -181,15 +181,29 @@ def test_us_trigger_names_are_the_real_us_triggers(buy_prompts):
     # 2026-10-22: "Steady Leader Pullback" (T-B, default off) is a screening-only addition. The BUY
     # prompts are unchanged on purpose: it gets no trigger-type momentum credit and no analysis
     # points (a known gap, recorded in the T-B PR; fixing it is a separate BUY-layer decision).
-    no_prompt_guidance = {"Steady Leader Pullback"}
-    assert set(credited) | {"Macro Sector Leader", "Contrarian Value Pick"} | no_prompt_guidance == set(names)
+    # 2026-12-05: "Contrarian Value Pick" is no longer called by run_batch (KR and US), so its BUY prompt
+    # line is removed too; the criteria row stays only for the kept trigger function.
+    no_prompt_guidance = {"Steady Leader Pullback", "Contrarian Value Pick"}
+    assert set(credited) | {"Macro Sector Leader"} | no_prompt_guidance == set(names)
     for key in ("US-ko", "US-en"):
         flat = " ".join(buy_prompts[key].split())
         assert " / ".join(credited) in flat, key
         assert all(name not in flat for name in no_prompt_guidance), key
-        assert '"Contrarian Value Pick"' in flat and '"Macro Sector Leader"' in flat, key
+        assert '"Macro Sector Leader"' in flat, key
         for stale in ('"Volume Surge / Gap Up / Daily Rise', "Capital Inflow / Volume Surge Flat"):
             assert stale not in flat, key
+
+
+def test_contrarian_trigger_is_off_on_both_sides_of_the_pair(buy_prompts):
+    # 2026-12-05: screening and BUY change together. run_batch no longer calls the trigger (rejected),
+    # the BUY prompts no longer carry its rule, and Macro Sector Leader stays wired (retained).
+    for path in ("trigger_batch.py", "prism-us/us_trigger_batch.py"):
+        tree = ast.parse((ROOT / path).read_text(encoding="utf-8"))
+        run = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "run_batch")
+        called = {n.id for n in ast.walk(run) if isinstance(n, ast.Name)}
+        assert "trigger_contrarian_value" not in called and "trigger_macro_sector_leader" in called, path
+    for key, text in buy_prompts.items():
+        assert "Contrarian Value" not in text and "역발상" not in text, key
 
 
 def _bands():
