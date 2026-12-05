@@ -262,7 +262,10 @@ def window_decision_slots(bundle, windows):
 
 def contract_for(bundle,path,cost_multiplier,initial_equity,origin="luna",policy_profile="current-live-v2",
                  initial_state="fresh-unblocked", *, observed_manifest=None,
-                 market_input_mode="historical", allow_input_gaps=False, initial_fee_context=None, decision_slots_ms=None, holding_review_slots_ms=None):
+                 market_input_mode="historical", allow_input_gaps=False, initial_fee_context=None, decision_slots_ms=None, holding_review_slots_ms=None,
+                 wait_followup_enabled=False):
+    if type(wait_followup_enabled) is not bool or (wait_followup_enabled and policy_profile not in REVIEW_PROFILES):
+        raise ValueError("wait_followup_requires_calculated_replay")
     if policy_profile not in POLICY_PROFILES:
         raise ValueError("explicit_replay_policy_profile_required")
     if initial_state not in {"fresh-unblocked","recovery-stage0"}:
@@ -370,6 +373,8 @@ def contract_for(bundle,path,cost_multiplier,initial_equity,origin="luna",policy
             clock="OBSERVED_AVAILABILITY_BEFORE_SIMULATED_CONTEXT",
             account_source="INDEPENDENT_SIMULATED_ACCOUNT_ONLY"),
             replay_scope="HYBRID_OBSERVED_INPUT_ASSUMED_EXECUTION")
+    if wait_followup_enabled:
+        contract["runtime_flags"]["wait_followup_enabled"] = True
     if policy_profile in {'deployed-main-v3','deployed-cost-reference-v4','deployed-entry-plans-v5'}:
         contract['broker_flags']={'entry_economics_enabled':True}
         if policy_profile in {'deployed-cost-reference-v4','deployed-entry-plans-v5'}:
@@ -608,7 +613,8 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
                policy_profile="current-live-v2",initial_state="fresh-unblocked",clock_monotonic=None,
                observed_packet=None,observed_packet_sha256=None,market_input_mode="historical",
                allow_input_gaps=False,before_http=None,failure_callback=None,
-               before_decision=None,initial_fee_context=None,decision_slots_ms=None,holding_review_slots_ms=None):
+               before_decision=None,initial_fee_context=None,decision_slots_ms=None,holding_review_slots_ms=None,
+               wait_followup_enabled=False):
     """No production paths accepted; fresh DB per run and explicit data provenance."""
     if before_decision is not None and (not callable(before_decision) or mode=='frozen'):
         raise ValueError('external_decision_wait_requires_fresh_or_fixture')
@@ -660,7 +666,8 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
         if origin not in {"fixture","luna"}:raise ValueError("unknown_decision_origin")
     contract=contract_for(bundle,path,cost_multiplier,initial_equity,origin,policy_profile,initial_state,
         observed_manifest=observed.manifest() if observed is not None else None,
-        market_input_mode=market_input_mode,allow_input_gaps=allow_input_gaps,initial_fee_context=initial_fee_context,decision_slots_ms=decision_slots_ms,holding_review_slots_ms=holding_review_slots_ms)
+        market_input_mode=market_input_mode,allow_input_gaps=allow_input_gaps,initial_fee_context=initial_fee_context,decision_slots_ms=decision_slots_ms,holding_review_slots_ms=holding_review_slots_ms,
+        wait_followup_enabled=wait_followup_enabled)
     output=Path(output).resolve()
     if output.exists():raise ValueError("never_overwrite_replay")
     if any(p in output.parts for p in ("state","logs","trading")):
@@ -706,7 +713,7 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
         captured = observed.snapshot(session.ts_ms)
         return captured if market_input_mode == "observed" else market.snapshot((session.ts_ms//300000)*300000)
     runtime=ScenarioRuntime(conn,broker,provider,snapshot,
-                            clock=clock,**POLICY_PROFILES[policy_profile],
+                            clock=clock,**contract["runtime_flags"],
                             calculated_review_enabled=policy_profile in REVIEW_PROFILES,
                             calculated_review_propose=provider.calculated if policy_profile in REVIEW_PROFILES else None,
                             **({"research_review_mode": RESEARCH_PROFILES[policy_profile]}
