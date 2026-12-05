@@ -41,7 +41,9 @@ def test_goal_examples_use_same_prices_and_require_correct_boundary(side, sign):
 
 def test_goal_examples_only_change_draft_input_and_original_wait_remains_valid(monkeypatch):
     snapshot, common, structure = sample()
-    common.update(entry_contract_version=2)
+    common.update(entry_contract_version=2, discretionary_wait_at_ms=9_000_000)
+    monkeypatch.setattr("live.scenario_wait_followup.confirmed_changes",
+                        lambda *_: {"wait_as_of_ms": 9_000_000})
     common["entry_goal_source"] = source(common, {"1w.forming.ma10":80., "1h.confirmed.ma10":95.})
     monkeypatch.setattr("live.scenario_calculated_review.build_ma_structure_context", lambda *_: structure)
     monkeypatch.setattr("live.scenario_calculated_review.prepare_goal_source", lambda *_: None)
