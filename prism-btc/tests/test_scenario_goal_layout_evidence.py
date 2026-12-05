@@ -71,3 +71,18 @@ def test_goal_examples_only_change_draft_input_and_original_wait_remains_valid(m
     assert new_payload.pop("prepared_entry_goal_examples")["layouts"]
     assert new_payload == old_payload
     assert old == new
+
+
+
+def test_goal_examples_are_pinned_in_native_replay_contract():
+    from analysis.scenario_replay import contract_for
+    from tests.test_scenario_replay import inputs
+
+    bundle, _ = inputs()
+    args = (bundle, "OHLC", 1., 10000.)
+    with pytest.raises(ValueError, match="goal_examples_require_prepared_entry_plan_profile"):
+        contract_for(*args, prepared_entry_goal_examples=True)
+    old = contract_for(*args, policy_profile="deployed-entry-plans-v5")
+    new = contract_for(*args, policy_profile="deployed-entry-plans-v5", prepared_entry_goal_examples=True)
+    assert new["broker_flags"].pop("prepared_entry_goal_examples") is True
+    assert old["broker_flags"] == new["broker_flags"]
