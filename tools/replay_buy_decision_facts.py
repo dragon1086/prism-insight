@@ -126,8 +126,9 @@ def user_prompt(item, market, report, facts=""):
     head = ("This is an AI analysis report for a stock. Please generate a trading scenario based on this report."
             if market == "KR" else
             "This is an AI analysis report for a US stock. Please generate a trading scenario based on this report.")
+    rank = "" if market == "KR" else "### Trading Value Analysis:\n\n"  # KR sends no rank line (its helper only returned UNKNOWN)
     return (f"{head}\n\n### Current Portfolio Status:\nCurrent holdings: 0/10 (replay: past holdings not reconstructed)\n"
-            f"{trigger}\n### Trading Value Analysis:\n\n{item['trend_facts']}\n{facts}\n### Report Content:\n{report}\n")
+            f"{trigger}\n{rank}{item['trend_facts']}\n{facts}\n### Report Content:\n{report}\n")
 
 
 def instruction(market, language, with_facts):

@@ -96,9 +96,12 @@ def test_decision_rules_and_json_schema_are_byte_preserved(prompt):
     # matrix, stop, R/R and score bands unchanged.
     # 2026-12-03 reviewed (user decision): rules hash only — in strong_bull/moderate_bull the 2a target no longer
     # needs the chase limit (c); other regimes unchanged. JSON unchanged.
+    # 2026-12-05 reviewed (user-approved prompt hygiene): rules hash only — the Macro Sector Leader point no longer
+    # says weak short-term momentum is acceptable (it contradicted the matrix and buy-gate momentum floor); the sector
+    # tailwind is the +1 extra confirmation only. Thresholds, matrix and JSON unchanged.
     expected = {
-        "ko": ("97366e0ce91b6c145a7d7cbe4b27a1c97e27c1c3e8d7d1a4971b4b775017f2fd","e88da32df1ca5f154fdaa35a31f5576e0e9a5facb65037d374d61c551deb13f9"),
-        "en": ("5b3aff4edf2a3e31e785b30431cd9d9d8a0bdf4418568b5f5cf1a0a5dc529c20","485508136c680b285700c99fccd447a9167962c5b46e6d10cfee9650747e3e09"),
+        "ko": ("4ec754e97eb7f3e67f1e08b82367d4d5777ab8be96628501773fc6ed5898ff08","e88da32df1ca5f154fdaa35a31f5576e0e9a5facb65037d374d61c551deb13f9"),
+        "en": ("01dcf18c189714a62082ed9b33657b4f9323794134845dc89a73d5100a3b6af2","485508136c680b285700c99fccd447a9167962c5b46e6d10cfee9650747e3e09"),
     }
     assert hashlib.sha256(text.split(heading)[0].encode()).hexdigest() == expected[language][0]
     assert hashlib.sha256(text[text.index(json_heading):].encode()).hexdigest() == expected[language][1]

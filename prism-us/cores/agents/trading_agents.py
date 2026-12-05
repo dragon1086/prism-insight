@@ -222,7 +222,7 @@ parabolic일 때만 적용하며, 현재 시스템 국면 계산은 parabolic을
 
 **Macro Sector Leader 트리거 분석 포인트:**
 - 거시경제 분석에서 주도 섹터로 식별된 업종의 대표주
-- 단기 모멘텀이 약해도 섹터 순풍에 의한 중기 상승 가능성을 적극 고려하십시오
+- 섹터 순풍은 위 추가 확인 +1로만 반영하고, 매트릭스의 모멘텀 신호 요건은 그대로 적용합니다
 - 보고서 '2-2. 기업 개요 분석'에서 시장점유율/성장성 기준 섹터 리더 여부 검증
 
 ## 포트폴리오 제약
@@ -585,7 +585,7 @@ Trigger-type credit:
 
 **Macro Sector Leader trigger — analysis points:**
 - Stock identified by macro analysis as the representative of a leading sector
-- Even if short-term momentum signals are weak, weigh the medium-term tailwind from the sector
+- The sector tailwind counts only as the +1 extra confirmation above; the matrix momentum-signal requirement still applies
 - Verify in report 2-2 that this stock is actually a sector leader (market share, growth)
 
 ## Portfolio Constraints
