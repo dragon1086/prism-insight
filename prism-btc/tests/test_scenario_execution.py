@@ -1783,6 +1783,61 @@ def test_emergency_exit_skips_post_when_native_stop_finishes_during_preflight(li
     assert b.reconcile()["settlement"]["flat_confirmed"] is True
 
 
+@pytest.mark.parametrize("variant", ["matched", "still_fresh", "pending_entry", "found_at_exchange",
+                                     "financial_mismatch", "wrong_request", "not_flat"])
+def test_flat_residual_recovery_retains_unconfirmed_order(live, monkeypatch, variant):
+    from live.scenario_execution import stable_link
+
+    broker, exchange = live
+    broker.clock = lambda: exchange.now
+    broker.execute(persist(broker), "a1")
+    exchange.fill(next(iter(exchange.orders)), .1)
+    broker.reconcile()
+    exchange.fill("native", .1 if variant != "not_flat" else .05)
+
+    local_id = "hard-stop-race:0"
+    link = stable_link("a1", "exit", local_id)
+    request = dict(category="linear", symbol="BTCUSDT", side="Sell", positionIdx=0,
+        orderLinkId=link, orderType="Limit" if variant == "wrong_request" else "Market",
+        qty="0.1", reduceOnly=True, closeOnTrigger=True)
+    broker.conn.execute("INSERT INTO llm_scenario_children VALUES(?,?,?,?,?,?,'UNKNOWN',NULL,NULL,?)",
+        (link, "a1", "s1", "exit", local_id, json.dumps(request), exchange.now))
+    broker.conn.commit()
+    if variant == "pending_entry":
+        broker.conn.execute("INSERT INTO llm_scenario_children VALUES(?,?,?,?,?,?,'UNKNOWN',NULL,NULL,?)",
+            ("different", "a1", "s1", "entry", "extra", json.dumps(request), exchange.now))
+        broker.conn.commit()
+    executions = exchange.get_executions
+    transactions = exchange.get_transaction_log
+
+    def exact_executions(**params):
+        if params.get("orderLinkId") == link:
+            return reply([dict(execId="unmatched")] if variant == "found_at_exchange" else [])
+        return executions(**params)
+
+    monkeypatch.setattr(exchange, "get_executions", exact_executions)
+    if variant == "financial_mismatch":
+        def missing_transaction(**params):
+            result = transactions(**params)
+            result["result"]["list"].pop()
+            return result
+        monkeypatch.setattr(exchange, "get_transaction_log", missing_transaction)
+    if variant != "still_fresh":
+        exchange.now += 130
+    before = len(exchange.writes)
+    result = broker.reconcile()
+    assert broker.conn.execute("SELECT status,order_id,evidence FROM llm_scenario_children WHERE link_id=?",
+                               (link,)).fetchone() == ("UNKNOWN", None, None)
+    if variant == "matched":
+        assert result["settlement"]["unconfirmed_residual_exit_link_id"] == link
+        assert result["settlement"]["net_pnl"] == -.02
+        assert result["intents"][0]["terminal"] is True
+        assert any(event["kind"] == "CLOSED" for event in result["notices"])
+        assert len(exchange.writes) == before
+    else:
+        assert result["settlement"] is None
+
+
 def test_unknown_financial_context_retains_live_position_and_unknown_costs(live):
     b,e=live
     b.execute(persist(b),"a1")
