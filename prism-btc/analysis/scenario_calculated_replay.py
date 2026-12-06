@@ -241,7 +241,8 @@ class EconomicDecisions:
         research_mode = RESEARCH_PROFILES.get(self.tape.contract["policy_profile"], "legacy")
         if research_mode != "legacy":
             from functools import partial
-            research_review = partial(research_review, research_mode=research_mode)
+            research_review = partial(research_review, research_mode=research_mode,
+                                      prepared_reaction_room_enabled=self.tape.contract.get("prepared_reaction_room",False))
         contract = response_contract(context)
         bindings = (review_policy_binding() if research_mode == "legacy"
                     else review_policy_binding(research_mode=research_mode))
