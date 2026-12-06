@@ -976,7 +976,10 @@ class EnhancedStockTrackingAgent(StockTrackingAgent):
                 account=getattr(self, "active_account", None), logger=logger,
                 trigger_type=None if (require_micro_plan or pyramid_row) else (
                     (getattr(self, "trigger_info_map", None) or {}).get(ticker) or {}).get("trigger_type"),
-                pyramid_row=pyramid_ledger.lineage(self, "KR", ticker) if pyramid_row else None)
+                pyramid_row=pyramid_ledger.lineage(self, "KR", ticker) if pyramid_row else None,
+                # Regular first buys only, like the conviction tilt (the master download runs off the event loop).
+                leader=None if (require_micro_plan or pyramid_row) else await asyncio.to_thread(
+                    self._leader_first_buy_input, ticker))
             if pyramid_row:
                 if micro_plan is None:  # never a full-slot pyramid row
                     _pyramid_gate(False, "PYRAMID_ROW_NO_MICRO_PLAN")

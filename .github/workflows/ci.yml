@@ -155,6 +155,8 @@ jobs:
           # First-buy pause gates (sideways-from-bull, narrow bull KR, extended bull US) and the KR breadth job.
           python -m pytest tests/test_deceptive_bull_gate.py tests/test_market_breadth.py \
             tests/test_sideways_from_bull_gate.py tests/test_research_engine_contract.py -q
+          # Leader first buy (KR top KOSPI caps: first leg x2) and the micro-split paths it sizes.
+          python -m pytest tests/test_leader_first_buy.py tests/test_micro_split_live.py -q
           python -m pytest prism-us/tests/test_us_buy_runtime_safety.py \
             prism-us/tests/test_us_parallel_trading_analysis.py \
             prism-us/tests/test_us_stock_tracking_agent_process_reports.py \
