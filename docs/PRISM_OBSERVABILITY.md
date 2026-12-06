@@ -86,6 +86,38 @@ loop watched that frozen price for two sessions) compares each configured accoun
   snapshot: `runtime/holdings_reconcile_state.json`. Rollback: `HOLDINGS_RECONCILE_ENABLED=false` or
   remove the cron lines. Tests: `tests/test_holdings_reconcile.py`.
 
+## Order book snapshots (not scheduled)
+
+`tools/record_orderbook_snapshot.py --market kr|us` saves the resting quote sizes around the price, as
+input for estimating how far a large order would move it. It only reads quotes and writes a file: no
+decision, order, channel message or feature flag is involved. Tests: `tests/test_orderbook_snapshot.py`.
+
+- **Targets**: tickers in `stock_holdings` / `us_stock_holdings` (SQLite opened `mode=ro`) plus the day's
+  trigger-batch candidates (`trigger_results_<mode>_<date>.json`, US under `prism-us/`), holdings first,
+  capped by `--max-tickers` (default 40). Without a candidate file only holdings are recorded.
+  `--dry-run` prints the targets and calls nothing.
+- **Source**: one KIS quotation call per ticker through the existing read-only client
+  (`cores.market_data.kis_source.KisSource`, saved token, 0.5 s between calls). KR `FHKST01010200`
+  (KRX book, market code `J`); US `HHDFS76200100`, tried on the cached exchange first, then the other two.
+  Both returned 10 levels per side when checked on 2026-12-06.
+- **Output**: `logs/orderbook/<market>_<YYYYMMDD>.jsonl` (the market's own session date), one `snapshot`
+  line per ticker — `fetched_at` (KST), `reason` (`holding`, `candidate`, `holding+candidate`),
+  `ask_prices` / `ask_sizes` / `bid_prices` / `bid_sizes` (level 1 first), `depth_levels`, totals, `price`,
+  the quote's own time, `error` — and one `run_summary` line with target, ok and failed counts (also
+  printed). A failed ticker keeps its line with `error` set and the rest continue.
+- **Unknown stays null**: blank KIS fields are `null`, never 0. `volume` and `trade_value` are `null`
+  because these two calls do not return them. `delayed` is `null` for both markets: whether the US feed
+  (`feed_symbol`, e.g. `DNAS…`) lags or covers every venue is not verified; compare `quote_date` /
+  `quote_time` with `fetched_at` in a live session before trusting US sizes.
+- Outside the regular session (`prism_core.time_windows`, `prism_core.add_plan.is_session`) it exits without output.
+- **Size**: about 0.75 KB per line; 40 tickers every 10 minutes is roughly 1.2 MB per market per session
+  (about 50 MB a month for both). Nothing prunes these files yet.
+- **Suggested cron (KST), not registered** — the deployer adds it only after the user decides, on the
+  server that already runs the KIS jobs, at minutes that do not coincide with the trading loops (the KIS
+  per-second quota is shared per app key):
+  `3-59/10 9-15 * * 1-5 … tools/record_orderbook_snapshot.py --market kr` and
+  `3-59/10 22-23 * * 1-5` + `3-59/10 0-6 * * 2-6 … --market us` (the tool drops runs outside the session).
+
 ## Deployment topology
 
 - `db-server`: PRISM pipeline, JSONL spool, shipper, SSH local-forward tunnel.
