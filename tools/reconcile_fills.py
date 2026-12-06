@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Post-close fill confirmation for the day's buys and micro-split adds.
+"""Post-close fill confirmation for the day's buys and micro-split adds, then for recent sells.
 
 For every BUY the order ledger says was sent that market-local day, read the broker's
 daily execution inquiry for the account that sent it and emit one ``entry.fill_reconciled``
@@ -9,6 +9,11 @@ write (2026-11-14): a final fill quantity is stored as ``filled_qty`` on the mic
 ledger leg that order bought (the row's INITIAL leg, or the add leg with its decision id),
 so per-row stop quantities count shares bought, not shares ordered; MISSING writes nothing.
 Account numbers never leave the broker call: the event carries only ``execution_profile_ref``.
+
+The same run then does a second, separate pass for SELLs (2026-12-06): every sell sent in the
+last ``EXIT_LOOKBACK_DAYS`` days gets one ``exit.fill_reconciled`` per sold position (the
+lookback catches reserved orders that fill in the next session). That pass writes nothing to
+the trading database, and its failure never changes the buy result.
 
 Usage:
     python tools/reconcile_fills.py --market KR [--date YYYYMMDD] [--dry-run]
@@ -65,21 +70,25 @@ def _query_range(market: str, day: str) -> tuple[str, str]:
     return day, nxt
 
 
-async def _account_rows(market, account, day, service_factory=_service):
+async def _account_rows(market, account, day, service_factory=_service, exits=False):
     """(authoritative, normalized rows, reason) for one account; never raises."""
-    from observability.fill_reconciliation import normalize_rows
+    from observability.fill_reconciliation import exit_window_start, normalize_rows
     try:
         async with service_factory(market, account["name"]) as service:
             if getattr(service, "account_key", None) != account["account_key"]:
                 return False, [], "ACCOUNT_SCOPE_MISMATCH"
             start, end = _query_range(market, day)
-            ok, raw = await asyncio.to_thread(service.get_daily_executions_checked, start, end)
+            if exits:
+                start = exit_window_start(day)
+            # The KR inquiry reads buys unless asked for sells; the US one always returns both sides.
+            query = (start, end, "01") if exits and market == "KR" else (start, end)
+            ok, raw = await asyncio.to_thread(service.get_daily_executions_checked, *query)
     except Exception as error:  # noqa: BLE001 - an inquiry failure is MISSING, not a fill result
         logger.warning("[FILL_RECONCILE][%s] inquiry unavailable: %s", market, type(error).__name__)
         return False, [], "BROKER_QUERY_FAILED"
     if not ok:
         return False, [], "BROKER_QUERY_FAILED"
-    parsed_ok, rows = normalize_rows(market, raw)
+    parsed_ok, rows = normalize_rows(market, raw, "01" if exits else "02")
     return parsed_ok, rows, None if parsed_ok else "BROKER_ROWS_INVALID"
 
 
@@ -92,45 +101,56 @@ def _leg_key(market, target):
 
 
 async def run(market, day, *, db_path, dry_run=False, state_path=None, accounts=None,
-              service_factory=_service, spool_path=None):
+              service_factory=_service, spool_path=None, exits=False):
     from observability import fill_reconciliation as fr
     from observability.trading_context import execution_profile_ref
     from prism_core.micro_split_live import record_leg_fill
 
-    targets = fr.load_targets(db_path, market, day)
+    targets = (fr.load_exit_targets if exits else fr.load_targets)(db_path, market, day)
     accounts = _accounts(market) if accounts is None else accounts
     state = fr.EmittedState(state_path)
     by_account = defaultdict(list)
     for target in targets:
         by_account[target["account_id"]].append(target)
     report, counts = [], Counter()
-    leg_keys = {target["id"]: _leg_key(market, target) for target in targets}
+    leg_keys = {} if exits else {target["id"]: _leg_key(market, target) for target in targets}
     key_uses = Counter(key for key in leg_keys.values() if key)  # two buys on one leg: ambiguous, skip
-    ledger = None if dry_run else sqlite3.connect(db_path, timeout=30)
+    ledger = None if dry_run or exits else sqlite3.connect(db_path, timeout=30)
     for account_key, group in by_account.items():
         account = accounts.get(account_key)
         if account is None:
             ok, rows, reason = False, [], "ACCOUNT_NOT_CONFIGURED"
         else:
-            ok, rows, reason = await _account_rows(market, account, day, service_factory)
+            ok, rows, reason = await _account_rows(market, account, day, service_factory, exits)
         profile = execution_profile_ref(account_key)
+        claimed = frozenset(str(target["order_no"]) for target in group if target["order_no"])
         for target in group:
-            result = fr.reconcile_target(target, rows, market=market, authoritative=ok, reason=reason)
-            attributes = fr.build_attributes(target, result, market=market, execution_profile_ref=profile)
+            if exits:
+                result = fr.reconcile_exit_target(target, rows, market=market, authoritative=ok, reason=reason,
+                                                  claimed=claimed)
+                attributes = fr.build_exit_attributes(target, result, market=market, execution_profile_ref=profile)
+            else:
+                result = fr.reconcile_target(target, rows, market=market, authoritative=ok, reason=reason)
+                attributes = fr.build_attributes(target, result, market=market, execution_profile_ref=profile)
             status = result["fill_status"]
             emitted = None
-            if not dry_run and state.should_emit(target["id"], status):
+            state_key = target.get("state_key") or target["id"]
+            if not dry_run and state.should_emit(state_key, status):
                 emitted = fr.emit(target, attributes, market=market, spool_path=spool_path)
                 if emitted is not None:
-                    state.mark(target["id"], status)
-            key = leg_keys[target["id"]]
+                    state.mark(state_key, status)
+            key = leg_keys.get(target["id"])
             leg_recorded = bool(
                 ledger is not None and key and key_uses[key] == 1 and status in fr.FINAL_STATUSES
                 and result["filled_qty"] is not None
                 and record_leg_fill(ledger, market=market, row_id=key[0], symbol=target["symbol"],
                                     account_key=account_key, decision_id=key[1], filled_qty=result["filled_qty"]))
             counts[status] += 1
-            report.append({"symbol": target["symbol"], "entry_kind": attributes["entry_kind"],
+            report.append({"symbol": target["symbol"],
+                           **({"exit_kind": attributes["exit_kind"],
+                               "decision_sell_price": attributes["decision_sell_price"],
+                               "fill_vs_decision_pct": attributes["fill_vs_decision_pct"]} if exits
+                              else {"entry_kind": attributes["entry_kind"]}),
                            "intent_source": target.get("source"), "fill_status": status,
                            "reason_code": result["reason_code"], "match_basis": result["match_basis"],
                            "filled_qty": result["filled_qty"], "ordered_qty": result["ordered_qty"],
@@ -168,6 +188,12 @@ def main(argv=None) -> int:
         return 0
     summary = asyncio.run(run(args.market, day, db_path=args.db, dry_run=args.dry_run))
     logger.info("[FILL_RECONCILE][%s] %s statuses=%s", args.market, day, summary["statuses"])
+    try:  # sells come second: whatever happens here, the buy result above already stands
+        summary["exits"] = asyncio.run(run(args.market, day, db_path=args.db, dry_run=args.dry_run, exits=True))
+        logger.info("[FILL_RECONCILE][%s] %s exit statuses=%s", args.market, day, summary["exits"]["statuses"])
+    except Exception as error:  # noqa: BLE001 - an unrecorded sell fill is MISSING, not a failed buy run
+        logger.warning("[FILL_RECONCILE][%s] exit pass failed: %s", args.market, type(error).__name__)
+        summary["exits"] = None
     print(json.dumps(summary, ensure_ascii=False, indent=1))
     return 0
 

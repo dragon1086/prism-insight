@@ -2,7 +2,7 @@
 """Read-only PRISM ClickStack lookup for trade reviews (2026-10-18).
 
 One ``trace_id`` ties a decision end to end (docs/PRISM_OBSERVABILITY.md "Trace linkage"):
-screening -> candidate.evaluated -> entry -> fill -> every holding.evaluated -> exit.
+screening -> candidate.evaluated -> entry -> fill -> every holding.evaluated -> exit -> exit fill.
 
     clickstack_query.py ticker LLY --days 60     # recent traces for a ticker, newest first
     clickstack_query.py trace <trace_id>         # one decision's events in time order
@@ -89,9 +89,10 @@ def run_query(sql: str, params: dict[str, Any] | None = None, *, local: bool = F
 KEY_FIELDS = (
     "selected_trigger", "trigger_type", "market_regime", "effective_entry_regime", "decision",
     "buy_score", "adjusted_score", "min_score", "gate_reason", "slots_used", "slots_max", "price",
-    "status", "reason_code", "confirmed_fill_price", "buy_price", "sell_price", "current_price",
+    "status", "reason_code", "confirmed_fill_price", "filled_qty", "ordered_qty", "decision_sell_price",
+    "fill_vs_decision_pct", "buy_price", "sell_price", "current_price",
     "profit_rate_pct", "profit_rate", "holding_days", "stop_loss", "target_price", "should_sell",
-    "sell_reason", "exit_reason", "reason", "rationale", "mode", "target_pct",
+    "exit_kind", "sell_reason", "exit_reason", "reason", "rationale", "mode", "target_pct",
     # re-entry signals / near misses / forward outcomes (decision_snapshot_v1, candidate ledger)
     "trigger", "decision_price", "level", "dist_level_pct", "rr", "rr_floor", "dist_ma50_pct",
     "ma50_slope_10d_pct", "rs_60d_pctp", "max_gain_pct", "max_loss_pct", "ledger_mode", "mfe_10s", "mae_10s",
