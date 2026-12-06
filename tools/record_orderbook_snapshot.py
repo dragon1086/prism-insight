@@ -36,6 +36,8 @@ KR_QUOTE = ("/uapi/domestic-stock/v1/quotations/inquire-asking-price-exp-ccn", "
 US_QUOTE = ("/uapi/overseas-price/v1/quotations/inquire-asking-price", "HHDFS76200100")
 US_EXCHANGES = {"NASD": "NAS", "NYSE": "NYS", "AMEX": "AMS"}
 HOLDINGS_TABLE = {"kr": "stock_holdings", "us": "us_stock_holdings"}
+HOLDINGS_SQL = {"kr": "SELECT DISTINCT ticker FROM stock_holdings ORDER BY ticker",
+                "us": "SELECT DISTINCT ticker FROM us_stock_holdings ORDER BY ticker"}
 MARKET_TZ = {"kr": time_windows.KST, "us": ZoneInfo("America/New_York")}
 # KIS's per-second quota is shared with the trading loops on the same app key: stay far below it.
 CALL_INTERVAL_SEC = 0.5
@@ -144,7 +146,7 @@ def load_targets(market, *, db_path, root, day, limit):
     reasons = {}
     try:
         with closing(sqlite3.connect(Path(db_path).resolve().as_uri() + "?mode=ro", uri=True, timeout=5)) as conn:
-            for (ticker,) in conn.execute(f"SELECT DISTINCT ticker FROM {HOLDINGS_TABLE[market]} ORDER BY ticker"):
+            for (ticker,) in conn.execute(HOLDINGS_SQL[market]):
                 reasons.setdefault(str(ticker).strip().upper(), []).append("holding")
     except sqlite3.Error as error:
         logger.warning("holdings unavailable (%s): %s", db_path, error)
