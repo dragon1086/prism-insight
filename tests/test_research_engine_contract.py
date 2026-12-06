@@ -102,6 +102,21 @@ def test_leader_first_buy_20261207(monkeypatch):
     assert leader_first_buy.REASON == "LEADER_FIRST_BUY", WHY
 
 
+def test_us_long_bear_first_buy_20261207(monkeypatch):
+    """US regular first entry x0.5 (on top of the 12/3 half) after a session with the S&P 500 price index below
+    its 200-session average while that average is lower than 20 sessions earlier; adds follow the reduced leg."""
+    from prism_core import deceptive_bull
+    for name in ("LONG_BEAR_FIRST_BUY_HALF_MARKETS", "LONG_BEAR_FIRST_BUY_FACTOR"):
+        monkeypatch.delenv(name, raising=False)
+    assert (deceptive_bull.LONG_BEAR_SWITCH, deceptive_bull.long_bear_markets()) == (
+        "LONG_BEAR_FIRST_BUY_HALF_MARKETS", {"US"}), WHY
+    assert deceptive_bull.long_bear_factor() == 0.5, WHY
+    assert (deceptive_bull.LONG_BEAR_MA_SESSIONS, deceptive_bull.LONG_BEAR_SLOPE_SESSIONS) == (200, 20), WHY
+    assert micro_split_live.LONG_BEAR_REASON == "LONG_BEAR_FIRST_BUY", WHY
+    # ^GSPC (price index, no dividends): the same closes the extended-bull gate reads
+    assert '("^GSPC", "^IXIC", "^VIX")' in (ROOT / "prism-us/cores/data_prefetch.py").read_text(encoding="utf-8"), WHY
+
+
 def test_rules_live_since_20261121():
     """Non-bull 52-week gate and bull-regime money slots (H-1121); the engine mirrors both in ops_now.py."""
     from cores import buy_gate

@@ -51,6 +51,8 @@ os.environ.setdefault("CANDIDATE_LEDGER_ENABLED", "false")
 os.environ.setdefault("CORP_FILINGS_ENABLED", "false")
 # The leader first buy downloads the KIS master in the KR buy path; tests/test_leader_first_buy.py opts in.
 os.environ.setdefault("LEADER_FIRST_BUY_MARKETS", "")
+# The long-bear first buy reads the S&P 500 history in the US buy path; tests/test_long_bear_first_buy.py opts in.
+os.environ.setdefault("LONG_BEAR_FIRST_BUY_HALF_MARKETS", "")
 # Ops alerts go to the real maintenance chat once load_dotenv() runs; a server test run sent a fake
 # "AAPL synthetic broker rejection" there (2026-10-30). Blank values survive load_dotenv (no override).
 for _alert_var in ("OPS_ALERT_CHAT_ID", "OPS_ALERT_BOT_TOKEN", "OAUTH_ALERT_CHAT_ID", "OAUTH_ALERT_BOT_TOKEN"):

@@ -50,6 +50,8 @@ def test_us_labels_carry_the_completed_sp500_closes(monkeypatch):
     assert labels == ["strong_bull"] and labels.last_session == DAYS[-2].date()       # today's bar excluded
     assert labels.index_closes[-1] == pytest.approx(sp["close"].iloc[-2])
     assert D.index_return(labels.index_closes) == pytest.approx(sp["close"].iloc[-2] / sp["close"].iloc[-122] - 1)
+    # the same fetch (900 calendar days) fills both 200-session averages of the long-bear first buy
+    assert len(labels.index_closes) >= 600 and D.long_bear(labels.index_closes) is False
     # a missing last close leaves the return unknown instead of using an older close
     holed = sp.copy()
     holed.loc[DAYS[-2], "close"] = np.nan
@@ -114,3 +116,59 @@ def test_us_wrapper_failure_stays_unknown_and_the_limit_is_configurable(monkeypa
     result = _agent(monkeypatch, lambda: _labels("strong_bull", gain=0.09))._evaluate_production_buy_gate(
         SCENARIO, 100, score_override=8)
     assert result["allowed"] and result["extended_bull"] is False
+
+
+# ---------------------------------------------------------------- long-bear first buy (size rule, not a gate)
+
+FALLING = [300 - 0.5 * i for i in range(221)]
+NO_READING = {"long_bear": None, "index_vs_ma200": None, "ma200_change_20": None}
+
+
+def _index(closes, *labels):
+    out = D.SessionLabels(labels or ("moderate_bear",))
+    out.last_session, out.index_closes = DAYS[-2].date(), closes
+    return out
+
+
+@pytest.fixture
+def long_bear_on(monkeypatch):
+    for name in ("LONG_BEAR_FIRST_BUY_HALF_MARKETS", "LONG_BEAR_FIRST_BUY_FACTOR", "MICRO_SPLIT_LIVE_MARKETS"):
+        monkeypatch.delenv(name, raising=False)     # the root conftest turns the rule off for other tests
+    monkeypatch.setenv("MICRO_SPLIT_LIVE_ENABLED", "true")
+
+
+def test_us_long_bear_reading_shares_the_label_fetch_and_never_gates(monkeypatch, long_bear_on):
+    calls = []
+    agent = _agent(monkeypatch, lambda: calls.append(1) or _index(FALLING), regime="moderate_bear")
+    gate = agent._evaluate_production_buy_gate(SCENARIO, 100, score_override=8)
+    state = agent._long_bear_first_buy_input()
+    assert state == {"long_bear": True, "index_vs_ma200": pytest.approx(FALLING[-1] / (sum(FALLING[-200:]) / 200) - 1),
+                     "ma200_change_20": pytest.approx(sum(FALLING[-200:]) / sum(FALLING[-220:-20]) - 1)}
+    assert agent._long_bear_first_buy_input() is state and calls == [1]
+    # the gate result is the one of the same session without the rule
+    monkeypatch.setenv("LONG_BEAR_FIRST_BUY_HALF_MARKETS", "")
+    plain = _agent(monkeypatch, lambda: _index(FALLING), regime="moderate_bear")
+    assert plain._long_bear_first_buy_input() is None
+    assert gate == plain._evaluate_production_buy_gate(SCENARIO, 100, score_override=8)
+    assert gate["extended_bull"] is False and not any("long_bear" in key for key in gate)
+
+
+@pytest.mark.parametrize("closes", [FALLING[1:], None])            # 220 closes, or the last close missing
+def test_us_long_bear_reading_unknown_history_stays_none(monkeypatch, long_bear_on, closes):
+    assert _agent(monkeypatch, lambda: _index(closes))._long_bear_first_buy_input() == NO_READING
+
+
+def test_us_long_bear_reading_failure_is_unknown_and_off_reads_nothing(monkeypatch, long_bear_on):
+    calls = []
+
+    def down():
+        calls.append(1)
+        raise RuntimeError("provider down")
+    assert _agent(monkeypatch, down)._long_bear_first_buy_input() == NO_READING and calls == [1]
+    rising = _index([100.0 + i for i in range(221)])
+    assert _agent(monkeypatch, lambda: rising)._long_bear_first_buy_input()["long_bear"] is False
+    monkeypatch.setenv("MICRO_SPLIT_LIVE_ENABLED", "false")         # legacy full-slot entries are not resized
+    assert _agent(monkeypatch, down)._long_bear_first_buy_input() is None
+    monkeypatch.setenv("MICRO_SPLIT_LIVE_ENABLED", "true")
+    monkeypatch.setenv("LONG_BEAR_FIRST_BUY_HALF_MARKETS", "KR")    # the switch does not list US
+    assert _agent(monkeypatch, down)._long_bear_first_buy_input() is None and calls == [1]
