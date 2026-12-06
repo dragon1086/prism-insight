@@ -98,6 +98,10 @@ JOBS = (
     # 20:20 ET: KIS daily bars follow after-hours trades; KR settled 05:30-05:45 KST next day, US after 20:00 ET).
     Job("core_hold_kr", "장기 보유 기록", "KR", "logs/core_hold_observer_kr.log", r"Core-hold KR summary", deadline="09:00"),
     Job("core_hold_us", "장기 보유 기록", "US", "logs/core_hold_observer_us.log", r"Core-hold US summary", deadline="20:45"),
+    # KR market breadth for the narrow-bull buy gate (tools/run_market_breadth.py, cron 07:30 KST on session days;
+    # its summary line is printed only when the previous session's value was computed).
+    Job("market_breadth_kr", "시장 참여 폭 계산", "KR", "logs/market_breadth_kr.log", r"Market-breadth KR summary",
+        deadline="08:30"),
     # User's extreme-fear alert (tools/watch_extreme_fear.py, cron 16:45 ET; retries up to ~7 minutes).
     Job("extreme_fear_us", "극단 공포 알림", "US", "logs/extreme_fear.log", r"Extreme-fear US summary", deadline="17:05"),
     # Failure scan only (no heartbeat): analysis/trading batches and their AI buy/sell decisions.

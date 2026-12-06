@@ -680,16 +680,18 @@ def kr_regime_labels_before(today=None) -> list:
 
     Each label is _compute_kr_regime on that session's own production window, walked back only as
     far as prism_core.sideways_from_bull needs. A session whose window the fetch cannot fully cover
-    gets None (unknown), never a label from a shorter history.
+    gets None (unknown), never a label from a shorter history. The list also carries the last
+    session's date (``last_session``) for the narrow-bull gate's breadth lookup.
     """
     from cores.market_data import get_index_ohlcv_by_date
+    from prism_core.deceptive_bull import SessionLabels
     from prism_core.sideways_from_bull import LOOKBACK_SESSIONS, walk_back_labels
 
     today = today or datetime.now(ZoneInfo("Asia/Seoul")).date()
     start = today - timedelta(days=KR_REGIME_WINDOW_DAYS + 2 * LOOKBACK_SESSIONS)
     frame = get_index_ohlcv_by_date(start.strftime("%Y%m%d"), today.strftime("%Y%m%d"), "1001")
     if frame is None or frame.empty or "Close" not in frame.columns:
-        return []
+        return SessionLabels()
     closes = frame["Close"].dropna().sort_index()
     closes = closes[closes.index.date < today]   # today's bar is still forming
 
@@ -702,7 +704,10 @@ def kr_regime_labels_before(today=None) -> list:
         return _compute_kr_regime({d.strftime("%Y-%m-%d"): {"Close": float(v)} for d, v in window.items()}
                                   ).get("market_regime")
 
-    return walk_back_labels(label_at, len(closes))
+    labels = SessionLabels(walk_back_labels(label_at, len(closes)))
+    if len(closes):
+        labels.last_session = closes.index[-1].date()
+    return labels
 
 
 def _prefetch_corporate_action_flags(company_code: str, reference_date: str):

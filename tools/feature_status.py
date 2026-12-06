@@ -385,6 +385,20 @@ def _decide_position_pending_kr(env: dict, crontab: str):
     return "OFF", f"POSITION_PENDING_KR_ENABLED={env_raw or '(unset)'}"
 
 
+def _decide_first_buy_pause(var: str, default: str, cron_script: str | None = None):
+    """Buy-gate market switch (cores/buy_gate.py): LIVE for the listed markets, OFF when emptied."""
+    def decide(env: dict, crontab: str):
+        raw = env.get(var)
+        markets = ",".join(m.strip().upper() for m in (default if raw is None else raw).split(",") if m.strip())
+        evidence = f"{var}={markets or '(빈 값)'}" + (" (기본값)" if raw is None else "")
+        if not markets:
+            return "OFF", evidence
+        if cron_script and not _cron_has_script(crontab, cron_script):
+            return "미스케줄", f"{evidence}, {cron_script} cron=없음 (값 모름 → 차단 안 함)"
+        return "LIVE", evidence
+    return decide
+
+
 # Registry: (id, korean label, decision function)
 FEATURES = [
     ("oauth_llm",        "OAuth LLM 백엔드(ChatGPT 구독)",          _decide_oauth_llm),
@@ -396,6 +410,10 @@ FEATURES = [
     ("oneil_watchlist_kr_shadow", "KR 오닐식 후보 감시 × 초분할 연계", _decide_oneil_watchlist_kr_shadow),
     ("third_slot_shadow", "KR 약세·횡보장 가상 3순위", _decide_third_slot_shadow),
     ("position_pending_kr", "KR 주문 선기록(PENDING ENTRY/EXIT)", _decide_position_pending_kr),
+    ("narrow_bull_first_buy", "좁은 강세 정규 첫 매수 쉼 (KR 참여 폭)",
+     _decide_first_buy_pause("BUY_GATE_NARROW_BULL_MARKETS", "KR", "run_market_breadth.py")),
+    ("extended_bull_first_buy", "늦은 강세 정규 첫 매수 쉼 (US 지수 120일 수익률)",
+     _decide_first_buy_pause("BUY_GATE_EXTENDED_BULL_MARKETS", "US")),
     ("vision_pipeline",  "비전 배관·렌더QA (S1/S2)",                  _decide_vision_pipeline),
     ("vision_buy_qa",    "비전 매수 품질검사 (S3/S3.5)",               _decide_vision_buy_qa),
     ("vision_publish",   "비전 이미지 발행 (S6)",                     _decide_vision_publish),

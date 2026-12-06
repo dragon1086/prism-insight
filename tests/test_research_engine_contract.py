@@ -73,6 +73,23 @@ def test_sideways_from_bull_gate_20261203(monkeypatch):
     assert '"sideways_from_bull_first_buy"' in (ROOT / "cores" / "buy_gate.py").read_text(encoding="utf-8"), WHY
 
 
+def test_deceptive_bull_gates_20261206(monkeypatch):
+    """Regular first buy refused after a bull-labelled session that is narrow (KR breadth) or extended (US index return)."""
+    from cores import buy_gate
+    from prism_core import deceptive_bull, market_breadth
+    for name in ("BUY_GATE_NARROW_BULL_MARKETS", "BUY_GATE_EXTENDED_BULL_MARKETS",
+                 "BUY_GATE_NARROW_BULL_MAX_BREADTH", "BUY_GATE_EXTENDED_BULL_MIN_RETURN"):
+        monkeypatch.delenv(name, raising=False)
+    assert (buy_gate.narrow_bull_markets(), buy_gate.extended_bull_markets()) == ({"KR"}, {"US"}), WHY
+    assert (deceptive_bull.narrow_bull_max_breadth(), deceptive_bull.extended_bull_min_return()) == (0.54, 0.07), WHY
+    assert deceptive_bull.EXTENDED_BULL_SESSIONS == 120, WHY
+    assert deceptive_bull.BULL == {"strong_bull", "moderate_bull"}, WHY
+    # breadth = share of screening-universe stocks (cap >= 5000억) closing above their 200-session average
+    assert (market_breadth.MA_SESSIONS, market_breadth.MIN_SESSIONS, market_breadth.MIN_COVERAGE) == (200, 150, 0.9), WHY
+    text = (ROOT / "cores" / "buy_gate.py").read_text(encoding="utf-8")
+    assert '"narrow_bull_first_buy"' in text and '"extended_bull_first_buy"' in text, WHY
+
+
 def test_rules_live_since_20261121():
     """Non-bull 52-week gate and bull-regime money slots (H-1121); the engine mirrors both in ops_now.py."""
     from cores import buy_gate

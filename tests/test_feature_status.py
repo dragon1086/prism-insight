@@ -338,6 +338,7 @@ def test_json_output_contains_all_features(capsys):
     data = json.loads(json.dumps(out, ensure_ascii=False))
 
     expected_ids = {"oauth_llm", "loop_a", "loop_b", "loop_c", "micro_split_shadow", "oneil_watchlist_shadow", "oneil_watchlist_kr_shadow", "third_slot_shadow", "position_pending_kr",
+                    "narrow_bull_first_buy", "extended_bull_first_buy",
                     "vision_pipeline", "vision_buy_qa", "vision_publish"}
     assert expected_ids == set(data.keys())
     assert data["oauth_llm"]["state"] == "LIVE"
@@ -350,7 +351,18 @@ def test_json_output_contains_all_features(capsys):
 def test_empty_env_and_crontab_does_not_raise():
     """evaluate_all must never raise even with completely empty inputs."""
     results = fs.evaluate_all(env={}, crontab="")
-    assert len(results) == 12  # one entry per feature
+    assert len(results) == 14  # one entry per feature
+
+
+def test_first_buy_pause_switches_default_live_and_empty_is_off():
+    cron = "30 7 * * 1-5 cd /opt/prism && python tools/run_market_breadth.py >> logs/market_breadth_kr.log 2>&1\n"
+    by_id = lambda env, crontab: {r["id"]: r["state"] for r in fs.evaluate_all(env=env, crontab=crontab)}  # noqa: E731
+    live = by_id({}, cron)
+    assert (live["narrow_bull_first_buy"], live["extended_bull_first_buy"]) == ("LIVE", "LIVE")
+    # without the daily breadth job the KR gate has no value to judge with
+    assert by_id({}, "")["narrow_bull_first_buy"] == "미스케줄"
+    off = by_id({"BUY_GATE_NARROW_BULL_MARKETS": "", "BUY_GATE_EXTENDED_BULL_MARKETS": " "}, cron)
+    assert (off["narrow_bull_first_buy"], off["extended_bull_first_buy"]) == ("OFF", "OFF")
 
 
 def test_position_pending_kr_reports_off_by_default_and_live_when_enabled():

@@ -42,7 +42,9 @@ def gate_numbers(gate):
            "gate_soft_codes": [f.get("code") for f in findings if isinstance(f, dict) and not f.get("hard")],
            "recomputed_rr": gate.get("recomputed_rr"), "effective_regime": gate.get("effective_regime"),
            "required_score": (gate.get("score_policy") or {}).get("required_score"),
-           "sideways_from_bull": gate.get("sideways_from_bull")}
+           "sideways_from_bull": gate.get("sideways_from_bull"),
+           "narrow_bull": gate.get("narrow_bull"), "market_breadth": gate.get("market_breadth"),
+           "extended_bull": gate.get("extended_bull"), "index_return_120d": gate.get("index_return_120d")}
     try:
         from prism_core.reentry_campaign import REGIME_RULES   # the shared buy table, loaded by path
         rule = REGIME_RULES.get(str(gate.get("effective_regime") or "")) or {}

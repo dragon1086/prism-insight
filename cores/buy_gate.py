@@ -122,6 +122,16 @@ def sideways_from_bull_markets() -> set[str]:
     return {m.strip().upper() for m in os.getenv("BUY_GATE_SIDEWAYS_FROM_BULL_MARKETS", "KR,US").split(",") if m.strip()}
 
 
+def narrow_bull_markets() -> set[str]:
+    # User-approved LIVE 2026-12-06. Rollback = empty BUY_GATE_NARROW_BULL_MARKETS.
+    return {m.strip().upper() for m in os.getenv("BUY_GATE_NARROW_BULL_MARKETS", "KR").split(",") if m.strip()}
+
+
+def extended_bull_markets() -> set[str]:
+    # User-approved LIVE 2026-12-06. Rollback = empty BUY_GATE_EXTENDED_BULL_MARKETS.
+    return {m.strip().upper() for m in os.getenv("BUY_GATE_EXTENDED_BULL_MARKETS", "US").split(",") if m.strip()}
+
+
 def effective_buy_regime(regime: Any, distribution_days: int | None) -> tuple[str | None, bool]:
     """Return the computed regime after the deterministic distribution caution."""
     base = normalize_regime(regime)
@@ -147,6 +157,10 @@ def evaluate_production_buy_gate(
     t1_exempt: bool = False,
     market: str | None = None,
     sideways_from_bull: bool | None = None,
+    narrow_bull: bool | None = None,
+    market_breadth: float | None = None,
+    extended_bull: bool | None = None,
+    index_return_120d: float | None = None,
 ) -> dict[str, Any]:
     """Evaluate one candidate immediately before the simulator buy call.
 
@@ -170,6 +184,12 @@ def evaluate_production_buy_gate(
     session was sideways in a run that began right after a bull session. With ``market`` listed in
     BUY_GATE_SIDEWAYS_FROM_BULL_MARKETS it refuses a regular new buy (not an add, not a rule-approved
     re-entry). None is unknown: recorded in the result as None, never a block.
+
+    ``narrow_bull`` / ``extended_bull`` (prism_core.deceptive_bull) are True when the previous completed
+    session was a bull label with low ``market_breadth`` / with ``index_return_120d`` already high. With
+    ``market`` listed in BUY_GATE_NARROW_BULL_MARKETS / BUY_GATE_EXTENDED_BULL_MARKETS they refuse the
+    same regular new buy as ``sideways_from_bull``. The flags and the two measured values are recorded
+    as given; None is unknown and never a block.
 
     ``market_regime`` must be the programmatically computed regime.  A missing
     regime is a hard stop for a new buy: a data outage may reduce opportunity,
@@ -344,6 +364,20 @@ def evaluate_production_buy_gate(
             "previous session is sideways in a run that began right after a bull session",
         ))
 
+    if (narrow_bull is True and not is_add and not score_exempt
+            and str(market or "").upper() in narrow_bull_markets()):
+        findings.append(_finding(
+            "narrow_bull_first_buy",
+            f"previous session is a bull label with market breadth {market_breadth} below the limit",
+        ))
+
+    if (extended_bull is True and not is_add and not score_exempt
+            and str(market or "").upper() in extended_bull_markets()):
+        findings.append(_finding(
+            "extended_bull_first_buy",
+            f"previous session is a bull label with the index 120-session return {index_return_120d} above the limit",
+        ))
+
     if distribution_caution:
         findings.append(_finding(
             "distribution_day_caution",
@@ -366,6 +400,10 @@ def evaluate_production_buy_gate(
         "recomputed_rr": recomputed_rr,
         "high52_ratio": high52_ratio,
         "sideways_from_bull": sideways_from_bull,
+        "narrow_bull": narrow_bull,
+        "market_breadth": market_breadth,
+        "extended_bull": extended_bull,
+        "index_return_120d": index_return_120d,
         "findings": findings,
         "hard_findings": hard_findings,
         "shadow_findings": shadow_findings,

@@ -1433,8 +1433,11 @@ def us_regime_labels_before(today=None) -> list:
 
     Each label is _compute_us_regime (K8b when US_REGIME_K8B_MODE=live) on that session's own
     production window of S&P 500/NASDAQ/VIX, walked back only as far as prism_core.sideways_from_bull
-    needs. No NASDAQ history, or a window the fetch cannot fully cover, stays unknown.
+    needs. No NASDAQ history, or a window the fetch cannot fully cover, stays unknown. The list also
+    carries the last session's date and the S&P 500 closes up to it (``last_session``,
+    ``index_closes``) for the extended-bull gate, so that gate needs no second fetch.
     """
+    from prism_core.deceptive_bull import SessionLabels
     from prism_core.sideways_from_bull import LOOKBACK_SESSIONS, walk_back_labels
 
     today = today or datetime.now(ZoneInfo("America/New_York")).date()
@@ -1448,7 +1451,7 @@ def us_regime_labels_before(today=None) -> list:
         frames[symbol] = None if df is None else df[df.index.date < today]
     sp, nd, vix = frames["^GSPC"], frames["^IXIC"], frames["^VIX"]
     if sp is None or sp.empty or nd is None or nd.empty:
-        return []
+        return SessionLabels()
 
     def label_at(i):
         day = sp.index[i]
@@ -1460,7 +1463,15 @@ def us_regime_labels_before(today=None) -> list:
             return None if df is None else df[(df.index >= window_start) & (df.index <= day)]
         return _compute_us_regime(cut(sp), cut(nd), cut(vix)).get("market_regime")
 
-    return walk_back_labels(label_at, len(sp))
+    labels = SessionLabels(walk_back_labels(label_at, len(sp)))
+    close_col = next((c for c in ("Close", "close") if c in sp.columns), None)   # ^GSPC: price index
+    if close_col is not None:
+        closes = sp[close_col].dropna()
+        # Only when the last close belongs to the last label's session; otherwise it stays unknown.
+        if len(closes) and closes.index[-1] == sp.index[-1]:
+            labels.last_session = sp.index[-1].date()
+            labels.index_closes = [float(v) for v in closes]
+    return labels
 
 
 def _compute_us_regime(sp500_df: pd.DataFrame, nasdaq_df: pd.DataFrame = None, vix_df: pd.DataFrame = None) -> dict:
