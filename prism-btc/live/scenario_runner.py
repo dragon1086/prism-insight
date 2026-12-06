@@ -38,7 +38,8 @@ def operational_calculated_propose(snapshot, context, *, record):
     from live.scenario_oauth import generate_scenario
     from live.scenario_review_adapter import make_calculated_review_proposer
     return make_calculated_review_proposer(generate=generate_scenario, clock=time.time,
-        research_mode=CALCULATED_REVIEW_MODE)(snapshot, context, record=record)
+        research_mode=CALCULATED_REVIEW_MODE,
+        prepared_reaction_room_enabled=True)(snapshot, context, record=record)
 
 
 _FAILURE_STAGES = {"database_init", "control", "broker_init", "activation", "run", "model_input_preparation"}
