@@ -6,7 +6,8 @@ from live.scenario_preview import response_contract
 from live.scenario_provenance import review_policy_binding
 
 
-def make_calculated_review_proposer(*, generate, clock, research_mode="legacy"):
+def make_calculated_review_proposer(*, generate, clock, research_mode="legacy",
+                                   prepared_reaction_room_enabled=False):
     if research_mode not in {"legacy", "allocation-single", "allocation-calculated",
                              "action-allocation-single-v1", "action-allocation-calculated-v1",
                              "economic-reject-single-v1", "economic-reject-calculated-v1"}:
@@ -20,7 +21,8 @@ def make_calculated_review_proposer(*, generate, clock, research_mode="legacy"):
                 raise ValueError("review_retry_forbidden")
             return generate(**request)
 
-        review = research_review if research_mode == "legacy" else partial(research_review, research_mode=research_mode)
+        review = partial(research_review, research_mode=research_mode,
+                         prepared_reaction_room_enabled=prepared_reaction_room_enabled)
         return record_review(review, snapshot, context, response_contract(context),
             generate=no_retry_generate, record=record, clock=clock,
             bindings=review_policy_binding(research_mode=research_mode))

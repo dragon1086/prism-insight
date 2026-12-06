@@ -52,3 +52,31 @@ def test_missing_or_unrelated_evidence_keeps_original_menu(variant):
     else:
         layout["entry_kind"] = "BREAKOUT_TRIGGER"
     assert not prepared_reaction_evidence(snapshot, context, [layout])
+
+
+def test_live_adapter_enables_room_evidence_without_a_new_review_mode(monkeypatch):
+    from live import scenario_review_adapter, scenario_runner
+
+    observed = {}
+    def adapter(**kwargs):
+        observed.update(kwargs)
+        return lambda *args, **options: "review"
+
+    monkeypatch.setattr(scenario_review_adapter, "make_calculated_review_proposer", adapter)
+    assert scenario_runner.operational_calculated_propose({}, {}, record=lambda _: None) == "review"
+    assert observed["prepared_reaction_room_enabled"] is True
+    assert observed["research_mode"] == scenario_runner.CALCULATED_REVIEW_MODE
+
+
+def test_native_replay_pins_explicit_room_evidence():
+    from analysis.scenario_replay import contract_for
+    from tests.test_scenario_replay import inputs
+
+    bundle, _ = inputs()
+    keys = (bundle, "OHLC", 1., 10000.)
+    with pytest.raises(ValueError, match="reaction_room_requires_prepared_entry_plan_profile"):
+        contract_for(*keys, prepared_reaction_room=True)
+    baseline = contract_for(*keys, policy_profile="deployed-entry-plans-v5")
+    candidate = contract_for(*keys, policy_profile="deployed-entry-plans-v5", prepared_reaction_room=True)
+    assert candidate.pop("prepared_reaction_room") is True
+    assert baseline == candidate
