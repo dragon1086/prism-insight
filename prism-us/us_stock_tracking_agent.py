@@ -2872,6 +2872,39 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                 raise ValueError(f"broker quote gate: {gate.get('reason', 'blocked')}")
         return validate
 
+    def _regime_labels_before(self):
+        """US regime labels of the completed sessions, fetched once per process for the first-buy gates."""
+        labels = getattr(self, "_regime_labels_cache", None)
+        if labels is None:
+            from cores.data_prefetch import us_regime_labels_before
+            labels = self._regime_labels_cache = us_regime_labels_before()
+        return labels
+
+    def _extended_bull_state(self, gate_module) -> Dict[str, Any]:
+        """Previous US session a bull label with the S&P 500 already far up (buy gate), once per process; None = unknown."""
+        if getattr(self, "_no_order_effects", None) is not None:
+            return {}   # the isolated runtime registers no label history
+        cached = getattr(self, "_extended_bull_cache", None)
+        if cached is not None:
+            return cached
+        state = {"extended_bull": None, "index_return_120d": None}
+        try:
+            if "US" in gate_module.extended_bull_markets():
+                from prism_core.deceptive_bull import (
+                    EXTENDED_BULL_SESSIONS, extended_bull, extended_bull_min_return, index_return,
+                )
+                labels = self._regime_labels_before()
+                closes = getattr(labels, "index_closes", None)
+                state = {"extended_bull": extended_bull(labels[-1] if labels else None, closes,
+                                                        EXTENDED_BULL_SESSIONS, extended_bull_min_return()),
+                         "index_return_120d": index_return(closes)}
+        except Exception as exc:  # noqa: BLE001 - unknown stays unknown and does not block
+            logger.warning("[BUY_GATE][US] extended-bull inputs unavailable: %s", type(exc).__name__)
+        logger.info("[BUY_GATE][US] extended_bull=%s index_return_120d=%s",
+                    state["extended_bull"], state["index_return_120d"])
+        self._extended_bull_cache = state
+        return state
+
     def _sideways_from_bull_flag(self, gate_module) -> Optional[bool]:
         """Previous US session sideways right after a bull run (buy gate), once per process; None = unknown."""
         if getattr(self, "_no_order_effects", None) is not None:
@@ -2882,9 +2915,8 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
         flag, labels = None, []
         try:
             if "US" in gate_module.sideways_from_bull_markets():
-                from cores.data_prefetch import us_regime_labels_before
                 from prism_core.sideways_from_bull import sideways_from_bull
-                labels = us_regime_labels_before()
+                labels = self._regime_labels_before()
                 flag = sideways_from_bull(labels)
         except Exception as exc:  # noqa: BLE001 - unknown stays unknown and does not block
             logger.warning("[BUY_GATE][US] sideways-from-bull labels unavailable: %s", type(exc).__name__)
@@ -2956,6 +2988,7 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                 t1_exempt=_reentry_rule_approved(scenario),
                 market="US",
                 sideways_from_bull=self._sideways_from_bull_flag(_gate),
+                **self._extended_bull_state(_gate),
             )
             if result.get("score_policy"):
                 logger.info("[ENTRY_SCORE_POLICY][US] regime=%s pulse=%s policy=%s", computed_regime, pulse, result["score_policy"])
@@ -4736,6 +4769,8 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                         "gate_reason": _buy_gate.get("reason"),
                         "gate_findings": _buy_gate.get("findings") or [],
                         "sideways_from_bull": _buy_gate.get("sideways_from_bull"),
+                        "extended_bull": _buy_gate.get("extended_bull"),
+                        "index_return_120d": _buy_gate.get("index_return_120d"),
                         "cooldown_blocked": bool(_cd_block),
                         "sector_diverse": bool(sector_diverse),
                         "rebound_pilot": bool(rebound_pilot),
