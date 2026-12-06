@@ -35,6 +35,8 @@ Events and linkage rules are in `docs/PRISM_OBSERVABILITY.md` ("Trading context 
    with a rejected order is a simulator position without a real fill; say so.
 4. every `holding.evaluated`: price, profit, stop, target and the AI reason for each review.
 5. `exit.executed`: sell price, profit and reason.
+6. `exit.fill_reconciled`: what the broker actually filled for that sell (average price, quantity,
+   gap to the booked sell price). `MISSING`, `REJECTED` or no event means the real sale is unconfirmed.
 
 ## 3. Rules
 

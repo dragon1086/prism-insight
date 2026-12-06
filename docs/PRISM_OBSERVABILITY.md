@@ -216,6 +216,7 @@ ClickHouse process (mode `0644`).
 - `entry.executed`
 - `entry.fill_reconciled` (US CAPTURE: 제출과 실제 체결을 구분하는 주문 provenance)
 - `exit.executed`
+- `exit.fill_reconciled` (post-close broker confirmation of each sell; see "Broker sell-fill confirmation")
 - `pyramid.gate_evaluated`, `pyramid.row_opened`, `entry.slot_blocked` (KR) — #288 pyramid
   rows, see "Pyramid rows" under Trace linkage
 - `holding.evaluated` (every KR/US hold-or-sell review after the runner guard; shares the
@@ -281,7 +282,7 @@ One `trace_id` reads a decision end to end. Read it with `tools/clickstack_query
   `runtime/candidate_ledger.sqlite` rows (market, trade date, session, ticker parsed from
   the report name) onto the same trace, timestamped at the screening run.
 - **Position lifecycle**: `candidate.evaluated` → `entry.executed` → `entry.fill_reconciled`
-  → every `holding.evaluated` → `exit.executed`.
+  → every `holding.evaluated` → `exit.executed` → `exit.fill_reconciled`.
 - **Re-entry campaign**: every `reentry_v3.*` watch event (trigger, recheck, live
   entry/skip, exit, campaign end) uses the trace of the stopped-out or skipped original
   decision, falling back to a watch-scoped trace when it is unknown. A live re-entry buy
@@ -366,6 +367,39 @@ One `trace_id` reads a decision end to end. Read it with `tools/clickstack_query
   no per-execution time, so `confirmed_fill_at` stays null.
   `runtime/fill_reconciliation_state.json` prevents a final status from being emitted
   twice. Suggested cron (KST): `10 16 * * 1-5 … --market KR`, `10 7 * * 2-6 … --market US`.
+- **Broker sell-fill confirmation (2026-12-06)**: the same run then makes a second,
+  separate pass for SELL rows in `order_intents` (every sell path sends through it: batch
+  AI sells, hard stop, trend exit, queued US orders) and appends one `exit.fill_reconciled`
+  per sold position on that position's trade trace. The decision id comes from
+  `positions.entry_intent_id`, as for adds. It is observation only: inquiry TRs, no write to
+  the trading database, and a failure in this pass leaves the buy result untouched.
+  - Fields: `fill_status`, `reason_code`, `match_basis`, `ordered_qty`, `filled_qty`,
+    `remaining_qty`, `avg_fill_price`, `filled_amount`, `order_date`/`order_time` (broker
+    order time), `exit_kind` and `decision_sell_price` (what `exit.executed` booked, read
+    from `positions`), `fill_vs_decision_pct` (below 0 = sold lower than booked),
+    `intent_source` (`kr_batch`, `us_batch`, `hardstop`, `trend_exit` …), `order_style`
+    (`market` / `smart` / `reserved`), `submitted_limit_price` (the limit on our order
+    record; a regular-session KR `smart` sell still goes out as a market order),
+    `broker_order_price` (the broker's order price, 0 = market or market-on-open),
+    `fill_vs_limit_pct`, `positions_in_order` (a US full exit sells several rows in one
+    order: each row gets an event with the order's totals) and the same `fill_provenance`.
+  - `fill_status`: CONFIRMED / PARTIAL / NOT_FILLED / MISSING as for buys, plus REJECTED
+    when the order record says the broker never accepted the sell (`ORDER_NOT_ACCEPTED`;
+    no quantity or price). MISSING reasons specific to sells: `LOCAL_QUEUE_NOT_SUBMITTED`
+    (a US sell still waiting for the 10:05 KST pending batch) and
+    `LOCAL_FLAT_NO_BROKER_ORDER` (the broker account was already flat, so no order was sent).
+  - Next-session fills: each run looks back 5 calendar days, so a reserved sell that fills
+    at the next open (also after a weekend or holiday) moves from MISSING to its final
+    status on a later run. A queued US sell is followed to the pending batch's own order.
+    When the executed order number differs from the one we stored, the match falls back to
+    the only unclaimed sell of that symbol and quantity on or after the order day
+    (`match_basis=symbol_side_qty_unique`; a same-day KR order must also be within 15
+    minutes). Two candidates stay MISSING.
+  - Limits: no per-execution time (`confirmed_fill_at` null) and one average price per
+    order, not per partial fill. A sell still MISSING after the lookback stays MISSING.
+    Without a `positions` row or its entry link the event keeps the position-id trace and
+    `decision_sell_price`/`exit_kind` are null. Sells outside `order_intents` (the inverse
+    ETF lane's own ledger, manual orders) get no event.
 - **BTC**: `btc.scenario.*` share `sha256("scenario:<id>")`. A `decision_input` joins the
   scenario trace when its run touched exactly one scenario (`scenario_inferred=true`).
 - **BTC replay observations**: new `btc.research.source` account events may include
