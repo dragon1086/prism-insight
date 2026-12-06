@@ -46,16 +46,27 @@ SELECT i.id, i.market, i.account_id, i.symbol, i.source, i.status, i.quantity, i
        (SELECT b.broker_order_id FROM broker_orders b WHERE b.intent_id = i.id AND b.accepted = 1
         ORDER BY b.submitted_at DESC LIMIT 1) AS order_no,
        (SELECT b.submitted_quantity FROM broker_orders b WHERE b.intent_id = i.id AND b.accepted = 1
-        ORDER BY b.submitted_at DESC LIMIT 1) AS submitted_quantity{extra}
+        ORDER BY b.submitted_at DESC LIMIT 1) AS submitted_quantity
 FROM order_intents i
-WHERE i.market = ? AND upper(i.side) = '{side}' AND i.status IN ({statuses})
+WHERE i.market = ? AND upper(i.side) = 'BUY' AND i.status IN ('SUBMITTED', 'UNKNOWN')
   AND i.created_at >= ? AND i.created_at < ?
 ORDER BY i.created_at
 """
-_EXIT_TARGET_SQL = _TARGET_SQL.format(side="SELL", statuses="'SUBMITTED', 'UNKNOWN', 'QUEUED', 'FAILED'", extra=""",
+# Sells: the same columns plus the order style and the broker tag; QUEUED / FAILED rows are kept so they are reported.
+_EXIT_TARGET_SQL = """
+SELECT i.id, i.market, i.account_id, i.symbol, i.source, i.status, i.quantity, i.limit_price,
+       i.source_decision_id, i.source_position_id, i.created_at,
+       (SELECT b.broker_order_id FROM broker_orders b WHERE b.intent_id = i.id AND b.accepted = 1
+        ORDER BY b.submitted_at DESC LIMIT 1) AS order_no,
+       (SELECT b.submitted_quantity FROM broker_orders b WHERE b.intent_id = i.id AND b.accepted = 1
+        ORDER BY b.submitted_at DESC LIMIT 1) AS submitted_quantity,
        i.order_style, (SELECT b.broker FROM broker_orders b WHERE b.intent_id = i.id AND b.accepted = 1
-        ORDER BY b.submitted_at DESC LIMIT 1) AS broker""")
-_TARGET_SQL = _TARGET_SQL.format(side="BUY", statuses="'SUBMITTED', 'UNKNOWN'", extra="")
+        ORDER BY b.submitted_at DESC LIMIT 1) AS broker
+FROM order_intents i
+WHERE i.market = ? AND upper(i.side) = 'SELL' AND i.status IN ('SUBMITTED', 'UNKNOWN', 'QUEUED', 'FAILED')
+  AND i.created_at >= ? AND i.created_at < ?
+ORDER BY i.created_at
+"""
 _EXIT_POSITION_SQL = """
 SELECT p.exit_price, p.exit_kind, p.exit_intent_id,
        (SELECT o.source_decision_id FROM order_intents o WHERE o.id = p.entry_intent_id) AS entry_decision_id
