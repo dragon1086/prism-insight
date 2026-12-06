@@ -885,7 +885,7 @@ def allocation_system_prompt(base):
 
 
 def research_review(snapshot, context, response_contract, *, generate, record,
-                    clock=time.time, research_mode="legacy"):
+                    clock=time.time, research_mode="legacy", prepared_reaction_room_enabled=False):
     """At most two no-retry calls, original 75-second budget; never an order API.
 
     record(event_dict) must durably preserve evidence or raise. Historical callers
@@ -1087,6 +1087,18 @@ def research_review(snapshot, context, response_contract, *, generate, record,
             proposed_payload=_model_payload(frozen_snapshot,frozen_context,contract,prepared_plans=menu)
             if len(_encoded(proposed_payload).encode())<=100_000:
                 draft_schema,payload,prepared=offered,proposed_payload,menu
+    if prepared and prepared_reaction_room_enabled is True:
+        from live.scenario_prepared_entry_room import prepared_reaction_evidence
+        reaction = prepared_reaction_evidence(frozen_snapshot, frozen_context, prepared["layouts"])
+        if reaction:
+            augmented = dict(payload, prepared_reaction_room=dict(layouts=reaction,
+                meaning="The confirmed primary closes agree with this direction, while the hourly MA gap "
+                        "is narrowing and the latest closed 30m volume is below its comparable median. "
+                        "The nearby extreme is a possible reaction, and its cost-aware target has limited room. "
+                        "Assess current follow-through, an existing passive entry alternative, or WAIT. "
+                        "These prices do not change the plan, available actions, or authorization."))
+            if len(_encoded(augmented).encode()) <= 100_000:
+                payload = augmented
     draft = call("candidate", draft_prompt, payload, draft_schema)
     category = "FIRST_OBSERVATION" if first_observation else "CANDIDATES_PROVIDED" if draft["candidates"] else "NO_CANDIDATES_SUPPLIED"
     if not explanation_enabled(context) and (len(draft["no_candidate_reason"]) > 2000 or (not draft["candidates"] and not draft["no_candidate_reason"].strip())):
