@@ -56,6 +56,7 @@ jobs:
           python -m pytest tests/test_us_stock_universe.py tests/test_us_batched_snapshots.py tests/test_us_expanded_universe_integration.py tests/test_us_universe_priority.py -q
           python -m pytest tests/test_emerging_liquidity_lane.py -q
           python -m pytest tests/test_orderbook_snapshot.py -q
+          python -m pytest tests/test_virtual_capacity_ledger.py -q
           python -m pytest tests/test_us_kis_market_screen.py tests/test_us_eligibility_metadata_cache.py -q
           python -m pytest tests/test_us_market_pulse_dual_index.py tests/test_market_pulse.py tests/test_regime_policy.py tests/test_pulse_pilot_reexposure.py -q
           python -m pytest tests/test_screening_quality.py tests/test_screening_quality_handoff.py tests/test_screening_quality_tracker_integration.py tests/test_buy_gate_volatility_contract.py tests/test_volatility_producer_integration.py -q

@@ -118,6 +118,62 @@ decision, order, channel message or feature flag is involved. Tests: `tests/test
   `3-59/10 9-15 * * 1-5 … tools/record_orderbook_snapshot.py --market kr` and
   `3-59/10 22-23 * * 1-5` + `3-59/10 0-6 * * 2-6 … --market us` (the tool drops runs outside the session).
 
+## Virtual capacity ledger (simulated, not scheduled)
+
+`tools/virtual_capacity_ledger.py --market kr|us` answers one question: if the same real trade decisions
+had been made in a far larger book, how many sessions would each order have needed and at what price.
+**Every number it writes is simulated.** They are hypothetical fills computed from daily bars and an
+assumed impact model: not broker fills, not realised profit. Do not add them to, average them with or
+chain them after real results; real-ledger figures appear next to them only for comparison, in fields
+named `real_*`. It reads trade rows and daily bars and writes two files: no decision, order, channel
+message or feature flag is involved, and the trading path is unchanged.
+Tests: `tests/test_virtual_capacity_ledger.py`.
+
+- **Inputs**: `trading_history` / `us_trading_history` rows sold on or after `--since` (default 60 days
+  ago) plus every row in `stock_holdings` / `us_stock_holdings`, SQLite opened `mode=ro`. Buy legs come
+  from the row's `scenario.micro_split.legs` (slot fraction, price and time of the first buy and each add);
+  a row without that block is one buy of `prism_core.slot_weight.slot_fraction` of a slot at `buy_price`.
+  Each row is one trade, so a pyramid row sold on its own is its own line. When several accounts hold the
+  same decisions, only the account with the most rows is used; account keys are never written.
+  `real_ledger_profit_rate_pct` is the strategy ledger's `profit_rate`, not a broker-confirmed result.
+- **Daily bars**: `cores.market_data.get_market_ohlcv_by_date(adjusted=False)` (KR) and
+  `prism_core.us_market_data.daily_history` (US), from 45 days before the first buy, completed sessions
+  only (`prism_core.runner_hold.completed_bars`). Traded value is close x volume. Roughly 2-3 KIS calls
+  per KR ticker and 4-6 per US ticker, one ticker every 0.5 s.
+- **Sizing**: virtual book sizes default to KRW 10 billion / 100 billion / 1 trillion and USD 100 million /
+  1 billion / 3 billion (`--aum`). One slot is the book / 10; each leg orders `slot x its real slot fraction`.
+- **Fills**: a session fills at most `--participation` (default 10%; `--stress-participation` 5% is
+  computed alongside) of that session's traded value, shared by all rows of the ticker. An unfilled buy
+  carries to later sessions until the session before the real sale, then is dropped. A sale starts on the
+  real sell session and may take 20 sessions; what is left on the 20th is sold there regardless of the cap.
+- **Price**: `base x (1 +/- Y x sigma20 x sqrt(fill / traded value))`, plus for buys and minus for sells.
+  `base` is the real ledger price on the first session and that session's close afterwards; `sigma20` is
+  the standard deviation of the 20 daily returns before the session; `Y` is recorded as both 1.0 and 0.5.
+  No fee or tax is applied. A book as small as the real one therefore reproduces the real-ledger return.
+- **Output** (`--out-dir`, default `logs/virtual_capacity/`; a rerun on the same KST date overwrites):
+  `ledger_<market>_<YYYYMMDD>.jsonl`, one line per trade and book size with `simulated: true`, the
+  `real_*` dates, prices and legs, `sim_order_value`, `sim_order_to_median_value20` (order / median traded
+  value of the 20 sessions before the buy), and `base` / `stress` blocks: `fill_ratio`, `buy_fills` per
+  session, `buy_sessions`, and per `Y` the average buy and sell price, `sell_fills`, `sell_sessions`, `pnl_pct`.
+  `summary_<market>_<YYYYMMDD>.json` (also printed, every line prefixed `[SIMULATED]`) gives per book size:
+  status counts, value-weighted fill ratio, share of sales that took 2+ sessions, and win rate with count /
+  average win / average loss / payoff ratio, simulated per `Y` beside the real ledger for the same trades.
+- **Status**: `DONE`, `HOLDING` (buy fills only), `SELL_IN_PROGRESS` (bars end before the sale does: return
+  unknown), `NO_FILL`, `MISSING_BARS` (no completed bar for a buy or sell session, fewer than 21 bars before
+  it, or the provider failed), `MISSING_TRADE` (unreadable row). Unknown stays `null`, never 0.
+- **Order book reference**: when `logs/orderbook/<market>_<YYYYMMDD>.jsonl` holds a snapshot of the ticker
+  on the first buy session, `sim_order_to_ask10_value` is the order / resting ask value of the recorded
+  levels at the last snapshot before the buy (else the day's first); otherwise `null`. It changes no fill.
+- **Limits**: daily bars only, so the time of day, intraday liquidity, price limits, halts and queue
+  position are not modelled, and the whole day's traded value stands in for what was available after the
+  decision. The impact coefficient and the participation cap are assumptions, not measurements. The
+  per-trade return covers only the part that filled, so read it with the fill ratio. US bars are
+  split-adjusted: a split after the buy makes that trade wrong. Not validated on production data yet.
+- **Suggested cron (KST), not registered** — the deployer adds it only after the user decides, after each
+  close plus the 30-minute completed-bar buffer and away from the trading loops' minutes:
+  `10 16 * * 1-5 … tools/virtual_capacity_ledger.py --market kr` and `40 6 * * 2-6 … --market us`.
+  `--dry-run` lists the target trades without fetching bars or writing files.
+
 ## Deployment topology
 
 - `db-server`: PRISM pipeline, JSONL spool, shipper, SSH local-forward tunnel.
