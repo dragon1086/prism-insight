@@ -417,6 +417,8 @@ FEATURES = [
      _decide_first_buy_pause("BUY_GATE_EXTENDED_BULL_MARKETS", "US")),
     ("leader_first_buy", "코스피 시가총액 1~2위 정규 첫 매수 2배 (KR, 종목 상한 2칸)",
      _decide_first_buy_pause("LEADER_FIRST_BUY_MARKETS", "KR")),
+    ("long_bear_first_buy", "내려가는 200일선 아래 정규 첫 매수 절반 (US, S&P500 지수)",
+     _decide_first_buy_pause("LONG_BEAR_FIRST_BUY_HALF_MARKETS", "US")),
     ("vision_pipeline",  "비전 배관·렌더QA (S1/S2)",                  _decide_vision_pipeline),
     ("vision_buy_qa",    "비전 매수 품질검사 (S3/S3.5)",               _decide_vision_buy_qa),
     ("vision_publish",   "비전 이미지 발행 (S6)",                     _decide_vision_publish),

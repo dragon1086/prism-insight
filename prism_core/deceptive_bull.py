@@ -5,6 +5,11 @@ Pure functions for two regular-first-buy pauses (user-approved LIVE 2026-12-06):
 - US extended bull: bull label and the S&P 500 price return over the last 120 sessions above the limit.
 The label is the production regime of that session, from the same builders as
 prism_core.sideways_from_bull. ``None`` means unknown: the buy gate records it and does not block.
+
+Also the index state of the US long-bear first buy (user-approved LIVE 2026-12-07; the research record is
+kept privately): the S&P 500 price index closed below its 200-session average and that average is lower
+than 20 sessions earlier. No regime label is read. prism_core.micro_split_live.long_bear_first_size sizes
+the regular first buy at the factor; unknown never resizes. Rollback: empty LONG_BEAR_FIRST_BUY_HALF_MARKETS.
 """
 import os
 
@@ -13,6 +18,10 @@ from prism_core.sideways_from_bull import BULL
 NARROW_BULL_MAX_BREADTH = 0.54     # default of BUY_GATE_NARROW_BULL_MAX_BREADTH
 EXTENDED_BULL_MIN_RETURN = 0.07    # default of BUY_GATE_EXTENDED_BULL_MIN_RETURN
 EXTENDED_BULL_SESSIONS = 120
+LONG_BEAR_SWITCH, LONG_BEAR_DEFAULT_MARKETS = "LONG_BEAR_FIRST_BUY_HALF_MARKETS", "US"
+LONG_BEAR_FACTOR = 0.5             # default of LONG_BEAR_FIRST_BUY_FACTOR
+LONG_BEAR_MA_SESSIONS = 200        # simple average of the S&P 500 price index closes
+LONG_BEAR_SLOPE_SESSIONS = 20      # the average is compared with itself this many sessions earlier
 
 
 class SessionLabels(list):
@@ -56,3 +65,35 @@ def extended_bull(prev_label, closes, sessions=EXTENDED_BULL_SESSIONS, min_retur
     if prev_label is None or gain is None:
         return None
     return prev_label in BULL and gain > min_return
+
+
+def long_bear_markets():
+    return {m.strip().upper() for m in os.getenv(LONG_BEAR_SWITCH, LONG_BEAR_DEFAULT_MARKETS).split(",") if m.strip()}
+
+
+def long_bear_factor():
+    """Share of the first size that is bought; a value outside (0, 1) is not a reduction and keeps the default."""
+    value = _env_float("LONG_BEAR_FIRST_BUY_FACTOR", LONG_BEAR_FACTOR)
+    return value if 0 < value < 1 else LONG_BEAR_FACTOR
+
+
+def long_bear_measures(closes, ma_sessions=LONG_BEAR_MA_SESSIONS, slope_sessions=LONG_BEAR_SLOPE_SESSIONS):
+    """(last close / its ``ma_sessions`` average - 1, that average / the one ``slope_sessions`` earlier - 1).
+
+    (None, None) when the history is shorter than ma_sessions + slope_sessions + 1 closes.
+    """
+    if closes is None or len(closes) < ma_sessions + slope_sessions + 1:
+        return None, None
+    average = sum(closes[-ma_sessions:]) / ma_sessions
+    earlier = sum(closes[-ma_sessions - slope_sessions:-slope_sessions]) / ma_sessions
+    if not (average > 0 and earlier > 0):
+        return None, None
+    return closes[-1] / average - 1, average / earlier - 1
+
+
+def long_bear(closes, ma_sessions=LONG_BEAR_MA_SESSIONS, slope_sessions=LONG_BEAR_SLOPE_SESSIONS):
+    """True when the last close is below its average and the average is falling; None when unknown."""
+    gap, slope = long_bear_measures(closes, ma_sessions, slope_sessions)
+    if gap is None:
+        return None
+    return gap < 0 and slope < 0

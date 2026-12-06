@@ -372,6 +372,38 @@ def first_half_size(base, market):
             "reason": FIRST_HALF_REASON}
 
 
+# Long-bear first buy (user decision 2026-12-07): after a session with the S&P 500 below its falling 200-session
+# average (prism_core.deceptive_bull.long_bear) a regular first entry in a listed market starts at the factor x
+# its size after every adjustment above (the first-buy half x 0.5 = a quarter). Like the first-buy half the
+# allocation itself is reduced, so the add rails judge their steps from the reduced first leg.
+# Rollback = empty LONG_BEAR_FIRST_BUY_HALF_MARKETS.
+LONG_BEAR_REASON = "LONG_BEAR_FIRST_BUY"
+
+
+def long_bear_first_size(base, market, state):
+    """Ledger record of one regular first buy, or None when the switch is off for the market.
+
+    ``state`` is the caller's index reading {"long_bear": True/False/None, "index_vs_ma200", "ma200_change_20"}.
+    The record is {"applied", "factor", "index_vs_ma200", "ma200_change_20", "reason"}; only an applied one
+    (True) also carries "base" and "sized". Unknown (None) is recorded and never resizes.
+    """
+    from prism_core import deceptive_bull
+
+    if str(market).upper() not in deceptive_bull.long_bear_markets():
+        return None
+    factor = Decimal(str(deceptive_bull.long_bear_factor()))
+    record = {"applied": state.get("long_bear"), "factor": str(factor),
+              "index_vs_ma200": state.get("index_vs_ma200"), "ma200_change_20": state.get("ma200_change_20"),
+              "reason": LONG_BEAR_REASON}
+    if record["applied"] is not True:
+        return record
+    base = _dec(base)
+    sized = (base * factor).quantize(Decimal("0.0001"), rounding=ROUND_DOWN)
+    if sized <= 0:  # nothing left to buy at this precision: keep the usual size
+        return dict(record, applied=False)
+    return dict(record, base=str(base), sized=str(_dec(sized)))
+
+
 # H-1109-kr-reentry-bull-size SHADOW (2026-11-09, user approval): record what the first re-entry size
 # would be under regime sizing (bull 1.0; sideways/bear 0 or 0.5). Observation only, never the order.
 REGIME_SHADOW_ID = "H-1109-reentry-regime-size"
@@ -421,7 +453,7 @@ def _safe_regime_shadow(base, scenario, reentry_size):
 
 
 def entry_record(*, plan, unit_amount, market, entered_at, tilt=None, reentry_size=None, regime_shadow=None,
-                 breakout_size=None, first_half=None, leader=None):
+                 breakout_size=None, first_half=None, leader=None, long_bear=None):
     """The micro_split block stored on the new holding's scenario.
 
     With a conviction ``tilt`` the first leg and the allocation are the tilted value and the
@@ -430,6 +462,8 @@ def entry_record(*, plan, unit_amount, market, entered_at, tilt=None, reentry_si
     sized = breakout_size or reentry_size
     initial = (first_half["sized"] if first_half else tilt["tilted"] if tilt
                else sized["sized"] if sized else plan["initial_nominal"])
+    if (long_bear or {}).get("sized"):
+        initial = long_bear["sized"]
     block = {"contract": CONTRACT, "policy_version": plan["policy_version"], "plan_hash": plan["plan_hash"],
              "market": str(market).upper(), "unit_amount": str(_dec(unit_amount)), "allocation": str(_dec(initial)),
              "legs": [{"kind": "INITIAL", "allocation": str(_dec(initial)),
@@ -442,6 +476,8 @@ def entry_record(*, plan, unit_amount, market, entered_at, tilt=None, reentry_si
         block["breakout_size"] = dict(breakout_size)
     if first_half:
         block["first_half_size"] = dict(first_half)
+    if long_bear:  # applied True/False/None and the index measures
+        block["long_bear_first_buy"] = dict(long_bear)
     if leader:  # applied True/False/None and the rank; only an applied one carries the extra
         block["leader_first_buy"] = dict(leader)
         if leader.get("extra"):
@@ -536,7 +572,7 @@ def display(scenario):
 
 
 def prepare_entry(agent, *, market, ticker, current_price, scenario, decision_ref, account, logger=None,
-                  trigger_type=None, pyramid_row=None, leader=None):
+                  trigger_type=None, pyramid_row=None, leader=None, long_bear=None):
     """Size a LIVE first entry: (plan, cash_amount, scenario_with_record) or (None, None, scenario).
 
     Called with the refreshed execution price, before the strategy row and the
@@ -547,7 +583,8 @@ def prepare_entry(agent, *, market, ticker, current_price, scenario, decision_re
     pyramid rows). ``pyramid_row`` (prism_core.pyramid_ledger.lineage: entry_no 2/3, parent rows and
     traces) marks a #288 pyramid row on the block. ``leader`` is the (leader, rank) pair of
     prism_core.leader_first_buy.leader_rank for a regular first buy (None elsewhere): a leader's first
-    leg is bought at the factor x its size, after every other adjustment.
+    leg is bought at the factor x its size, after every other adjustment. ``long_bear`` is the index
+    reading for ``long_bear_first_size`` on a regular first buy (None elsewhere).
     """
     if pyramid_row:
         # A pyramid row is a plain first entry linked by origin/parent traces: never re-entry sizing.
@@ -570,21 +607,26 @@ def prepare_entry(agent, *, market, ticker, current_price, scenario, decision_re
             tilt["tilted"] if tilt else plan["initial_nominal"], market)
         initial = first["sized"] if first else tilt["tilted"] if tilt else (
             (half or size)["sized"] if (half or size) else plan["initial_nominal"])
+        bear = None if long_bear is None or pyramid_row or scenario.get("reentry") else long_bear_first_size(
+            initial, market, long_bear)
+        if (bear or {}).get("sized"):
+            initial = bear["sized"]
         lead = None if leader is None or pyramid_row or scenario.get("reentry") else first_buy_size(
             initial, market, *leader)
         cash = scaled_cash(unit, lead["sized"] if (lead or {}).get("extra") else initial, market)
         updated = dict(scenario)
         updated[SCENARIO_KEY] = entry_record(plan=plan, unit_amount=unit, market=market,
                                              entered_at=plan["created_at"], tilt=tilt, reentry_size=size,
-                                             breakout_size=half, first_half=first, leader=lead,
+                                             breakout_size=half, first_half=first, leader=lead, long_bear=bear,
                                              regime_shadow=None if tilt or half else _safe_regime_shadow(
                                                  plan["initial_nominal"], scenario, size))
         if pyramid_row:
             updated[SCENARIO_KEY]["pyramid_row"] = dict(pyramid_row)
         attach_buy_add_plan(updated, market=market, ticker=ticker, raw=updated.pop("add_plan", None), logger=logger)
         if logger:
-            logger.warning("[MICRO_SPLIT][%s] %s initial=%s b3_initial=%s tilt=%s leader=%s cash=%s", market, ticker,
-                           initial, plan["initial_nominal"], (tilt or {}).get("reason"), lead, cash)
+            logger.warning("[MICRO_SPLIT][%s] %s initial=%s b3_initial=%s tilt=%s leader=%s long_bear=%s cash=%s",
+                           market, ticker, initial, plan["initial_nominal"], (tilt or {}).get("reason"), lead,
+                           (bear or {}).get("applied"), cash)
         return plan, cash, updated
     except Exception as error:  # noqa: BLE001 - legacy full slot when B3 cannot size the entry
         if logger:
@@ -670,6 +712,10 @@ def entry_message_block(scenario, market):
         tilted = f" (신고가 대비 5% 초과 진입, 기본 {round(float(block['breakout_size']['base']) * 100)}%에서 하향)"
     if block.get("first_half_size"):
         tilted = f" (첫 매수 절반, 기본 {round(float(block['first_half_size']['base']) * 100)}%에서 하향)"
+    bear = block.get("long_bear_first_buy") or {}
+    if bear.get("sized"):
+        tilted += (f" (지수가 내려가는 200일선 아래, 첫 매수 {float(bear['factor']):g}배, "
+                   f"{round(float(bear['base']) * 100)}%에서 하향)")
     lead = block.get("leader_first_buy") or {}
     if lead.get("extra"):
         pct = round(float(lead["sized"]) * 100)
@@ -1517,6 +1563,9 @@ def journal_position_line(scenario, profit_rate=None):
         tilted = f" (top-setup tilt from {float(tilt['base']):.0%})" if tilt.get("base") else ""
         half = block.get("first_half_size") or {}
         tilted += f" (first-buy half of {float(half['base']):.0%})" if half.get("base") else ""
+        bear = block.get("long_bear_first_buy") or {}
+        if bear.get("sized"):
+            tilted += f" (long-bear first buy x{float(bear['factor']):g} of {float(bear['base']):.0%})"
         lead = block.get("leader_first_buy") or {}
         if lead.get("extra"):
             tilted += f" (leader first buy x{float(lead['factor']):g} of {float(lead['base']):.0%})"

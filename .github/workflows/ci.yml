@@ -157,6 +157,8 @@ jobs:
             tests/test_sideways_from_bull_gate.py tests/test_research_engine_contract.py -q
           # Leader first buy (KR top KOSPI caps: first leg x2) and the micro-split paths it sizes.
           python -m pytest tests/test_leader_first_buy.py tests/test_micro_split_live.py -q
+          # Long-bear first buy (US: S&P 500 below its falling 200-session average, first leg x0.5).
+          python -m pytest tests/test_long_bear_first_buy.py -q
           python -m pytest prism-us/tests/test_us_buy_runtime_safety.py \
             prism-us/tests/test_us_parallel_trading_analysis.py \
             prism-us/tests/test_us_stock_tracking_agent_process_reports.py \
