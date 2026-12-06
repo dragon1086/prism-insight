@@ -78,7 +78,9 @@ def _trade(market, source, row):
         loaded = runner_hold.load_scenario(scenario)
         block = micro_split_live.record(loaded)
         if block:   # micro-split row: every leg keeps its slot fraction, price and time
-            legs = [(add_plan.entry_session_date(upper, leg["at"]).isoformat(), float(leg["allocation"]),
+            # extra_allocation: bought on top of the first leg by a leader first buy (prism_core.leader_first_buy)
+            legs = [(add_plan.entry_session_date(upper, leg["at"]).isoformat(),
+                     float(leg["allocation"]) + float(leg.get("extra_allocation") or 0),
                      float(leg["price"])) for leg in block["legs"]]
         else:       # legacy row: one buy of a full slot (or the recorded pilot fraction)
             legs = [(runner_hold.entry_session(upper, buy_date).isoformat(), slot_fraction(loaded), float(buy_price))]

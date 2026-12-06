@@ -54,7 +54,7 @@ def return_line(profit_rate, scenario, *, label="수익률"):
     arrow = "⬆️" if rate > 0 else "⬇️" if rate < 0 else "➖"
     line = f"{label}: {arrow} {rate:+.2f}%"
     fraction = slot_fraction(scenario)
-    if fraction < 1:
+    if fraction != 1:  # a leader first buy can weigh more than one slot
         line += f" (실제 투입 비중 {round(fraction * 100)}% 반영 시 {rate * fraction:+.2f}%)"
     return line
 

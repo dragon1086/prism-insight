@@ -386,7 +386,8 @@ def _decide_position_pending_kr(env: dict, crontab: str):
 
 
 def _decide_first_buy_pause(var: str, default: str, cron_script: str | None = None):
-    """Buy-gate market switch (cores/buy_gate.py): LIVE for the listed markets, OFF when emptied."""
+    """First-buy market switch (cores/buy_gate.py, prism_core/leader_first_buy.py): LIVE for the listed
+    markets, OFF when emptied."""
     def decide(env: dict, crontab: str):
         raw = env.get(var)
         markets = ",".join(m.strip().upper() for m in (default if raw is None else raw).split(",") if m.strip())
@@ -414,6 +415,8 @@ FEATURES = [
      _decide_first_buy_pause("BUY_GATE_NARROW_BULL_MARKETS", "KR", "run_market_breadth.py")),
     ("extended_bull_first_buy", "늦은 강세 정규 첫 매수 쉼 (US 지수 120일 수익률)",
      _decide_first_buy_pause("BUY_GATE_EXTENDED_BULL_MARKETS", "US")),
+    ("leader_first_buy", "코스피 시가총액 1~2위 정규 첫 매수 2배 (KR, 종목 상한 2칸)",
+     _decide_first_buy_pause("LEADER_FIRST_BUY_MARKETS", "KR")),
     ("vision_pipeline",  "비전 배관·렌더QA (S1/S2)",                  _decide_vision_pipeline),
     ("vision_buy_qa",    "비전 매수 품질검사 (S3/S3.5)",               _decide_vision_buy_qa),
     ("vision_publish",   "비전 이미지 발행 (S6)",                     _decide_vision_publish),

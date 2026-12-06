@@ -2,7 +2,10 @@
 
 The holding row's ``scenario["micro_split"]`` is the single source of truth for
 the strategy position: current slot allocation (0..1), the unit amount of one
-slot, and every leg (allocation, price, time). The row's ``buy_price`` stays the
+slot, and every leg (allocation, price, time). A leader first buy (prism_core.leader_first_buy)
+also records ``extra_allocation`` on the first leg: bought on top of the allocation, which stays
+the add-plan basis, and counted by every money view (``leg_weight``, ``slot_fraction``).
+The row's ``buy_price`` stays the
 initial entry; trading_history records the cost-weighted entry of the legs. Strategy records stay independent of broker
 fills, like the legacy full-slot entry. OFF unless MICRO_SPLIT_LIVE_ENABLED.
 """
@@ -14,6 +17,7 @@ import os
 from copy import deepcopy
 from decimal import ROUND_CEILING, ROUND_DOWN, Decimal
 
+from prism_core.leader_first_buy import first_buy_size
 from prism_core.slot_weight import slot_fraction
 
 SCENARIO_KEY = "micro_split"
@@ -125,7 +129,7 @@ def rows_cost_weighted_entry(rows):
             scenario = json.loads(scenario or "{}")
         block = record(scenario)
         if block is not None:
-            weight, entry = _dec(block["allocation"]), weighted_entry(block["legs"])
+            weight, entry = _dec(block["allocation"]) + leg_extra(block["legs"][0]), weighted_entry(block["legs"])
         else:
             weight, entry = Decimal(str(slot_fraction(scenario))), _dec(buy_price)
         cost += weight
@@ -417,7 +421,7 @@ def _safe_regime_shadow(base, scenario, reentry_size):
 
 
 def entry_record(*, plan, unit_amount, market, entered_at, tilt=None, reentry_size=None, regime_shadow=None,
-                 breakout_size=None, first_half=None):
+                 breakout_size=None, first_half=None, leader=None):
     """The micro_split block stored on the new holding's scenario.
 
     With a conviction ``tilt`` the first leg and the allocation are the tilted value and the
@@ -438,6 +442,10 @@ def entry_record(*, plan, unit_amount, market, entered_at, tilt=None, reentry_si
         block["breakout_size"] = dict(breakout_size)
     if first_half:
         block["first_half_size"] = dict(first_half)
+    if leader:  # applied True/False/None and the rank; only an applied one carries the extra
+        block["leader_first_buy"] = dict(leader)
+        if leader.get("extra"):
+            block["legs"][0]["extra_allocation"] = leader["extra"]
     if regime_shadow:
         block["reentry_regime_shadow"] = dict(regime_shadow)
     # Why the first size is what it is (observation only; the plan hash above freezes the same values).
@@ -466,10 +474,33 @@ def allocation(scenario):
     return float(value) if value <= 1 else None
 
 
+def leg_extra(leg):
+    """Slot weight a leader first buy bought on top of the leg's plan allocation (first leg only), else 0."""
+    return Decimal(str(leg.get("extra_allocation") or 0))
+
+
+def leg_weight(leg):
+    """Slot weight the leg bought: its plan allocation plus the leader first-buy extra."""
+    return _dec(leg["allocation"]) + leg_extra(leg)
+
+
+def leader_extra_shares(block):
+    """Whole shares a leader first buy ordered on top of the plan allocation (0 without one), sized like
+    prism_core.loop_row_split.row_ledger_quantity sizes the leg."""
+    from prism_core.order_budget import whole_share_quantity
+
+    first = block["legs"][0]
+    if not leg_extra(first):
+        return 0
+    price = float(first.get("order_price") or first["price"])
+    return (whole_share_quantity(scaled_cash(block["unit_amount"], leg_weight(first), block["market"]), price)
+            - whole_share_quantity(scaled_cash(block["unit_amount"], first["allocation"], block["market"]), price))
+
+
 def weighted_entry(legs):
-    """Cost-weighted entry: allocation-weighted harmonic mean of leg prices."""
-    total = sum((_dec(leg["allocation"]) for leg in legs), Decimal(0))
-    units = sum((_dec(leg["allocation"]) / _dec(leg["price"]) for leg in legs), Decimal(0))
+    """Cost-weighted entry: weight-weighted harmonic mean of leg prices."""
+    total = sum((leg_weight(leg) for leg in legs), Decimal(0))
+    units = sum((leg_weight(leg) / _dec(leg["price"]) for leg in legs), Decimal(0))
     return total / units
 
 
@@ -498,13 +529,14 @@ def display(scenario):
     block = record(scenario)
     if block is None:
         return None
-    current = round(float(block["allocation"]) * 100)
-    first = round(float(block["legs"][0]["allocation"]) * 100)
+    extra = float(leg_extra(block["legs"][0]))  # a leader first buy shows what it really holds
+    current = round((float(block["allocation"]) + extra) * 100)
+    first = round((float(block["legs"][0]["allocation"]) + extra) * 100)
     return f"비중 {current}%" if current == first else f"비중 {current}% ({first}%→{current}%)"
 
 
 def prepare_entry(agent, *, market, ticker, current_price, scenario, decision_ref, account, logger=None,
-                  trigger_type=None, pyramid_row=None):
+                  trigger_type=None, pyramid_row=None, leader=None):
     """Size a LIVE first entry: (plan, cash_amount, scenario_with_record) or (None, None, scenario).
 
     Called with the refreshed execution price, before the strategy row and the
@@ -513,7 +545,9 @@ def prepare_entry(agent, *, market, ticker, current_price, scenario, decision_re
     (scenario buy_score >= 8 and a strong ``trigger_type``) starts with the conviction
     tilt; callers pass no trigger type for entries outside the regular batch (re-entry,
     pyramid rows). ``pyramid_row`` (prism_core.pyramid_ledger.lineage: entry_no 2/3, parent rows and
-    traces) marks a #288 pyramid row on the block.
+    traces) marks a #288 pyramid row on the block. ``leader`` is the (leader, rank) pair of
+    prism_core.leader_first_buy.leader_rank for a regular first buy (None elsewhere): a leader's first
+    leg is bought at the factor x its size, after every other adjustment.
     """
     if pyramid_row:
         # A pyramid row is a plain first entry linked by origin/parent traces: never re-entry sizing.
@@ -536,19 +570,21 @@ def prepare_entry(agent, *, market, ticker, current_price, scenario, decision_re
             tilt["tilted"] if tilt else plan["initial_nominal"], market)
         initial = first["sized"] if first else tilt["tilted"] if tilt else (
             (half or size)["sized"] if (half or size) else plan["initial_nominal"])
-        cash = scaled_cash(unit, initial, market)
+        lead = None if leader is None or pyramid_row or scenario.get("reentry") else first_buy_size(
+            initial, market, *leader)
+        cash = scaled_cash(unit, lead["sized"] if (lead or {}).get("extra") else initial, market)
         updated = dict(scenario)
         updated[SCENARIO_KEY] = entry_record(plan=plan, unit_amount=unit, market=market,
                                              entered_at=plan["created_at"], tilt=tilt, reentry_size=size,
-                                             breakout_size=half, first_half=first,
+                                             breakout_size=half, first_half=first, leader=lead,
                                              regime_shadow=None if tilt or half else _safe_regime_shadow(
                                                  plan["initial_nominal"], scenario, size))
         if pyramid_row:
             updated[SCENARIO_KEY]["pyramid_row"] = dict(pyramid_row)
         attach_buy_add_plan(updated, market=market, ticker=ticker, raw=updated.pop("add_plan", None), logger=logger)
         if logger:
-            logger.warning("[MICRO_SPLIT][%s] %s initial=%s b3_initial=%s tilt=%s cash=%s", market, ticker, initial,
-                           plan["initial_nominal"], (tilt or {}).get("reason"), cash)
+            logger.warning("[MICRO_SPLIT][%s] %s initial=%s b3_initial=%s tilt=%s leader=%s cash=%s", market, ticker,
+                           initial, plan["initial_nominal"], (tilt or {}).get("reason"), lead, cash)
         return plan, cash, updated
     except Exception as error:  # noqa: BLE001 - legacy full slot when B3 cannot size the entry
         if logger:
@@ -634,6 +670,11 @@ def entry_message_block(scenario, market):
         tilted = f" (신고가 대비 5% 초과 진입, 기본 {round(float(block['breakout_size']['base']) * 100)}%에서 하향)"
     if block.get("first_half_size"):
         tilted = f" (첫 매수 절반, 기본 {round(float(block['first_half_size']['base']) * 100)}%에서 하향)"
+    lead = block.get("leader_first_buy") or {}
+    if lead.get("extra"):
+        pct = round(float(lead["sized"]) * 100)
+        tilted += (f" (코스피 시가총액 {lead['rank']}위 첫 매수 {float(lead['factor']):g}배, "
+                   f"{round(float(lead['base']) * 100)}%에서 상향)")
     plan = block.get("add_plan") or {}
     labels = [add_plan.scenario_label(s, market, "ko") for s in plan.get("scenarios") or []]
     if not plan_adds_enabled(market):
@@ -1054,20 +1095,26 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
         agent.conn.rollback()
         raise
     after = float(updated[SCENARIO_KEY]["allocation"])
+    # A leader first buy holds this much on top of the plan allocation: the published ticker totals, the
+    # one-share floor and the message count it. The add itself is sized on the plan basis (the delta, or the
+    # fill to the plan allocation without the extra shares), so it is the same order as on any other row.
+    extra = leg_extra(block["legs"][0])
     ticker_fields = ticker_signal_fields(agent, market=market, symbol=campaign["symbol"],
                                          account_key=campaign["account_key"], row_id=row_id,
-                                         before=before, after=after)
+                                         before=before + float(extra), after=after + float(extra))
     service = (ExecutionService.domestic if market == "KR" else ExecutionService.us)
     async with service(account_name=account["name"], db_path=agent.db_path) as trading:
         # Fill to the ticker allocation when the broker holding is known; otherwise the delta, as before.
         held = await broker_held_quantity(trading, campaign["symbol"])
-        if held and "ticker_allocation_after" in ticker_fields:
-            cash, cash_basis = fill_to_target_cash(block["unit_amount"], ticker_fields["ticker_allocation_after"],
-                                                   held, price, market), "fill_to_target"
+        plan_held = held - leader_extra_shares(block) if held else 0
+        if plan_held > 0 and "ticker_allocation_after" in ticker_fields:
+            cash, cash_basis = fill_to_target_cash(
+                block["unit_amount"], _dec(str(ticker_fields["ticker_allocation_after"])) - extra,
+                plan_held, price, market), "fill_to_target"
         else:
             cash, cash_basis = scaled_cash(block["unit_amount"], delta, market), "delta"
         if whole_share_quantity(cash, price) <= 0:
-            floor_cash = one_share_floor_cash(block["unit_amount"], held, price, market)
+            floor_cash = one_share_floor_cash(_dec(block["unit_amount"]) * (1 + extra), held, price, market)
             if floor_cash:
                 cash, cash_basis = floor_cash, "one_share_floor"
         intent = OrderIntent.create(
@@ -1094,7 +1141,8 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
     if announce:
         agent.message_queue.append(add_message(
             market=market, company_name=row.get("company_name") or campaign["symbol"], ticker=campaign["symbol"],
-            before=before, after=after, price=price, average=average, order_status=add_order_status(result, market),
+            before=before + float(extra), after=after + float(extra), price=price, average=average,
+            order_status=add_order_status(result, market),
             scenario=meta, stop_loss=row.get("stop_loss")))
         agent._msg_types.append("analysis")
         if chat_id:
@@ -1463,12 +1511,15 @@ def journal_position_line(scenario, profit_rate=None):
     parts = [f"{fraction:.0%} of one slot"]
     if block is not None:
         legs = block.get("legs") or []
-        first = float(legs[0]["allocation"]) if legs else fraction
+        first = float(legs[0]["allocation"]) + float(leg_extra(legs[0])) if legs else fraction
         adds = max(len(legs) - 1, 0)
         tilt = block.get("conviction_tilt") or {}
         tilted = f" (top-setup tilt from {float(tilt['base']):.0%})" if tilt.get("base") else ""
         half = block.get("first_half_size") or {}
         tilted += f" (first-buy half of {float(half['base']):.0%})" if half.get("base") else ""
+        lead = block.get("leader_first_buy") or {}
+        if lead.get("extra"):
+            tilted += f" (leader first buy x{float(lead['factor']):g} of {float(lead['base']):.0%})"
         parts.append(f"initial {first:.0%}{tilted}, {adds} add(s)")
         if adds:
             parts.append(f"cost-weighted entry {float(weighted_entry(legs)):,.2f}")

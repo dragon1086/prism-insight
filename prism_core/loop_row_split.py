@@ -100,7 +100,7 @@ def row_ledger_quantity(scenario: Any) -> int | None:
     Each leg is sized at ``order_price`` when recorded (the price the broker order used, e.g. the
     US broker re-quote), else at the leg price.
     """
-    from prism_core.micro_split_live import scaled_cash
+    from prism_core.micro_split_live import leg_weight, scaled_cash
     from prism_core.order_budget import whole_share_quantity
     block = _micro_block(scenario)
     if block is None:
@@ -113,7 +113,7 @@ def row_ledger_quantity(scenario: Any) -> int | None:
                 continue
             try:  # a fill-to-target add (2026-11-14) records the notional it actually ordered
                 cash = (float(leg["order_cash"]) if "order_cash" in leg
-                        else scaled_cash(block["unit_amount"], leg["allocation"], block["market"]))
+                        else scaled_cash(block["unit_amount"], leg_weight(leg), block["market"]))
             except ValueError:
                 cash = 0  # below one currency unit: no order was placed
             # legs store prices as strings

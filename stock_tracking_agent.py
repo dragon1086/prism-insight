@@ -3026,6 +3026,27 @@ class StockTrackingAgent:
         self._sideways_from_bull_cache = flag
         return flag
 
+    def _leader_first_buy_input(self, ticker: str) -> Optional[tuple]:
+        """(leader, rank) of prism_core.leader_first_buy for a KR regular first buy, from the KIS master's
+        previous-session caps (one fetch per process); None when the switch or micro-split LIVE is off for KR.
+        An unreadable master is (None, None): unknown, so the buy keeps its usual size."""
+        from prism_core import leader_first_buy, micro_split_live
+        if "KR" not in leader_first_buy.markets() or not micro_split_live.live_enabled("KR"):
+            return None
+        if not hasattr(self, "_leader_master_cache"):
+            try:
+                from cores.kis_market_snapshot import fetch_kis_master_data
+                self._leader_master_cache = fetch_kis_master_data(timeout=10)
+            except Exception as exc:  # noqa: BLE001 - unknown stays unknown and never resizes the buy
+                logger.warning("[LEADER_FIRST_BUY][KR] KIS master unavailable: %s", type(exc).__name__)
+                self._leader_master_cache = None
+        master = self._leader_master_cache
+        if master is None:
+            return None, None
+        state = leader_first_buy.leader_rank(ticker, master.cap_df["시가총액"], master.markets, leader_first_buy.top_n())
+        logger.info("[LEADER_FIRST_BUY][KR] %s leader=%s rank=%s", ticker, *state)
+        return state
+
     @staticmethod
     def _pilot_broker_budget_block(scenario, amount, price):
         """Keep account funding failures outside strategy eligibility."""

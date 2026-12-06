@@ -90,6 +90,18 @@ def test_deceptive_bull_gates_20261206(monkeypatch):
     assert '"narrow_bull_first_buy"' in text and '"extended_bull_first_buy"' in text, WHY
 
 
+def test_leader_first_buy_20261207(monkeypatch):
+    """KR regular first buy of a top-2 KOSPI market-cap name: first leg x2, adds unchanged, row cost cap 2 slots."""
+    from prism_core import leader_first_buy
+    for name in ("LEADER_FIRST_BUY_MARKETS", "LEADER_FIRST_BUY_TOP_N", "LEADER_FIRST_BUY_FACTOR",
+                 "LEADER_FIRST_BUY_MAX_SLOTS"):
+        monkeypatch.delenv(name, raising=False)
+    assert (leader_first_buy.SWITCH, leader_first_buy.markets()) == ("LEADER_FIRST_BUY_MARKETS", {"KR"}), WHY
+    assert (leader_first_buy.top_n(), leader_first_buy.factor(), leader_first_buy.max_slots()) == (2, 2.0, 2.0), WHY
+    assert leader_first_buy.RANK_MARKET == "KOSPI", WHY  # KOSDAQ names are never ranked
+    assert leader_first_buy.REASON == "LEADER_FIRST_BUY", WHY
+
+
 def test_rules_live_since_20261121():
     """Non-bull 52-week gate and bull-regime money slots (H-1121); the engine mirrors both in ops_now.py."""
     from cores import buy_gate

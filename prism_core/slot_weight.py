@@ -4,7 +4,9 @@ Cumulative simulator returns sum per-trade ``profit_rate`` over a 10-slot book.
 A rebound pilot buys only ``position_fraction`` (0.5) of a slot and an owned
 adaptive campaign deploys its confirmed strategy allocation (0.30-1.0), so
 their returns must count by that fraction instead of as a full slot.
-Unknown or malformed metadata keeps the legacy full-slot weight.
+Unknown or malformed metadata keeps the legacy full-slot weight. A leader first buy
+(prism_core.leader_first_buy) bought ``extra_allocation`` on top of its micro-split allocation,
+so that row can weigh more than one slot.
 """
 from __future__ import annotations
 
@@ -26,6 +28,14 @@ def _fraction(value: Any) -> float | None:
     return number
 
 
+def _leader_extra(block: dict) -> float:
+    try:
+        extra = float(block["legs"][0]["extra_allocation"])
+    except (KeyError, IndexError, TypeError, ValueError):
+        return 0.0
+    return extra if math.isfinite(extra) and extra > 0 else 0.0
+
+
 def slot_fraction(scenario: Any) -> float:
     """Return the fraction of one slot a trade actually occupied (default 1.0)."""
     if isinstance(scenario, (str, bytes)):
@@ -39,7 +49,7 @@ def slot_fraction(scenario: Any) -> float:
     if isinstance(live, dict) and live.get("contract") == "micro-split-live-v1":
         allocation = _fraction(live.get("allocation"))
         if allocation is not None:
-            return allocation
+            return allocation + _leader_extra(live)
     owned = scenario.get("_oneil_execution")
     if isinstance(owned, dict):
         allocation = _fraction(owned.get("strategy_allocation"))
