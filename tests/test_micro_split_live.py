@@ -707,6 +707,20 @@ def test_ma20r_reentry_takes_the_full_size_in_every_regime(live_on, monkeypatch,
     assert scenario["micro_split"]["reentry_size"]["reason"] == live.REENTRY_MA20R_SIZE_REASON
 
 
+@pytest.mark.parametrize("regime", ["strong_bull", "moderate_bull", "parabolic"])
+def test_nh52_reentry_keeps_the_half_size_where_bull_reentries_take_the_full_size(live_on, monkeypatch, regime):
+    # User decision 2026-12-07: the 52-week new-high re-entry only buys after a bull session and starts at the
+    # default re-entry factor, not at the bull full size.
+    monkeypatch.setenv("REENTRY_V3_BULL_FULL_SIZE", "KR")
+    monkeypatch.setenv("REENTRY_V3_FIRST_SIZE_FACTOR", "0.5")
+    scenario = {"stop_loss": 9300, "_deterministic_market_regime": regime,
+                "reentry": {"version": "reentry_v3", "signal": "NH52"}}
+    _, cash, scenario = live.prepare_entry(_agent(), market="KR", ticker="005930", current_price=10000, scenario=scenario,
+                                           decision_ref="reentry_v3:x", account={"buy_amount_krw": 1_000_000})
+    assert cash == 388_800 and scenario["micro_split"]["reentry_size"]["factor"] == "0.5"
+    assert scenario["micro_split"]["reentry_size"]["reason"] == live.REENTRY_SIZE_REASON
+
+
 def test_reentry_bull_full_size_off_keeps_half(live_on, monkeypatch):
     monkeypatch.delenv("REENTRY_V3_BULL_FULL_SIZE", raising=False)
     _, cash, scenario = _reentry_prepared("0.5", monkeypatch, regime="strong_bull")

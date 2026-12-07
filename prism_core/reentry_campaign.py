@@ -103,6 +103,12 @@ SHAKEOUT_LOW_STOP = 0.99    # stop under the shakeout low
 MA20R_AVG_BARS = 20
 MA20R_LOW_STOP = 0.99
 MA20R_CHASE = 0.05          # fresh-quote band: ma20 < price <= ma20*1.05
+# 52-week new-high re-entry (user decision 2026-12-07, KR stop exits): the first session whose decision price is at
+# or above the highest of the last 252 closes (itself included) while the previous close was not, only after a
+# bull-labelled session; watched for 120 sessions after the stop; stop 7 % (regime-capped); target = 2a (+20 %).
+NH52_BARS = 252
+NH52_HORIZON = 120
+NH52_STOP = 0.07
 # Share of a normal day's volume traded by the decision time (15:08 KST / 15:30 ET) when no
 # ticker-specific intraday profile is supplied (quote["volume_share"]). Medians measured 2026-11-16 on
 # the active watches' last 60 sessions of 5-minute bars (KR over the full daily volume incl. the closing
@@ -127,7 +133,9 @@ POLICY = {
     "horizon": HORIZON,
 }
 # Campaign rules with their own trigger set (the others use policy triggers / window_triggers).
-RULE_TRIGGERS = {"MA20R": ("MA20R",)}
+RULE_TRIGGERS = {"MA20R": ("MA20R",), "NH52": ("NH52",)}
+# Campaign rules with their own watch length in sessions (the others use policy["horizon"]).
+RULE_HORIZON = {"NH52": NH52_HORIZON}
 
 
 def rule_triggers(rule, window, policy=None):
@@ -142,10 +150,25 @@ def ma20r_live_markets():
     return {m.strip().upper() for m in os.getenv("REENTRY_V3_MA20R_LIVE_MARKETS", "").split(",") if m.strip()}
 
 
-def policy_for(market, policy=None):
+def rule_horizon(rule, policy=None):
+    return RULE_HORIZON.get(rule) or (policy or POLICY)["horizon"]
+
+
+def nh52_live_markets():
+    """REENTRY_V3_NH52_LIVE_MARKETS (default KR, user decision 2026-12-07; empty = off = rollback): the 52-week
+    new-high rule is the traded primary rule for that market's stop-exit watches; L97/SS stay as records there.
+    Held-off watches keep the level rules."""
+    return {m.strip().upper() for m in os.getenv("REENTRY_V3_NH52_LIVE_MARKETS", "KR").split(",") if m.strip()}
+
+
+def policy_for(market, policy=None, source=None):
+    """The policy of one watch. A market named by both switches trades MA20R (NH52 is not added there)."""
     policy = policy or POLICY
     if str(market).upper() in ma20r_live_markets() and "MA20R" not in policy["campaign_rules"]:
         return dict(policy, campaign_rules=tuple(policy["campaign_rules"]) + ("MA20R",), primary_rule="MA20R")
+    if (source == STOP_EXIT and str(market).upper() in nh52_live_markets() - ma20r_live_markets()
+            and "NH52" not in policy["campaign_rules"]):
+        return dict(policy, campaign_rules=tuple(policy["campaign_rules"]) + ("NH52",), primary_rule="NH52")
     return policy
 # R2S stale-level guard (research 2026-10-22, KR 028670): when the report has resistance levels and every one
 # of them is at or under the entry, the levels are stale and the R/R target falls to a wick high, so the
@@ -381,7 +404,7 @@ def _end_ma20r(setup, broke):
     return None
 
 
-CAMPAIGN_RULES = {"L97": _end_l97, "SS": _end_ss, "MA20R": _end_ma20r}
+CAMPAIGN_RULES = {"L97": _end_l97, "SS": _end_ss, "MA20R": _end_ma20r, "NH52": _end_ma20r}
 STOP_RULES = {"STRUCT": _stop_struct}
 EXIT_RULES = {"E1": _exit_e1, "E2": _exit_e2}
 
@@ -485,6 +508,28 @@ def _trigger_ma20_recovery(ctx):
     return out
 
 
+@register_trigger("NH52", "52주 신고가 매수")
+def _trigger_new_high(ctx):
+    bars, i, price = ctx["bars"], ctx["i"], ctx["price"]
+    if i < NH52_BARS:
+        return {"fired": False, "reason": "history_short"}        # unknown, never a pass
+    closes = [b["close"] for b in bars[i - NH52_BARS:i]]
+    if closes[-1] >= max(closes):
+        return {"fired": False, "reason": "prev_close_new_high"}  # yesterday was already a new high
+    high = max(closes[1:])                                        # with the price: the last 252 closes
+    if price < high:
+        return {"fired": False, "reason": "below_level"}
+    if ctx["regime"] not in BULL_REGIMES:                         # a missing regime is not bull
+        return {"fired": False, "reason": "non_bull_regime"}
+    stop = price * (1 - min(NH52_STOP, max_stop(ctx["regime"])))
+    out = {"fired": True, "reason": "fired", "entry": price, "high252": high}
+    out.update(_priced(ctx, price, stop=stop, stop_rule="NH52_PCT"))
+    target = round(price * ONEIL_TARGET, 6)
+    out.update(target=target, target_source="nh52_2a", target_rule="nh52_2a", resistance=None,
+               add_condition=None, target_unsupported=None, rr=round((target - price) / (price - out["stop"]), 4))
+    return out
+
+
 def evaluate(setup, *, bars, i, flags, price, day_low, regime, window=None, volume_projected=None, policy=None,
              triggers=None):
     """Trigger check for day i: bars[:i] is completed history; price/day_low/volume_projected are day-i
@@ -534,7 +579,7 @@ def eligible(campaign, i, anchor, policy=None):
         return False, "position_open"
     if len(campaign["attempts"]) >= policy["max_attempts"]:
         return False, "max_attempts"
-    if i >= anchor + policy["horizon"]:
+    if i >= anchor + rule_horizon(campaign["rule"], policy):
         return False, "horizon"
     if campaign["_last_exit"] == i:
         return False, "exit_day"
@@ -653,7 +698,7 @@ def _open(campaign, setup, bars, i, trigger, *, mode, decision, regime, pulse, s
         "shadow_exits": {r: {"entry": entry, "stop": trigger["stop"], "_start": i + 1, "intraday": False,
                              "status": "OPEN"} for r in policy["shadow_exit_rules"]},
     }
-    for key in ("shakeout_low", "window_start", "volume_ratio", "ma20"):
+    for key in ("shakeout_low", "window_start", "volume_ratio", "ma20", "high252"):
         if key in trigger:
             record[key] = trigger[key]
     if decision:
@@ -705,7 +750,7 @@ def _transition(campaign, setup, bars, i, broke, anchor, policy):
             if reclaim and close < reclaim * SHAKEOUT_DEEP:
                 return ("end", "deep", reclaim * SHAKEOUT_DEEP)
             change = ("open_window", reclaim, line)
-    if i == anchor + policy["horizon"]:
+    if i == anchor + rule_horizon(campaign["rule"], policy):
         return ("end", "horizon", None)
     return change
 
@@ -755,7 +800,8 @@ def replay(setup, bars, anchor, *, decisions=None, regime_at=None, pulse_at=None
             else:
                 _open_window(camp, bars, a, reclaim, line)
     stats = {"fired": {}, "checks": {}, "conflicts": []}
-    last = min(n - 1, a + policy["horizon"])
+    horizon = max(rule_horizon(rule, policy) for rule in policy["campaign_rules"])
+    last = min(n - 1, a + horizon)
     for i in range(a + 1, last + 1):
         bar, broke = bars[i], flags["above"]
         changes = {}
@@ -835,7 +881,7 @@ def replay(setup, bars, anchor, *, decisions=None, regime_at=None, pulse_at=None
             exit_info = (camp["attempts"][camp["_pos"]].get("live") or {}).get("exit")
             if exit_info:
                 _close_real(camp, exit_info, _exit_index(bars, exit_info["date"]), bars)
-    complete = a + policy["horizon"] <= n - 1
+    complete = a + horizon <= n - 1
     upcoming = {}
     if last == n - 1 and not complete:
         for rule, camp in camps.items():     # only the primary rule is traded; SS stays a virtual record

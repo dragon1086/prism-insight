@@ -69,6 +69,7 @@ TRIGGER_TEXT = {
     "R2S": "기준 가격 눌림 지지 매수",
     "SHAKEOUT_RECLAIM": "흔들기 후 회복 매수",
     "MA20R": "20일선 회복 매수",
+    "NH52": "52주 신고가 매수",
 }
 BASIS_TEXT = {
     "primary_support": "첫 매수 때 돌파했던 가격대 = 원래 진입가 바로 아래의 1차 지지",
@@ -158,6 +159,11 @@ def _trigger_lines(item):
                 f"(20일선 대비 {_pct(price, ma20)}, 한도 +5%)\n"
                 f"- 추정 오늘 거래량: 20일 평균 이상 (판단 시각 누적 거래량 ÷ 이 시각까지의 하루 거래량 비중 "
                 f"{item.get('volume_share')})\n")
+    elif t == "NH52":
+        high = item.get("high252") or price
+        body = (f"- 직전 종가는 최근 252거래일 종가 최고가가 아니었고, 현재가 {_money(price)} ≥ 직전 251거래일 종가 "
+                f"최고가 {_money(high)} ({_pct(price, high)})\n"
+                f"- 전 거래일 시장 국면: {item.get('regime') or '미제공'} (강세일 때만 신호)\n")
     else:
         body = f"- 현재가 {_money(price)} (기준 가격 대비 {_pct(price, level)})\n"
     return head + body

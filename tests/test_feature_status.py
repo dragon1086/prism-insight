@@ -339,7 +339,7 @@ def test_json_output_contains_all_features(capsys):
 
     expected_ids = {"oauth_llm", "loop_a", "loop_b", "loop_c", "micro_split_shadow", "oneil_watchlist_shadow", "oneil_watchlist_kr_shadow", "third_slot_shadow", "position_pending_kr",
                     "narrow_bull_first_buy", "extended_bull_first_buy", "leader_first_buy", "long_bear_first_buy",
-                    "vision_pipeline", "vision_buy_qa", "vision_publish"}
+                    "reentry_nh52", "vision_pipeline", "vision_buy_qa", "vision_publish"}
     assert expected_ids == set(data.keys())
     assert data["oauth_llm"]["state"] == "LIVE"
     assert data["loop_a"]["state"] == "LIVE"
@@ -351,7 +351,7 @@ def test_json_output_contains_all_features(capsys):
 def test_empty_env_and_crontab_does_not_raise():
     """evaluate_all must never raise even with completely empty inputs."""
     results = fs.evaluate_all(env={}, crontab="")
-    assert len(results) == 16  # one entry per feature
+    assert len(results) == 17  # one entry per feature
 
 
 def test_first_buy_pause_switches_default_live_and_empty_is_off():
