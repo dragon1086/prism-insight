@@ -123,6 +123,19 @@ class HistoricalScenarioData:
                 "observation_convention": "closed_source_bars_only; zero_progress_is_synthetic_last_close",
                 "intrabar_path_known": False}
 
+    def completed_mark_bar(self, close_ms):
+        """Return an exact completed 30-minute Mark candle from archived minute bars."""
+        width = 1_800_000
+        if self.mark is None or self.interval_ms != 60_000 or type(close_ms) is not int or close_ms % width:
+            raise ValueError("invalid_replay_mark_boundary")
+        start = close_ms - width
+        index = pd.to_datetime(range(start, close_ms, self.interval_ms), unit="ms", utc=True)
+        known = self.mark.reindex(index)
+        if known[["open", "high", "low", "close"]].isna().any().any():
+            raise ValueError("replay_mark_candle_incomplete")
+        return [str(start), str(known.iloc[0]["open"]), str(known["high"].max()),
+                str(known["low"].min()), str(known.iloc[-1]["close"])]
+
     def decision_times(self, start_ms, end_ms):
         return list(range((start_ms+299_999)//300_000*300_000, end_ms+1, 300_000))
 

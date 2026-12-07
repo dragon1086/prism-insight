@@ -11,12 +11,14 @@ from pathlib import Path
 import time
 
 from backtest.scenario_tape import TapeMismatch, digest
+from live.scenario_demo_policy import CALCULATED_REVIEW_MODE, OPERATIONAL_REPLAY_PROFILE
 
 ALLOCATION_PROFILES = {
     "allocation-single-economic-v1": "allocation-single",
     "allocation-calculated-economic-v1": "allocation-calculated",
 }
 REJECTION_PROFILES = {
+    OPERATIONAL_REPLAY_PROFILE: CALCULATED_REVIEW_MODE,
     "deployed-main-v3": "economic-reject-calculated-v1",
     "deployed-entry-plans-v5": "economic-reject-calculated-v1",
     "deployed-cost-reference-v4": "economic-reject-calculated-v1",
