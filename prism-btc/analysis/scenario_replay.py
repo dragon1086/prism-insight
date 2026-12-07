@@ -641,6 +641,9 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
         raise ValueError('external_decision_wait_requires_fresh_or_fixture')
     if mode not in {"fresh","frozen","fixture"} or path not in {"OHLC","OLHC"}:
         raise ValueError("explicit_replay_mode_required")
+    if (policy_profile == OPERATIONAL_REPLAY_PROFILE and mode == "fresh"
+            and (not callable(model_generator) or not callable(before_http))):
+        raise ValueError("operational_replay_requires_explicit_model_guard")
     if mode=="fixture" and policy is None and not (policy_profile in ECONOMIC_PROFILES and model_generator is not None):
         raise ValueError("fixture_policy_required")
     if mode=="fixture" and policy_profile in REVIEW_PROFILES and model_generator is None:

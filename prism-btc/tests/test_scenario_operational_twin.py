@@ -79,3 +79,11 @@ def test_operational_twin_runs_native_review_and_frozen_replay(tmp_path):
     assert live_style["result_hash"] == frozen["result_hash"]
     assert live_style["runtime_event_hash"] == frozen["runtime_event_hash"]
     assert live_style["economic"]["completed_scenarios"] == 0
+
+
+def test_operational_fresh_replay_requires_explicit_guard_before_output(tmp_path):
+    bundle, market = inputs()
+    with pytest.raises(ValueError, match="operational_replay_requires_explicit_model_guard"):
+        run_replay(bundle, market, tmp_path/"untouched", mode="fresh", tape_path=tmp_path/"unused",
+                   policy_profile=OPERATIONAL_REPLAY_PROFILE, demo_settings=observed_settings())
+    assert not (tmp_path/"untouched").exists()
