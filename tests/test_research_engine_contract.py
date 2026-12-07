@@ -51,6 +51,28 @@ def test_reentry_and_slots():
         assert re.search(r"^\s+MAX_SLOTS = 10\b", (ROOT / path).read_text(encoding="utf-8"), re.M), WHY
 
 
+def test_kr_reentry_nh52_20261207(monkeypatch):
+    """KR stop-exit re-entry: the first session at a new 252-session closing high within 120 sessions of the stop,
+    only after a bull-labelled session, up to 3 tries, stop 7 %, half first size; held-off watches keep the level rules."""
+    for name in ("REENTRY_V3_NH52_LIVE_MARKETS", "REENTRY_V3_MA20R_LIVE_MARKETS"):
+        monkeypatch.delenv(name, raising=False)
+    assert reentry_campaign.nh52_live_markets() == {"KR"}, WHY
+    assert (reentry_campaign.NH52_BARS, reentry_campaign.NH52_HORIZON, reentry_campaign.NH52_STOP,
+            reentry_campaign.MAX_ATTEMPTS) == (252, 120, 0.07, 3), WHY
+    assert reentry_campaign.BULL_REGIMES == ("parabolic", "strong_bull", "moderate_bull"), WHY
+    policy = reentry_campaign.policy_for("KR", source="STOP_EXIT")
+    assert policy["primary_rule"] == "NH52" and reentry_campaign.rule_horizon("NH52", policy) == 120, WHY
+    assert reentry_campaign.policy_for("KR", source="LOCATION_SKIP") is reentry_campaign.POLICY, WHY
+    assert reentry_campaign.policy_for("US", source="STOP_EXIT") is reentry_campaign.POLICY, WHY
+    # Half even after a bull label: the default re-entry factor (ops REENTRY_V3_FIRST_SIZE_FACTOR=0.5), never the
+    # REENTRY_V3_BULL_FULL_SIZE exception.
+    monkeypatch.setenv("REENTRY_V3_BULL_FULL_SIZE", "KR")
+    monkeypatch.setenv("REENTRY_V3_FIRST_SIZE_FACTOR", "0.5")
+    scenario = {"_deterministic_market_regime": "strong_bull", "reentry": {"version": "reentry_v3", "signal": "NH52"}}
+    size = micro_split_live.reentry_first_size(Decimal("0.6"), scenario, "KR")
+    assert (size["factor"], Decimal(size["sized"]), size["reason"]) == ("0.5", Decimal("0.3"), "REENTRY_FIRST_SIZE"), WHY
+
+
 def test_sector_cap_20261204():
     """Same-sector cap on first and re-entry buys: 3 names, or a share >= 30 % once 4+ holdings (engine SEC127=p, ops_now.SEC_NOW)."""
     from prism_core import sector_cap

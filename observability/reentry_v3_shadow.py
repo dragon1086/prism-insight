@@ -99,7 +99,7 @@ def _new_state(market):
 def _load(path, market):
     if not path.exists():
         return _new_state(market)
-    if path.stat().st_size > 8_000_000:
+    if path.stat().st_size > 16_000_000:      # doubled with the 120-session NH52 watch (one decision per session)
         raise ValueError("oversized_state")
     state = json.loads(path.read_text())
     if state.get("schema_version") != SCHEMA_VERSION or state.get("policy_version") != C.POLICY_VERSION \
@@ -200,7 +200,7 @@ def _refresh(watch, frames, completed, market, ctx):
     if anchor is None:
         watch["last_missing"] = completed
         return False
-    policy = C.policy_for(market)
+    policy = C.policy_for(market, source=watch["source"])
     ledger = C.replay(watch["setup"], bars, anchor, decisions=watch.get("decisions"), regime_at=ctx.regime_at,
                       pulse_at=ctx.pulse_fn(bench), stop_dates=watch.get("stop_dates") or (), market=market,
                       policy=policy)
@@ -259,7 +259,7 @@ def decide(watch, quote, frames, completed, decision_day, market, ctx):
     share = quote.get("volume_share")
     projected = C.projected_volume(quote.get("volume"), market, share)
     regime = ctx.regime_detail(decision_day)
-    policy = C.policy_for(market)
+    policy = C.policy_for(market, source=watch.get("source"))
     eligible = {rule: info for rule, info in ledger["next"].items() if info["eligible"]}
     by_rule, checks, details, results = {}, {}, {}, {}
     for rule, info in eligible.items():
@@ -311,7 +311,7 @@ def freeze_inputs(market, watch, decision, frames, completed, reports_root, arch
     """Everything the LLM recheck needs, fixed at the decision. Report text by reference + hash."""
     bars, bench = _frames_for(watch, frames, completed)
     setup, ledger, trigger, row = watch["setup"], watch["ledger"], decision["trigger"], watch["row"]
-    policy = C.policy_for(market)
+    policy = C.policy_for(market, source=watch["source"])
     day = decision["decision_day"]
     atr = C.atr14(bars)
     alloc, _ = C.b3_allocation(decision["decision_price"], atr)
@@ -335,7 +335,7 @@ def freeze_inputs(market, watch, decision, frames, completed, reports_root, arch
         "contract": INPUT_CONTRACT, "policy_version": C.POLICY_VERSION, "market": market,
         "event_id": _hash(watch["watch_id"], day, trigger["trigger"]), "watch_ref": watch["watch_id"],
         "ticker": watch["ticker"], "source": watch["source"], "trigger_date": day, "trigger": trigger["trigger"], "live_rule": policy["primary_rule"],
-        "ma20": trigger.get("ma20"),
+        "ma20": trigger.get("ma20"), "high252": trigger.get("high252"),
         "trigger_label": trigger["label"], "entry": decision["decision_price"],
         "decision_price": decision["decision_price"], "decision_time": decision["decision_time"],
         "decision_time_local": _local_time(decision["decision_time"], market), "day_low": decision["day_low"],
@@ -354,7 +354,7 @@ def freeze_inputs(market, watch, decision, frames, completed, reports_root, arch
         "market_pulse": decision["market_pulse"], "attempts": attempts,
         "campaign": {"rules": list(policy["campaign_rules"]), "eligible_rules": sorted(decision["eligible_rules"]),
                      "fired_rules": sorted(attempts), "anchor_date": setup["anchor_date"],
-                     "elapsed": ledger["elapsed"], "horizon": policy["horizon"],
+                     "elapsed": ledger["elapsed"], "horizon": C.rule_horizon(policy["primary_rule"], policy),
                      "end_levels": {k: (round(v, 4) if v else None) for k, v in end_levels.items()},
                      "reclaim_level": reclaim, "reclaim_basis": reclaim_basis,
                      "deep_level": round(reclaim * C.SHAKEOUT_DEEP, 4) if reclaim else None,
@@ -389,7 +389,7 @@ def freeze_inputs(market, watch, decision, frames, completed, reports_root, arch
 # non-events (not armed, no touch, previous close on the wrong side) are not near misses.
 NEAR_MISS = {"R2S": ("rr_below_floor", "target_unsupported", "chase", "below_level", "stale_levels"),
              "R1C": ("chase",), "SHAKEOUT_RECLAIM": ("chase", "volume_below_avg20"),
-             "MA20R": ("volume_below_avg20",)}
+             "MA20R": ("volume_below_avg20",), "NH52": ("non_bull_regime",)}
 
 
 def near_misses(decision, rule=None):
@@ -420,7 +420,7 @@ def observe(watch, decision, frames, completed):
             "volume_projected": decision.get("volume_projected"),
             "volume_share_source": decision.get("volume_share_source"),
             "elapsed": ledger.get("elapsed"), "anchor_date": setup.get("anchor_date"),
-            "prior_attempts": prior.get(C.policy_for(watch["market"])["primary_rule"]) or [],
+            "prior_attempts": prior.get(C.policy_for(watch["market"], source=watch["source"])["primary_rule"]) or [],
             "original": {"decided_on": row.get("exit_date"), "skip_reason": row.get("skip_reason"),
                          "buy_score": row.get("buy_score"), "min_score": row.get("min_score"),
                          "entry_price": row.get("entry_price"), "exit_price": row.get("exit_price"),
@@ -459,7 +459,7 @@ def intraday(state, market, decision_day, frames, completed, quote_fn, ctx, repo
             continue    # no decision: the close phase falls back to the close (BACKFILL, no LLM)
         decision = decide(watch, quote, frames, completed, decision_day, market, ctx)
         counts["decisions"] += 1
-        misses = near_misses(decision, C.policy_for(market)["primary_rule"])
+        misses = near_misses(decision, C.policy_for(market, source=watch["source"])["primary_rule"])
         counts["near_misses"] += len(misses)
         if observed is not None and (decision["trigger"] or misses):
             observed.append((watch, decision, misses))
@@ -756,7 +756,7 @@ def _approve_deterministic(state, market, completed, p, decision_day):
     for watch, event_id, rc in todo:
         item = items.get(event_id)
         if item is None or item.get("trigger_date") != decision_day \
-                or item.get("live_rule") != C.policy_for(market)["primary_rule"]:
+                or item.get("live_rule") != C.policy_for(market, source=item.get("source"))["primary_rule"]:
             continue
         record = LIVE.deterministic_record(item, market)
         record.update(attempt=rc["attempts"], trigger=item["trigger"], decision_price=item["decision_price"],

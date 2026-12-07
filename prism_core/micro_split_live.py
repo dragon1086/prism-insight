@@ -298,7 +298,8 @@ def reentry_first_size(base, scenario, market=None):
         base = _dec(base)
         return {"base": str(base), "sized": str(base), "factor": "1", "reason": REENTRY_MA20R_SIZE_REASON,
                 "regime": regime}
-    if _bull_full_size_market(market) and regime in _BULL:
+    # NH52 (user decision 2026-12-07) only buys after a bull session and keeps the default re-entry factor.
+    if _bull_full_size_market(market) and regime in _BULL and meta.get("signal") != "NH52":
         base = _dec(base)
         return {"base": str(base), "sized": str(base), "factor": "1", "reason": REENTRY_BULL_SIZE_REASON,
                 "regime": regime}

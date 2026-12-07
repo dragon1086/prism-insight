@@ -34,17 +34,18 @@ def proximity(price, level):
     return "near" if gap <= NEAR else "mid" if gap <= MID else "far"
 
 
-def buyable(watches, rule, held):
-    """One ACTIVE watch per ticker that the LIVE rule may still buy; a stop exit wins over a skip."""
+def buyable(watches, market, held):
+    """One ACTIVE watch per ticker that its LIVE rule may still buy; a stop exit wins over a skip."""
     picked = {}
     for watch in watches:
+        rule = C.policy_for(market, source=watch["source"])["primary_rule"]
         gate = ((watch.get("ledger") or {}).get("next") or {}).get(rule) or {}
         if watch["status"] != "ACTIVE" or watch["ticker"] in held or gate.get("eligible") is not True:
             continue
         rank = (watch["source"] == C.STOP_EXIT, watch["enrolled_at"])
         if watch["ticker"] not in picked or rank > picked[watch["ticker"]][0]:
-            picked[watch["ticker"]] = (rank, watch, gate)
-    return [(watch, gate) for _, watch, gate in picked.values()]
+            picked[watch["ticker"]] = (rank, watch, gate, rule)
+    return [(watch, gate, rule) for _, watch, gate, rule in picked.values()]
 
 
 def item(watch, gate, rule, rows):
@@ -52,9 +53,11 @@ def item(watch, gate, rule, rows):
     window = gate.get("window") or {}
     if rule == "MA20R":
         level = sum(closes[-C.MA20R_AVG_BARS:]) / C.MA20R_AVG_BARS if len(closes) >= C.MA20R_AVG_BARS else None
+    elif rule == "NH52":
+        level = max(closes[1 - C.NH52_BARS:]) if len(closes) >= C.NH52_BARS else None
     else:
         level = window.get("R") or watch["setup"]["L"]
-    left = C.HORIZON - watch["ledger"]["elapsed"]
+    left = C.rule_horizon(rule) - watch["ledger"]["elapsed"]
     if window.get("sessions_left") is not None:
         left = min(left, window["sessions_left"])
     return {"ticker": watch["ticker"], "name": watch["row"].get("company_name") or watch["ticker"],
@@ -69,10 +72,9 @@ def build(market, state, expected, held, bars_fn):
            "generated_at": datetime.now(timezone.utc).isoformat(), "items": None}
     if state["last_completed"] != expected:
         return out
-    rule = C.policy_for(market)["primary_rule"]
-    rows = buyable(state["watches"], rule, held)
-    bars = bars_fn([watch["ticker"] for watch, _ in rows]) if rows else {}
-    items = [item(watch, gate, rule, bars.get(watch["ticker"])) for watch, gate in rows]
+    rows = buyable(state["watches"], market, held)
+    bars = bars_fn([watch["ticker"] for watch, _, _ in rows]) if rows else {}
+    items = [item(watch, gate, rule, bars.get(watch["ticker"])) for watch, gate, rule in rows]
     order = {"near": 0, "mid": 1, "far": 2, None: 3}
     out["items"] = sorted(items, key=lambda i: (order[i["proximity"]], i["sessions_left"], i["ticker"]))
     return out
