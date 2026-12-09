@@ -26,6 +26,10 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
+    from dotenv import load_dotenv
+
+    # SEC_USER_AGENT (the declared SEC contact) and KIS settings live in .env, as for the batch jobs.
+    load_dotenv(Path(__file__).resolve().parents[1] / ".env")
     from prism_core import etf_universe
 
     conn = etf_universe.connect()

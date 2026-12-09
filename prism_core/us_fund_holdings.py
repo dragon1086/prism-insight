@@ -18,8 +18,8 @@ from lxml import etree
 logger = logging.getLogger(__name__)
 
 _TICKERS_URL = "https://www.sec.gov/files/company_tickers_mf.json"
-_SERIES_URL = ("https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={series}"
-               "&type=NPORT-P&dateb=&owner=include&count=5&output=atom")
+# The atom output answers HTTP 400 for series ids (2026-12-09); the HTML list works and is newest first.
+_SERIES_URL = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={series}&type=NPORT-P&count=10"
 
 
 def _get(url: str) -> bytes:
@@ -39,9 +39,9 @@ def _series_for(ticker: str):
 
 
 def _latest_filing_dir(series: str) -> str | None:
-    feed = _get(_SERIES_URL.format(series=series)).decode("utf-8", "replace")
-    match = re.search(r"<filing-href>\s*(https://www\.sec\.gov/Archives/edgar/data/[^<\s]+)\s*</filing-href>", feed)
-    return match.group(1).rsplit("/", 1)[0] if match else None
+    page = _get(_SERIES_URL.format(series=series)).decode("utf-8", "replace")
+    match = re.search(r"/Archives/edgar/data/(\d+)/(\d{18})/", page)
+    return f"https://www.sec.gov/Archives/edgar/data/{match.group(1)}/{match.group(2)}" if match else None
 
 
 def parse_nport(xml: bytes, series: str, top: int = 10) -> dict | None:
@@ -60,7 +60,9 @@ def parse_nport(xml: bytes, series: str, top: int = 10) -> dict | None:
             weight = float(text(item, "pctVal") or "")
         except ValueError:
             continue
-        name = text(item, "name") or text(item, "title")
+        name = text(item, "name")
+        if not name or name.upper() in ("N/A", "NA", "NONE"):  # swaps and cash lines name the position in title
+            name = text(item, "title") or name
         if name:
             holdings.append((name, weight))
             details.append({"name": name, "title": text(item, "title"), "cusip": text(item, "cusip"),
