@@ -22,10 +22,19 @@ _TICKERS_URL = "https://www.sec.gov/files/company_tickers_mf.json"
 _SERIES_URL = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={series}&type=NPORT-P&count=10"
 
 
-def _get(url: str) -> bytes:
-    from prism_core.us_official_company_sources import _fetch
+# Broad-market funds list thousands of positions; their N-PORT XML runs to tens of megabytes.
+_NPORT_MAX_BYTES = 80_000_000
 
-    return _fetch(url, timeout=15)[0]
+
+def _get(url: str, *, max_bytes: int | None = None, timeout: float = 15) -> bytes:
+    from prism_core.us_official_company_sources import MAX_BYTES, _fetch
+
+    return _fetch(url, timeout=timeout, max_bytes=max_bytes or MAX_BYTES)[0]
+
+
+def is_refusal(error: Exception) -> bool:
+    """SEC refused or throttled us (stop all SEC work) rather than one filing failing."""
+    return str(error) in ("http_403", "http_429")
 
 
 def _series_for(ticker: str):
@@ -95,7 +104,7 @@ def nport_holdings(ticker: str, *, series_table: dict | None = None) -> dict | N
 
 def _from_series(series: str) -> dict | None:
     directory = _latest_filing_dir(series)
-    return parse_nport(_get(directory + "/primary_doc.xml"), series) if directory else None
+    return parse_nport(_get(directory + "/primary_doc.xml", max_bytes=_NPORT_MAX_BYTES, timeout=60), series) if directory else None
 
 
 def series_table() -> dict:

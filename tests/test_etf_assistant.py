@@ -164,6 +164,35 @@ def test_sec_roll_refreshes_same_index_reference_funds_first():
     assert seen == ["S2"] and note == "sec refreshed 1/1"
 
 
+def test_sec_roll_skips_one_bad_filing_but_stops_at_a_refusal():
+    rows = [{"code": c, "net_assets": n, "sec_checked_at": None} for c, n in (("VTI", 3e11), ("SCHD", 7e10), ("XLK", 6e10))]
+    outcomes = {"S1": ValueError("source_too_large"), "S2": None, "S3": OSError("http_403")}
+    seen = []
+
+    def nport(series):
+        seen.append(series)
+        if isinstance(outcomes[series], Exception):
+            raise outcomes[series]
+        return outcomes[series]
+
+    note = db._roll_nport(rows, {}, sec_max=10, sec_pause=0, nport=nport,
+                          series_table=lambda: {"VTI": "S1", "SCHD": "S2", "XLK": "S3"})
+    assert seen == ["S2", "S1", "S3"]  # SCHD is a same-index reference fund, refreshed first
+    assert note == "sec stopped after 1: http_403"
+    assert rows[0]["sec_checked_at"] and rows[2]["sec_checked_at"] is None  # skipped vs. retried next run
+
+
+def test_nport_documents_may_exceed_the_default_sec_size_cap(monkeypatch):
+    from prism_core import us_fund_holdings
+
+    seen = {}
+    monkeypatch.setattr(us_fund_holdings, "_latest_filing_dir", lambda series: "https://www.sec.gov/Archives/edgar/data/1/2")
+    monkeypatch.setattr(us_fund_holdings, "_get", lambda url, **kw: seen.update(kw) or b"<x/>")
+    monkeypatch.setattr(us_fund_holdings, "parse_nport", lambda xml, series: {"ok": True})
+    assert us_fund_holdings._from_series("S1") == {"ok": True}
+    assert seen["max_bytes"] > 5_000_000
+
+
 def test_prompt_starts_with_facts_not_limits():
     assert "확인된 사실로 답을 시작하세요" in etf_chat._INSTRUCTIONS
     assert "국내 상품의 구성이라고 쓰지 마세요" in etf_chat._INSTRUCTIONS
