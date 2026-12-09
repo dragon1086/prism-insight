@@ -58,6 +58,26 @@ def test_nport_parse_keeps_largest_exposures_and_checks_series():
     assert parse_nport(_NPORT, "S000099999") is None  # another series of the same trust
 
 
+def test_nport_swap_lines_named_na_use_their_title():
+    from prism_core.us_fund_holdings import parse_nport
+
+    xml = _NPORT.replace(b"<name>Swap on ICE Semiconductor Index</name>",
+                         b"<name>N/A</name><title>ICE SEMICONDUCTOR INDEX SWAP</title>")
+    assert ("ICE SEMICONDUCTOR INDEX SWAP", -12.25) in parse_nport(xml, "S000012345")["holdings"]
+
+
+def test_latest_nport_filing_is_read_from_the_html_list(monkeypatch):
+    from prism_core import us_fund_holdings
+
+    page = (b'<a href="/Archives/edgar/data/1424958/000119312526404435/0001193125-26-404435-index.htm">'
+            b'<a href="/Archives/edgar/data/1424958/000119312526287433/0001193125-26-287433-index.htm">')
+    seen = []
+    monkeypatch.setattr(us_fund_holdings, "_get", lambda url: seen.append(url) or page)
+    assert us_fund_holdings._latest_filing_dir("S000027920") == (
+        "https://www.sec.gov/Archives/edgar/data/1424958/000119312526404435")
+    assert "output=atom" not in seen[0]  # SEC answers 400 to the atom feed for series ids
+
+
 def test_us_facts_use_kis_master_and_sec_without_yahoo(monkeypatch):
     from prism_core import us_fund_holdings, us_market_data
 
