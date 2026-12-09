@@ -57,13 +57,21 @@ def kr_etf_facts(code: str, *, source=None) -> dict:
         "component_count": _num(quote.get("etf_cnfg_issu_cnt")),
         "expense_ratio": None,  # KIS quotes carry no fee field
         "holdings": [],
+        "holding_rows": [],  # every row KIS returns (about the top 30), with codes, for the ETF database
         "sectors": [],
+        "day_change": _num(quote.get("prdy_ctrt")),
+        "volume": _num(quote.get("acml_vol")),
+        "from_year_high": _num(quote.get("dryy_hgpr_vrss_prpr_rate")),
+        "listed_shares": _num(quote.get("lstn_stcn")),
+        "category": quote.get("etf_div_name") or None,
     }
     try:
         body = source._fetch(*_KR_COMPONENTS, {**params, "FID_COND_SCR_DIV_CODE": "11216"})
         rows = getattr(body, "output2", None) or []
-        facts["holdings"] = [(row.get("hts_kor_isnm") or row.get("stck_shrn_iscd"), _num(row.get("etf_cnfg_issu_rlim")))
-                             for row in rows if row.get("hts_kor_isnm") or row.get("stck_shrn_iscd")][:_TOP]
+        facts["holding_rows"] = [{"code": row.get("stck_shrn_iscd") or None, "name": row.get("hts_kor_isnm") or None,
+                                  "weight": _num(row.get("etf_cnfg_issu_rlim"))}
+                                 for row in rows if row.get("hts_kor_isnm") or row.get("stck_shrn_iscd")]
+        facts["holdings"] = [(row["name"] or row["code"], row["weight"]) for row in facts["holding_rows"][:_TOP]]
     except Exception as e:  # noqa: BLE001 - holdings are optional
         logger.warning("ETF holdings unavailable for %s: %s", code, type(e).__name__)
     return facts

@@ -43,6 +43,8 @@ class AgentSpec:
     mcp_servers: tuple = ()
     output_schema: Optional[type] = None
     params: LLMParams = field(default_factory=LLMParams)
+    # In-process function tools (openai-agents FunctionTool objects); backends without tool support ignore them.
+    tools: tuple = ()
 
 
 @dataclass
