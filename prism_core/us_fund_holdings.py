@@ -22,6 +22,8 @@ _TICKERS_URL = "https://www.sec.gov/files/company_tickers_mf.json"
 _SERIES_URL = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={series}&type=NPORT-P&count=10"
 
 
+# Rows kept per fund for reverse lookups: equal-weight theme funds hold 50-100 names (QTUM ~70).
+HOLDING_ROWS = 300
 # Broad-market funds list thousands of positions; their N-PORT XML runs to tens of megabytes.
 _NPORT_MAX_BYTES = 80_000_000
 
@@ -35,6 +37,12 @@ def _get(url: str, *, max_bytes: int | None = None, timeout: float = 15) -> byte
 def is_refusal(error: Exception) -> bool:
     """SEC refused or throttled us (stop all SEC work) rather than one filing failing."""
     return str(error) in ("http_403", "http_429")
+
+
+def is_transient(error: Exception) -> bool:
+    """A gateway error or timeout on one filing: worth retrying on the next run."""
+    text = str(error)
+    return isinstance(error, TimeoutError) or text.startswith("http_5") or "timed out" in text
 
 
 def _series_for(ticker: str):
@@ -83,7 +91,7 @@ def parse_nport(xml: bytes, series: str, top: int = 10) -> dict | None:
     except ValueError:
         net_assets = None
     return {"report_date": text(root, "repPdDate"), "net_assets": net_assets,
-            "holdings_count": len(holdings), "holdings": holdings[:top], "holding_rows": details[:max(top, 50)]}
+            "holdings_count": len(holdings), "holdings": holdings[:top], "holding_rows": details[:max(top, HOLDING_ROWS)]}
 
 
 def nport_holdings(ticker: str, *, series_table: dict | None = None) -> dict | None:

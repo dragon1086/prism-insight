@@ -306,7 +306,9 @@ def _roll_nport(rows, held, *, sec_max, sec_pause, nport, series_table) -> str:
             if us_fund_holdings.is_refusal(e):  # SEC refused or throttled: stop so a block is never extended
                 row["sec_checked_at"] = None
                 return f"sec stopped after {done}: {e}"
-            skipped += 1  # this filing only (too large, malformed ...); recheck in 30 days
+            skipped += 1  # this filing only; a gateway error or timeout retries next run, others in 30 days
+            if us_fund_holdings.is_transient(e):
+                row["sec_checked_at"] = None
             logger.warning("N-PORT skipped for %s: %s", row["code"], e)
             continue
         done += 1
