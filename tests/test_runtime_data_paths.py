@@ -159,11 +159,13 @@ def test_stock_update_default_writes_configured_runtime_file(
 
     monkeypatch.setenv("PRISM_STOCK_MAP_PATH", str(runtime_map))
     monkeypatch.setattr(update_stock_data, "fetch_kis_master_universe", lambda: {"005930": "삼성전자"})
+    monkeypatch.setattr(update_stock_data, "fetch_kis_master_etps", lambda: {"069500": "KODEX 200"})
 
     assert update_stock_data.update_stock_data()
     payload = json.loads(runtime_map.read_text(encoding="utf-8"))
     assert payload["code_to_name"] == {"005930": "삼성전자"}
     assert payload["name_to_code"] == {"삼성전자": "005930"}
+    assert payload["etp_code_to_name"] == {"069500": "KODEX 200"}
 
 
 def test_stock_update_missing_master_names_preserves_existing_map(tmp_path, monkeypatch):

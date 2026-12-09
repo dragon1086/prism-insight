@@ -62,13 +62,15 @@ def _configured_user_agent(config_path=None):
 def _validate_url(url: str, company_domains=()):
     parsed = urlsplit(url)
     paths = {'data.sec.gov': ('/submissions/CIK',),
-             'www.sec.gov': ('/Archives/edgar/data/', '/files/company_tickers.json'),
+             'www.sec.gov': ('/Archives/edgar/data/', '/files/company_tickers.json',
+                             '/files/company_tickers_mf.json', '/cgi-bin/browse-edgar'),
              'cdn.yahoofinance.com': ('/prod/sec-filings/',)}
     company_host = bool(parsed.hostname and any(parsed.hostname == domain or parsed.hostname.endswith('.' + domain)
                                                 for domain in company_domains))
     if (parsed.scheme != 'https' or (parsed.hostname not in paths and not company_host) or parsed.username
             or parsed.password or parsed.port not in (None, 443)
-            or (not company_host and (not parsed.path.startswith(paths[parsed.hostname]) or parsed.query))
+            or (not company_host and (not parsed.path.startswith(paths[parsed.hostname])
+                                      or (parsed.query and parsed.path != '/cgi-bin/browse-edgar')))
             or '\\' in url or '..' in parsed.path or (not company_host and '%' in parsed.path)):
         raise ValueError('untrusted_source_url')
     return parsed

@@ -27,6 +27,7 @@ from report_generator import (
     REPORT_FAILURE_MESSAGE,
     _is_cacheable_report,
     _is_deliverable_report,
+    generate_etf_report_response_sync,
     generate_report_response_sync,
     generate_us_report_response_sync,
     get_cached_report,
@@ -97,6 +98,7 @@ def generate_report(
     *,
     market: str = "kr",
     cache_only: bool = False,
+    etf: bool = False,
 ) -> ReportArtifact:
     """Return a cached report, or generate, persist and return a new one.
 
@@ -105,6 +107,7 @@ def generate_report(
     generation. On a cache miss, ``cache_only`` yields :data:`SKIPPED`.
     Standard KR reports require the current DART-depth cache contract. Evaluation
     callers using ``cache_only`` retain basic-cache reuse without new analysis.
+    ``etf`` builds the fund report instead (no filings, so no DART contract).
 
     Raises whatever the underlying generation backend raises; callers own the
     failure policy for their channel.
@@ -112,7 +115,7 @@ def generate_report(
 
     backend = _backend(market)
 
-    if market != 'us' and not cache_only:
+    if market != 'us' and not cache_only and not etf:
         cached = backend.get_cached(ticker, require_dart_depth=True)
     else:
         cached = backend.get_cached(ticker)
@@ -131,7 +134,10 @@ def generate_report(
         return ReportArtifact(status=SKIPPED)
 
     logger.info("Performing new analysis: %s - %s", ticker, company_name)
-    content = backend.generate(ticker, company_name)
+    if etf:
+        content = generate_etf_report_response_sync(market.upper(), ticker, company_name)
+    else:
+        content = backend.generate(ticker, company_name)
     if not _is_deliverable_report(content):
         return ReportArtifact(status=FAILED, content=backend.failure_message)
 

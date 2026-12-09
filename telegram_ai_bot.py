@@ -57,6 +57,7 @@ from cores.search_presets import search_preset
 from cores.market_facts_cache import daily_facts
 from cores.disclaimer_utils import strip_trailing_disclaimer as _strip_trailing_disclaimer
 from prism_core.runtime_paths import resolve_stock_map_read_path
+from prism_core.etf_report import is_us_etp
 from prism_core.ticker_resolver import resolve_ticker
 from telegram_moderation import CommunityModerator, community_notice
 from datetime import timedelta
@@ -500,6 +501,7 @@ class TelegramAIBot:
         # Initialize stock information
         self.stock_map = {}
         self.stock_name_map = {}
+        self.etp_map = {}
         self.load_stock_map()
 
         self.stop_event = asyncio.Event()
@@ -811,6 +813,7 @@ class TelegramAIBot:
                     data = json.load(f)
                     self.stock_map = data.get("code_to_name", {})
                     self.stock_name_map = data.get("name_to_code", {})
+                    self.etp_map = data.get("etp_code_to_name", {})
 
                 logger.info(f"Loaded {len(self.stock_map)} stock information entries")
             else:
@@ -1817,6 +1820,16 @@ class TelegramAIBot:
 
         # Process stock code or name
         stock_code, stock_name, error_message = await self.get_stock_code(user_input)
+        is_etf = False
+
+        if error_message:
+            etf_code, etf_name, etf_error = self.resolve_etf(user_input)
+            if not etf_error:
+                stock_code, stock_name, error_message, is_etf = etf_code, etf_name, None, True
+            elif (etf_code is None and "여러 개" in etf_error and "찾을 수 없습니다" in error_message
+                  and not re.fullmatch(r"[A-Za-z]{1,5}", user_input)):
+                # A brand like "KODEX 미국" lists its ETFs; short Latin input still falls through to US tickers.
+                error_message = etf_error
 
         if error_message:
             # A previous /report conversation can remain active when the user
@@ -1849,11 +1862,12 @@ class TelegramAIBot:
             company_name=stock_name,
             chat_id=chat_id,
             message_id=waiting_message.message_id,
-            user_id=user_id
+            user_id=user_id,
+            etf=is_etf,
         )
 
-        # Check if cached report exists
-        is_cached, cached_content, cached_file, cached_pdf = get_cached_report(stock_code, require_dart_depth=True)
+        # Check if cached report exists (an ETF report has no filing chapter to require)
+        is_cached, cached_content, cached_file, cached_pdf = get_cached_report(stock_code, require_dart_depth=not is_etf)
 
         if is_cached:
             logger.info(f"Found cached report: {cached_file}")
@@ -2306,6 +2320,14 @@ class TelegramAIBot:
         if update and update.effective_message:
             await update.effective_message.reply_text(user_msg)
 
+    def resolve_etf(self, stock_input):
+        """Match a Korean ETF/ETN by code (incl. 0192L0, Q500067) or name; same tuple as get_stock_code."""
+        etps = getattr(self, "etp_map", None) or {}
+        key = (stock_input or "").strip().upper()
+        if key in etps:
+            return key, etps[key], None
+        return resolve_ticker(stock_input, code_to_name=etps, name_to_code={name: code for code, name in etps.items()})
+
     async def get_stock_code(self, stock_input):
         """
         Convert stock name or code input to stock code
@@ -2709,7 +2731,8 @@ class TelegramAIBot:
             chat_id=chat_id,
             message_id=waiting_message.message_id,
             market_type="us",  # Explicitly mark as US stock
-            user_id=user_id
+            user_id=user_id,
+            etf=await asyncio.to_thread(is_us_etp, ticker),
         )
 
         # Check if cached US report exists

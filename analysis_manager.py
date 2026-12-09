@@ -22,7 +22,7 @@ class AnalysisRequest:
     def __init__(self, stock_code: str, company_name: str, chat_id: int = None,
                  avg_price: float = None, period: int = None, tone: str = None,
                  background: str = None, message_id: int = None, market_type: str = "kr",
-                 user_id: int = None):
+                 user_id: int = None, etf: bool = False):
         self.id = str(uuid.uuid4())
         self.stock_code = stock_code  # KR: stock code (6 digits), US: ticker symbol (AAPL, etc.)
         self.company_name = company_name
@@ -40,6 +40,7 @@ class AnalysisRequest:
         self.created_at = datetime.now()
         self.message_id = message_id  # Message ID for status updates
         self.market_type = market_type  # "kr" (Korea) or "us" (USA)
+        self.etf = etf  # ETF/ETN: fund report instead of the company report
 
 
 def start_background_worker(bot_instance):
@@ -69,6 +70,7 @@ def start_background_worker(bot_instance):
                         request.company_name,
                         market=request.market_type,
                         cache_only=is_evaluate,
+                        etf=getattr(request, "etf", False),
                     )
 
                     request.status = artifact.status
