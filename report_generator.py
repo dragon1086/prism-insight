@@ -833,11 +833,15 @@ if __name__ == "__main__":
 
 
 _ETF_CHILD = """
-import asyncio, json, sys
-market, code, name = sys.argv[1:4]
-from prism_core.etf_report import analyze_etf
+import asyncio, json, os, sys
+market, code, name, root = sys.argv[1:5]
 try:
-    result = {"success": True, "result": asyncio.run(analyze_etf(market, code, name))}
+    if market == "US":  # same import layout as the US company report child
+        sys.path.insert(0, os.path.join(root, "prism-us"))
+        from cores.us_etf_analysis import analyze_us_etf as run
+    else:
+        from prism_core.etf_report import analyze_kr_etf as run
+    result = {"success": True, "result": asyncio.run(run(code, name))}
 except Exception as e:
     result = {"success": False, "error": f"{type(e).__name__}: {e}"}
 print("RESULT_START"); print(json.dumps(result)); print("RESULT_END")
@@ -850,7 +854,7 @@ def generate_etf_report_response_sync(market: str, code: str, name: str) -> str 
     try:
         # Fixed interpreter and source; user values travel only as argv, no shell.
         process = subprocess.run(  # nosec B603  # nosemgrep
-            [sys.executable, "-c", _ETF_CHILD, market, code, name],
+            [sys.executable, "-c", _ETF_CHILD, market, code, name, project_root],
             capture_output=True, text=True, timeout=1200, cwd=project_root)
     except subprocess.TimeoutExpired:
         logger.error(f"ETF report timed out: {code}")

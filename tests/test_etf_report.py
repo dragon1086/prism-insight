@@ -99,37 +99,97 @@ def _frame(n=300):
     return pd.DataFrame({"Close": close, "High": [c + 1 for c in close], "Volume": [1000] * n}, index=index)
 
 
-def test_trend_and_rendered_facts_keep_unknowns_explicit():
+def test_trend_and_fact_tables_keep_unknowns_explicit():
     trend = etf_report.trend_facts(_frame())
     assert trend["ret_1y"] == pytest.approx((129.9 / (129.9 - 25.2) - 1) * 100)
     facts = {"currency": "KRW", "kind": "ETF", "multiple": 1.0, "holdings": [("삼성전자", 31.34)], "sectors": []}
-    text = etf_report.render_facts(facts, trend, None, "KOSPI200", None)
-    assert "| 총보수(연) | 확인 불가 |" in text
-    assert "| 삼성전자 | 31.34% |" in text
-    assert "**확인 불가**" in text  # regime unknown stays unknown
+    tables = etf_report.fact_tables(facts, trend, None, "KOSPI200", None)
+    assert "| 총보수(연) | 확인 불가 |" in tables["costs"]
+    assert "| 삼성전자 | 31.34% |" in tables["holdings"]
+    assert "**확인 불가**" in tables["market"]  # regime unknown stays unknown
+
+
+class FakeRG:
+    """Stands in for cores.report_generation (the US process passes its own loaded copy)."""
+
+    def __init__(self, text):
+        self.text, self.messages = text, []
+
+    class ReportAgent:
+        def __init__(self, name, instruction, server_names=()):
+            self.name, self.instruction = name, instruction
+
+    async def _generate_agent_text(self, agent, message, **kwargs):
+        self.messages.append(message)
+        return self.text
 
 
 @pytest.mark.asyncio
-async def test_analyze_etf_assembles_warning_body_facts_and_disclaimer(monkeypatch):
-    import cores.evaluation_frame as frame_module
+async def test_chapter_places_each_table_under_its_heading_and_keeps_house_numbering():
+    tables = {"overview": "| 항목 | 값 |\n|---|---|\n| 상품 구분 | ETF |", "holdings": "HOLDINGS",
+              "costs": "COSTS", "market": "MARKET"}
+    rg = FakeRG("## 엉뚱한 제목\n\n#### 상품 개요\n개요 해설입니다.\n\n#### 구성 종목 현황\n집중도 해설입니다.\n\n"
+                "#### 추종 지수와 시장 국면\n국면 해설입니다.")
+    chapter = await etf_report.write_etf_chapter("KODEX 200", "069500", "20261209", tables, "", rg)
+    assert chapter.startswith("### 2-1. ETF 구성·비용 분석") and "엉뚱한 제목" not in chapter
+    assert "#### 상품 개요\n\n| 항목 | 값 |" in chapter and "#### 구성 종목 현황\n\nHOLDINGS" in chapter
+    assert chapter.rstrip().endswith("#### 괴리율·비용·유동성 지표\n\nCOSTS")  # dropped heading is appended
+    assert "| 상품 구분 | ETF |" in rg.messages[0]  # the writer saw the same numbers
 
-    facts = {"currency": "USD", "kind": "ETF", "multiple": 3.0, "holdings": [], "sectors": [], "listed_shares": 1000}
-    monkeypatch.setattr(etf_report, "us_etf_facts", lambda code: facts)
+
+@pytest.mark.asyncio
+async def test_kr_etf_report_uses_company_writers_in_house_layout(monkeypatch):
+    import cores.agents as agents_module
+    import cores.data_prefetch as prefetch_module
+    import cores.evaluation_frame as frame_module
+    import cores.report_calendar as calendar_module
+    import cores.report_generation as rg
+    import cores.stock_chart as chart_module
+
+    quote = {"etf_trc_ert_mltp": "2.00", "etf_div_name": "ETF", "etf_rprs_bstp_kor_isnm": "KRX SK하이닉스 지수"}
+    real_facts = etf_report.kr_etf_facts
+    monkeypatch.setattr(etf_report, "kr_etf_facts", lambda code: real_facts(code, source=FakeKis(quote, [])))
+    monkeypatch.setattr(prefetch_module, "prefetch_kr_analysis_data", lambda *a: {})
+    monkeypatch.setattr(calendar_module, "calendar_context", lambda d: "")
+    monkeypatch.setattr(agents_module, "get_agent_directory", lambda *a, **k: {s: s for s in a[3]})
     monkeypatch.setattr(frame_module, "_daily", lambda market, symbol, days: _frame())
     monkeypatch.setattr(frame_module, "live_regime", lambda market: "sideways")
-    monkeypatch.setattr(etf_report, "_chart", lambda *a: None)
+    monkeypatch.setattr(chart_module, "get_chart_as_base64_html", lambda *a, **k: "<img/>")
+    seen = {}
 
-    async def write(*args):
-        return "# 제목 중복\n\n## 핵심 요약\n\n요약입니다.\n## 3. 괴리율·비용·유동성\n총보수는 연 0.75%입니다."
+    async def section(agent, section, *a):
+        return f"\n\n### 1-{1 if section == 'price_volume_analysis' else 2}. {section} 분석\n\n본문입니다."
 
-    monkeypatch.setattr(etf_report, "_write", write)
-    report = await etf_report.analyze_etf("US", "SOXL", "Direxion Daily Semiconductor Bull 3X Shares", "20261209")
-    assert report.startswith("# Direxion Daily Semiconductor Bull 3X Shares (SOXL) ETF 분석 보고서")
-    assert "3배 레버리지" in report and "## 핵심 요약" in report and "제목 중복" not in report
-    assert "**횡보장**" in report and "## 자료 (숫자 기준)" in report
-    assert "\n## 3. 괴리율·비용·유동성\n\n총보수는" in report  # heading not glued to Korean prose
-    assert "| 규모 추정 (상장주식수×최근 종가) | $129.9K |" not in report  # $ millions formatting below
-    assert "| 규모 추정 (상장주식수×최근 종가) | $0.1M |" in report and "| 최근 종가 | $129.90 |" in report
+    async def market(agent, section, *a):
+        return "\n\n### 4. 시장 분석\n\n시장 본문입니다."
+
+    async def chapter_text(agent, message, **k):
+        return "#### 상품 개요\n해설입니다."
+
+    async def strategy(reports, combined, *a, product_note=""):
+        seen["strategy"] = (product_note, "ETF_PROFILE" in combined)
+        return "\n\n### 5-1. 투자 전략 및 의견\n\n#### 핵심 투자 논리: 겉과 속\n\n논리입니다."
+
+    async def summary(reports, *a, product_note=""):
+        seen["summary"] = product_note
+        return "# RISE (0192L0) 분석 보고서\n\n## 핵심 요약\n\n**한 줄 결론** — 요약입니다."
+
+    monkeypatch.setattr(rg, "generate_report", section)
+    monkeypatch.setattr(rg, "generate_market_report", market)
+    monkeypatch.setattr(rg, "_generate_agent_text", chapter_text)
+    monkeypatch.setattr(rg, "generate_investment_strategy", strategy)
+    monkeypatch.setattr(rg, "generate_summary", summary)
+
+    report = await etf_report.analyze_kr_etf("0192L0", "RISE", "20261209")
+    order = [report.index(h) for h in ("## 핵심 요약", "## 1. 기술적 분석", "### 가격 및 거래량 차트",
+                                       "## 2. ETF 구성·비용 분석", "### 2-1. ETF 구성·비용 분석",
+                                       "## 3. 시장 분석", "### 3. 시장 분석", "## 4. 투자 전략",
+                                       "### 4-1. 투자 전략 및 의견")]
+    assert order == sorted(order) and "5-1." not in report and "### 4. 시장" not in report
+    assert "| 기간 | 이 상품 | KOSPI200" in report  # benchmark column for a non-benchmark product
+    assert report.startswith("# RISE (0192L0) ETF 분석 보고서") and "2배 레버리지" in report
+    assert "ETF·ETN 보고서입니다" in seen["summary"] and seen["strategy"][1]
+    assert "레버리지·인버스·ETN 상품" in seen["strategy"][0]
 
 
 def test_service_routes_etf_to_fund_report_without_filing_cache_rule(monkeypatch, tmp_path):
