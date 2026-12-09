@@ -35,6 +35,23 @@ _US_MASTER_URL = "https://new.real.download.dws.co.kr/common/master/{m}mst.cod.z
 _US_KIND = {"001": "ETF", "002": "ETN", "003": "ETC", "004": "기타 ETP", "005": "VIX ETF", "006": "VIX ETN"}
 _SEC_RECHECK_DAYS = 30
 
+# KR tracked-index name -> a US ETF on the same index that files N-PORT (unit trusts such as SPY, QQQ
+# and DIA file none). Only well-known pairs; a KR product's real holdings can still differ (hedging,
+# replication, cash), so answers label these as reference only.
+_INDEX_PROXIES = (
+    (re.compile(r"^sp500(index)?(tr|pr|totalreturn|pricereturn)?h?$"), "IVV"),
+    (re.compile(r"^nasdaq100(index)?(tr|pr|totalreturn|pricereturn)?h?$"), "QQQM"),
+    (re.compile(r"^phlxsemiconductor(sector)?(index)?(tr|pr|totalreturn|pricereturn)?h?$"), "SOXQ"),
+    (re.compile(r"^dowjonesusdividend100(index)?(pricereturn|totalreturn)?(index)?h?$"), "SCHD"),
+    (re.compile(r"^russell2000(index)?(tr|pr)?h?$"), "IWM"),
+)
+PROXY_TICKERS = frozenset(ticker for _, ticker in _INDEX_PROXIES)
+
+
+def index_proxy(index_name: str | None) -> str | None:
+    key = re.sub(r"[^a-z0-9]", "", (index_name or "").lower())
+    return next((ticker for pattern, ticker in _INDEX_PROXIES if pattern.match(key)), None)
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS etf (
     market TEXT NOT NULL,              -- 'KR' or 'US'
@@ -265,7 +282,8 @@ def _roll_nport(rows, held, *, sec_max, sec_pause, nport, series_table) -> str:
     now = datetime.now()
     due = [r for r in rows if not r.get("sec_checked_at")
            or (now - datetime.fromisoformat(r["sec_checked_at"])).days >= _SEC_RECHECK_DAYS]
-    due.sort(key=lambda r: (r.get("sec_checked_at") is not None, -(r.get("net_assets") or 0)))
+    # Same-index reference funds first, then never-checked, then largest.
+    due.sort(key=lambda r: (r["code"] not in PROXY_TICKERS, r.get("sec_checked_at") is not None, -(r.get("net_assets") or 0)))
     due = due[:sec_max]
     if not due:
         return "sec nothing due"
@@ -363,7 +381,18 @@ def profile(market: str, code: str, *, path: Path | None = None) -> dict | None:
         holdings = [dict(r) for r in conn.execute(
             "SELECT rank, name, code, weight_pct FROM holding WHERE market = ? AND etf_code = ? ORDER BY rank",
             (row["market"], row["code"]))]
-    return {**dict(row), "holdings": holdings}
+        result = {**dict(row), "holdings": holdings}
+        proxy = index_proxy(row["index_name"]) if row["market"] == "KR" and not holdings else None
+        if proxy:
+            ref = conn.execute("SELECT name, holdings_as_of FROM etf WHERE market = 'US' AND code = ?", (proxy,)).fetchone()
+            ref_holdings = [dict(r) for r in conn.execute(
+                "SELECT rank, name, weight_pct FROM holding WHERE market = 'US' AND etf_code = ? ORDER BY rank LIMIT 15",
+                (proxy,))]
+            if ref and ref_holdings:
+                result["same_index_us_etf"] = {
+                    "code": proxy, "name": ref["name"], "holdings_as_of": ref["holdings_as_of"], "holdings": ref_holdings,
+                    "note": "같은 지수를 따르는 미국 ETF의 SEC 공시 구성입니다. 이 국내 상품의 실제 구성과 다를 수 있습니다."}
+    return result
 
 
 def holders(stock: str, market: str = "ALL", min_weight: float = 0.0, limit: int = 25,

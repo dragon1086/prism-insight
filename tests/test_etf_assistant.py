@@ -131,10 +131,51 @@ def test_us_sync_uses_kis_masters_and_stops_at_the_first_sec_refusal(store, monk
     assert sqqq["net_assets_basis"] == "상장주식수×전일 종가 추정"
 
 
+@pytest.mark.parametrize("index_name,expected", [
+    ("S&P 500", "IVV"), ("NASDAQ 100", "QQQM"), ("PHLX Semiconductor Sector Index", "SOXQ"),
+    ("Dow Jones U.S. Dividend 100 Price Return Index", "SCHD"), ("S&P 500 Top 10", None),
+    ("KEDI 미국양자컴퓨팅 TOP10(PR)", None), (None, None),
+])
+def test_index_proxy_only_maps_well_known_indices(index_name, expected):
+    assert db.index_proxy(index_name) == expected
+
+
+def test_kr_product_without_holdings_gets_labelled_same_index_reference(store):
+    conn = db.connect(store)
+    db.replace_market(conn, "KR", [
+        {"market": "KR", "code": "133690", "name": "TIGER 미국나스닥100", "index_name": "NASDAQ 100", "currency": "KRW"},
+        {"market": "KR", "code": "069500", "name": "KODEX 200", "index_name": "KOSPI200", "currency": "KRW"},
+    ], {"069500": [{"name": "삼성전자", "code": "005930", "weight": 31.3}]}, started_at="t", failed=0)
+    db.replace_market(conn, "US", [
+        {"market": "US", "code": "QQQM", "name": "INVESCO NASDAQ 100", "currency": "USD", "holdings_as_of": "2026-09-30"},
+    ], {"QQQM": [{"name": "NVIDIA Corp", "weight": 9.1}, {"name": "Apple Inc", "weight": 8.2}]}, started_at="t", failed=0)
+    conn.close()
+    ref = db.profile("KR", "133690")["same_index_us_etf"]
+    assert ref["code"] == "QQQM" and ref["holdings"][0]["name"] == "NVIDIA Corp" and "다를 수 있습니다" in ref["note"]
+    assert "same_index_us_etf" not in db.profile("KR", "069500")  # has its own holdings
+
+
+def test_sec_roll_refreshes_same_index_reference_funds_first():
+    rows = [{"code": "VOO", "net_assets": 9e11, "sec_checked_at": None},
+            {"code": "SOXQ", "net_assets": 5e8, "sec_checked_at": None}]
+    seen = []
+    note = db._roll_nport(rows, {}, sec_max=1, sec_pause=0, nport=lambda s: seen.append(s) or None,
+                          series_table=lambda: {"VOO": "S1", "SOXQ": "S2"})
+    assert seen == ["S2"] and note == "sec refreshed 1/1"
+
+
+def test_prompt_starts_with_facts_not_limits():
+    assert "확인된 사실로 답을 시작하세요" in etf_chat._INSTRUCTIONS
+    assert "국내 상품의 구성이라고 쓰지 마세요" in etf_chat._INSTRUCTIONS
+
+
 def test_help_and_footer_state_limits_and_responsibility():
     for text in (etf_chat.ETF_HELP, etf_chat.ETF_FOOTER):
         assert "상위 약 30개" in text and "SEC" in text and "투자 판단과 책임은 본인" in text
     assert etf_chat.ETF_HELP.count("• ") >= 15  # plenty of examples
+    footer = etf_chat.ETF_FOOTER
+    assert "데이터 출처와 한계" in footer and "• 국내: 한국투자증권" in footer and "• 미국: 한국투자증권" in footer
+    assert "N-PORT" in footer and len(footer) < 450  # brief
     assert "사고팔라는 판단" in etf_chat._INSTRUCTIONS and "목표가" in etf_chat._INSTRUCTIONS
 
 
