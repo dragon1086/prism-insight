@@ -536,8 +536,8 @@ def trigger_morning_value_to_cap_ratio(trade_date: str, snapshot: pd.DataFrame,
     """
     [Morning Trigger 3] Value-to-Cap Ratio Top (Concentrated Capital Inflow)
     - Absolute criteria: Min trading value $50M
-    - Composite score: Trading value ratio (50%) + Absolute value (30%) + Intraday change (20%)
-    - Secondary filter: Only rising stocks
+    - Composite score: Trading value ratio (70%) + Intraday change (30%)
+    - Secondary filter: Only rising stocks at or above the previous close
     """
     logger.info("Value-to-Cap ratio analysis started")
 
@@ -592,20 +592,24 @@ def trigger_morning_value_to_cap_ratio(trade_date: str, snapshot: pd.DataFrame,
         merged["DailyChange"] = ((merged["Close"] - prev["Close"]) / prev["Close"]) * 100
         merged["IsRising"] = merged["Close"] > merged["Open"]
 
+        # Same distribution-day rule as volume surge and the KR mirror (#878).
+        _drop_below_previous_close(merged, trade_date, "morning_value_to_cap")
         # v1.16.6: Max change rate filter (20%)
-        merged = merged[merged["DailyChange"] <= 20.0]
+        merged = merged[(merged["DailyChange"] >= 0.0) & (merged["DailyChange"] <= 20.0)]
+        if merged.empty:
+            return pd.DataFrame()
 
         # Composite score
-        for col in ["ValueCapRatio", "Amount", "IntradayChange"]:
+        for col in ["ValueCapRatio", "IntradayChange"]:
             col_max = merged[col].max()
             col_min = merged[col].min()
             col_range = col_max - col_min if col_max > col_min else 1
             merged[f"{col}_norm"] = (merged[col] - col_min) / col_range
 
+        # No absolute trade-value term (KR mirror: mega caps topped this ratio trigger, 2026-12-09).
         merged["CompositeScore"] = (
-            merged["ValueCapRatio_norm"] * 0.5 +
-            merged["Amount_norm"] * 0.3 +
-            merged["IntradayChange_norm"] * 0.2
+            merged["ValueCapRatio_norm"] * 0.7 +
+            merged["IntradayChange_norm"] * 0.3
         )
 
         # Capacity fill must return up to ``top_n`` usable rows, not take a

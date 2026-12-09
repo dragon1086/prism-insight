@@ -588,7 +588,7 @@ def trigger_morning_value_to_cap_ratio(trade_date: str, snapshot: pd.DataFrame, 
     """
     [Morning Trigger 3] Top stocks with concentrated fund inflow vs market cap
     - Absolute criteria: Minimum trade value 500M KRW or more
-    - Composite score: Trade value ratio (50%) + Absolute trade value (30%) + Intraday change (20%)
+    - Composite score: Trade value ratio (70%) + Intraday change (30%)
     - Secondary filtering: Select only rising stocks (current price > opening price)
     """
     logger.info("Starting analysis of top stocks with concentrated fund inflow vs market cap")
@@ -662,8 +662,10 @@ def trigger_morning_value_to_cap_ratio(trade_date: str, snapshot: pd.DataFrame, 
         merged["prev_day_change_rate"] = ((merged["Close"] - prev["Close"]) / prev["Close"]) * 100  # Same as brokerage app
         merged["is_rising"] = merged["Close"] > merged["Open"]
 
+        # A bounce off a down open is still below yesterday's close: distribution, not inflow (#878).
+        _drop_below_previous_close(merged, trade_date, "morning_value_to_cap", "prev_day_change_rate")
         # #289: Change rate upper limit unified to 15% (was 20%) — align secondary triggers with primary
-        merged = merged[merged["prev_day_change_rate"] <= 15.0]
+        merged = merged[(merged["prev_day_change_rate"] >= 0.0) & (merged["prev_day_change_rate"] <= 15.0)]
         if merged.empty:
             logger.warning("No stocks after change rate upper limit filtering")
             return pd.DataFrame()
@@ -679,17 +681,18 @@ def trigger_morning_value_to_cap_ratio(trade_date: str, snapshot: pd.DataFrame, 
         # Calculate composite score
         if not merged.empty:
             # Normalize each indicator
-            for col in ["trade_value_ratio", "Amount", "intraday_change_rate"]:
+            for col in ["trade_value_ratio", "intraday_change_rate"]:
                 col_max = merged[col].max()
                 col_min = merged[col].min()
                 col_range = col_max - col_min if col_max > col_min else 1
                 merged[f"{col}_norm"] = (merged[col] - col_min) / col_range
 
             # Calculate composite score
+            # No absolute trade-value term: mega caps topped this ratio trigger at a 0.06% ratio
+            # (SK hynix 2026-12-09); the 10B KRW floor already covers liquidity.
             merged["composite_score"] = (
-                    merged["trade_value_ratio_norm"] * 0.5 +
-                    merged["Amount_norm"] * 0.3 +
-                    merged["intraday_change_rate_norm"] * 0.2
+                    merged["trade_value_ratio_norm"] * 0.7 +
+                    merged["intraday_change_rate_norm"] * 0.3
             )
 
             # Select top stocks
