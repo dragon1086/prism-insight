@@ -112,6 +112,18 @@ def test_deceptive_bull_gates_20261206(monkeypatch):
     assert '"narrow_bull_first_buy"' in text and '"extended_bull_first_buy"' in text, WHY
 
 
+def test_bear_rally_first_buy_20261209(monkeypatch):
+    """US regular first buy refused after a bull-labelled session while the S&P 500 200-session average is lower
+    than 20 sessions earlier (engine twin: full-ops BRG178="r" on the US baseline)."""
+    from cores import buy_gate
+    from prism_core import deceptive_bull
+    monkeypatch.delenv("BUY_GATE_BEAR_RALLY_MARKETS", raising=False)
+    assert buy_gate.bear_rally_markets() == {"US"}, WHY
+    assert (deceptive_bull.LONG_BEAR_MA_SESSIONS, deceptive_bull.LONG_BEAR_SLOPE_SESSIONS) == (200, 20), WHY
+    assert deceptive_bull.BULL == {"strong_bull", "moderate_bull"}, WHY
+    assert '"bear_rally_first_buy"' in (ROOT / "cores" / "buy_gate.py").read_text(encoding="utf-8"), WHY
+
+
 def test_leader_first_buy_20261207(monkeypatch):
     """KR regular first buy of a top-2 KOSPI market-cap name: first leg x2, adds unchanged, row cost cap 2 slots."""
     from prism_core import leader_first_buy

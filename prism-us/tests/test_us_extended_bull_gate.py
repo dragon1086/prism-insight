@@ -25,7 +25,7 @@ SCENARIO = {"decision": "entry", "buy_score": 8, "min_score": 5, "entry_price": 
 @pytest.fixture(autouse=True)
 def _defaults(monkeypatch):
     for name in ("BUY_GATE_EXTENDED_BULL_MARKETS", "BUY_GATE_EXTENDED_BULL_MIN_RETURN",
-                 "BUY_GATE_SIDEWAYS_FROM_BULL_MARKETS"):
+                 "BUY_GATE_SIDEWAYS_FROM_BULL_MARKETS", "BUY_GATE_BEAR_RALLY_MARKETS"):
         monkeypatch.delenv(name, raising=False)
 
 
@@ -116,6 +116,47 @@ def test_us_wrapper_failure_stays_unknown_and_the_limit_is_configurable(monkeypa
     result = _agent(monkeypatch, lambda: _labels("strong_bull", gain=0.09))._evaluate_production_buy_gate(
         SCENARIO, 100, score_override=8)
     assert result["allowed"] and result["extended_bull"] is False
+
+
+# ---------------------------------------------------------------- bear-rally first buy (gate, 2026-12-09)
+
+def test_us_wrapper_bear_rally_shares_the_label_fetch(monkeypatch):
+    calls = []
+    falling = [300 - 0.5 * i for i in range(221)]          # 200-session average lower than 20 sessions earlier
+
+    def labels():
+        calls.append(1)
+        out = D.SessionLabels(["sideways", "moderate_bull"])
+        out.last_session, out.index_closes = DAYS[-2].date(), falling
+        return out
+    agent = _agent(monkeypatch, labels)
+    blocked = agent._evaluate_production_buy_gate(SCENARIO, 100, score_override=8)
+    assert not blocked["allowed"] and {f["code"] for f in blocked["hard_findings"]} == {"bear_rally_first_buy"}
+    assert blocked["bear_rally"] is True and blocked["index_ma200_change_20"] < 0
+    assert blocked["extended_bull"] is False                # the same closes are down over 120 sessions
+    assert agent._evaluate_production_buy_gate(SCENARIO, 100, score_override=8, is_add=True)["allowed"]
+    monkeypatch.setenv("BUY_GATE_BEAR_RALLY_MARKETS", "")
+    off = agent._evaluate_production_buy_gate(SCENARIO, 100, score_override=8)
+    assert off["allowed"] and off["bear_rally"] is True     # switched off: still recorded
+    assert calls == [1]                                     # one fetch for every first-buy gate
+
+
+def _with_closes(closes, label):
+    out = D.SessionLabels([label])
+    out.last_session, out.index_closes = DAYS[-2].date(), closes
+    return out
+
+
+@pytest.mark.parametrize("labels,flag", [
+    (_labels("moderate_bull", gain=0.20), None),           # 121 closes: no 200-session average yet
+    (_with_closes([200 + 0.5 * i for i in range(221)], "moderate_bull"), False),   # the average is rising
+    (_with_closes([300 - 0.5 * i for i in range(221)], "sideways"), False),        # not a bull label
+    (["moderate_bull"], None),                             # a plain label list carries no closes
+])
+def test_us_wrapper_bear_rally_unknown_or_rising_does_not_block(monkeypatch, labels, flag):
+    monkeypatch.setenv("BUY_GATE_EXTENDED_BULL_MARKETS", "")    # these rising closes are also 'extended' (12/6 gate)
+    result = _agent(monkeypatch, lambda: labels)._evaluate_production_buy_gate(SCENARIO, 100, score_override=8)
+    assert result["allowed"] and result["bear_rally"] is flag
 
 
 # ---------------------------------------------------------------- long-bear first buy (size rule, not a gate)

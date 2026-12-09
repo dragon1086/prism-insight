@@ -2905,6 +2905,29 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
         self._extended_bull_cache = state
         return state
 
+    def _bear_rally_state(self, gate_module) -> Dict[str, Any]:
+        """Previous US session a bull label while the S&P 500 200-session average is falling (buy gate), once per
+        process from the same label fetch; None = unknown."""
+        if getattr(self, "_no_order_effects", None) is not None:
+            return {}   # the isolated runtime registers no label history
+        cached = getattr(self, "_bear_rally_cache", None)
+        if cached is not None:
+            return cached
+        state = {"bear_rally": None, "index_ma200_change_20": None}
+        try:
+            if "US" in gate_module.bear_rally_markets():
+                from prism_core.deceptive_bull import bear_rally, long_bear_measures
+                labels = self._regime_labels_before()
+                closes = getattr(labels, "index_closes", None)
+                state = {"bear_rally": bear_rally(labels[-1] if labels else None, closes),
+                         "index_ma200_change_20": long_bear_measures(closes)[1]}
+        except Exception as exc:  # noqa: BLE001 - unknown stays unknown and does not block
+            logger.warning("[BUY_GATE][US] bear-rally inputs unavailable: %s", type(exc).__name__)
+        logger.info("[BUY_GATE][US] bear_rally=%s index_ma200_change_20=%s",
+                    state["bear_rally"], state["index_ma200_change_20"])
+        self._bear_rally_cache = state
+        return state
+
     def _long_bear_first_buy_input(self) -> Optional[Dict[str, Any]]:
         """Index reading for prism_core.micro_split_live.long_bear_first_size, once per process: the S&P 500 of the
         previous US session below its falling 200-session average. None when the switch or micro-split LIVE is off
@@ -3011,6 +3034,7 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                 market="US",
                 sideways_from_bull=self._sideways_from_bull_flag(_gate),
                 **self._extended_bull_state(_gate),
+                **self._bear_rally_state(_gate),
             )
             if result.get("score_policy"):
                 logger.info("[ENTRY_SCORE_POLICY][US] regime=%s pulse=%s policy=%s", computed_regime, pulse, result["score_policy"])
@@ -4793,6 +4817,8 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                         "sideways_from_bull": _buy_gate.get("sideways_from_bull"),
                         "extended_bull": _buy_gate.get("extended_bull"),
                         "index_return_120d": _buy_gate.get("index_return_120d"),
+                        "bear_rally": _buy_gate.get("bear_rally"),
+                        "index_ma200_change_20": _buy_gate.get("index_ma200_change_20"),
                         "cooldown_blocked": bool(_cd_block),
                         "sector_diverse": bool(sector_diverse),
                         "rebound_pilot": bool(rebound_pilot),

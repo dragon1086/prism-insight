@@ -11,9 +11,9 @@ from prism_core import deceptive_bull as D
 from prism_core import market_breadth as B
 from prism_core import skip_reasons as SR
 
-NARROW, EXTENDED = "narrow_bull_first_buy", "extended_bull_first_buy"
+NARROW, EXTENDED, BEAR_RALLY = "narrow_bull_first_buy", "extended_bull_first_buy", "bear_rally_first_buy"
 SWITCHES = ("BUY_GATE_NARROW_BULL_MARKETS", "BUY_GATE_EXTENDED_BULL_MARKETS", "BUY_GATE_SIDEWAYS_FROM_BULL_MARKETS",
-            "BUY_GATE_NARROW_BULL_MAX_BREADTH", "BUY_GATE_EXTENDED_BULL_MIN_RETURN")
+            "BUY_GATE_NARROW_BULL_MAX_BREADTH", "BUY_GATE_EXTENDED_BULL_MIN_RETURN", "BUY_GATE_BEAR_RALLY_MARKETS")
 
 
 @pytest.fixture(autouse=True)
@@ -203,3 +203,71 @@ def test_kr_wrapper_failures_stay_unknown_and_the_switch_skips_the_work(monkeypa
                     {"2026-12-03": {"share": 0.40}})
     result = off._evaluate_production_buy_gate(dict(_SCENARIO), 100, score_override=8)
     assert result["allowed"] and result["narrow_bull"] is None and calls == []
+
+
+# ---------------------------------------------------------------- bear-rally first buy (US, 2026-12-09)
+
+def _trend(step, n=221, start=300.0):
+    """n closes moving by ``step`` a session: step < 0 makes the 200-session average lower than 20 sessions earlier."""
+    return [start + step * i for i in range(n)]
+
+
+@pytest.mark.parametrize("label,closes,expected", [
+    ("moderate_bull", _trend(-0.5), True),            # a rally label inside a falling long-term trend
+    ("strong_bull", _trend(-0.5)[:-1] + [400.0], True),  # however far the last close jumps above the average
+    ("moderate_bull", _trend(+0.5), False),           # the average is rising: an ordinary bull session
+    ("sideways", _trend(-0.5), False),                # not a bull label (the long-bear size rule covers the rest)
+    ("moderate_bear", _trend(-0.5), False),
+    (None, _trend(-0.5), None),
+    ("moderate_bull", _trend(-0.5, 220), None),       # 220 closes: no average 20 sessions earlier
+    ("moderate_bull", None, None),
+])
+def test_bear_rally(label, closes, expected):
+    assert D.bear_rally(label, closes) is expected
+
+
+def test_bear_rally_reads_the_same_measures_as_the_long_bear_size_rule():
+    flat_then_down = [100.0] * 20 + [100.0] * 200 + [99.0]
+    gap, slope = D.long_bear_measures(flat_then_down)
+    assert slope < 0 and D.bear_rally("moderate_bull", flat_then_down) is True
+    level = [100.0] * 221
+    assert D.long_bear_measures(level)[1] == 0 and D.bear_rally("moderate_bull", level) is False   # flat is not falling
+
+
+def test_bear_rally_gate_blocks_only_regular_us_first_buys(monkeypatch):
+    rally = {"bear_rally": True, "index_ma200_change_20": -0.004}
+    plain = _gate(market="US")
+    blocked = _gate(market="US", **rally)
+    assert plain["allowed"] and plain["bear_rally"] is None and plain["index_ma200_change_20"] is None
+    assert not blocked["allowed"] and _codes(blocked) == {BEAR_RALLY}
+    assert blocked["bear_rally"] is True and blocked["index_ma200_change_20"] == -0.004
+    assert [f for f in blocked["findings"] if f["code"] != BEAR_RALLY] == plain["findings"]
+    for extra in ({"is_add": True}, {"score_exempt": True, "t1_exempt": True}):
+        assert _gate(market="US", **rally, **extra)["allowed"]            # adds and rule-approved re-entries
+    assert _gate(market="KR", **rally)["allowed"]                         # default switch: US only
+    for unknown in (False, None):
+        result = _gate(market="US", bear_rally=unknown, index_ma200_change_20=None)
+        assert result["allowed"] and result["bear_rally"] is unknown
+    numbers = SR.gate_numbers(blocked)
+    assert numbers["bear_rally"] is True and numbers["index_ma200_change_20"] == -0.004
+    assert BEAR_RALLY in numbers["gate_hard_codes"]
+    assert SR.decision_fields(ai_entry=True, gate=blocked)["skip_reason_codes"] == ["DETERMINISTIC_GATE"]
+    # next to the 12/6 extended-bull gate both are recorded; either alone refuses
+    assert _codes(_gate(market="US", extended_bull=True, index_return_120d=0.09, **rally)) == {EXTENDED, BEAR_RALLY}
+    monkeypatch.setenv("BUY_GATE_BEAR_RALLY_MARKETS", "")
+    off = _gate(market="US", **rally)
+    assert off["allowed"] and off["bear_rally"] is True                   # switched off: recorded, never a block
+
+
+def test_bear_rally_rejected_and_retained_examples():
+    """A February-2023-like session (bull label, 200-session average still falling) is refused; a June-2023-like
+    session (bull label, average turned up) keeps its buy."""
+    falling = _trend(-0.3)
+    rising = _trend(-0.3, 100) + [270.0 + 2.0 * k for k in range(1, 122)]    # the turn came months ago
+    assert D.long_bear_measures(rising)[1] > 0
+    refused = _gate(market="US", bear_rally=D.bear_rally("moderate_bull", falling),
+                    index_ma200_change_20=D.long_bear_measures(falling)[1])
+    kept = _gate(market="US", bear_rally=D.bear_rally("moderate_bull", rising),
+                 index_ma200_change_20=D.long_bear_measures(rising)[1])
+    assert not refused["allowed"] and _codes(refused) == {BEAR_RALLY}
+    assert kept["allowed"] and kept["bear_rally"] is False

@@ -424,6 +424,8 @@ FEATURES = [
      _decide_first_buy_pause("BUY_GATE_NARROW_BULL_MARKETS", "KR", "run_market_breadth.py")),
     ("extended_bull_first_buy", "늦은 강세 정규 첫 매수 쉼 (US 지수 120일 수익률)",
      _decide_first_buy_pause("BUY_GATE_EXTENDED_BULL_MARKETS", "US")),
+    ("bear_rally_first_buy", "약세장 속 반등 정규 첫 매수 쉼 (US, 200일선 하락 중 강세 라벨)",
+     _decide_first_buy_pause("BUY_GATE_BEAR_RALLY_MARKETS", "US")),
     ("leader_first_buy", "코스피 시가총액 1~2위 정규 첫 매수 2배 (KR, 종목 상한 2칸)",
      _decide_first_buy_pause("LEADER_FIRST_BUY_MARKETS", "KR")),
     ("long_bear_first_buy", "내려가는 200일선 아래 정규 첫 매수 절반 (US, S&P500 지수)",
