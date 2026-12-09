@@ -57,6 +57,7 @@ from cores.search_presets import search_preset
 from cores.market_facts_cache import daily_facts
 from cores.disclaimer_utils import strip_trailing_disclaimer as _strip_trailing_disclaimer
 from prism_core.runtime_paths import resolve_stock_map_read_path
+from prism_core.etf_report import is_us_etp
 from prism_core.ticker_resolver import resolve_ticker
 from telegram_moderation import CommunityModerator, community_notice
 from datetime import timedelta
@@ -2392,7 +2393,7 @@ class TelegramAIBot:
                 )
 
             # Save to cache
-            self._us_ticker_cache[ticker] = {'name': company_name, 'etf': info.get('quoteType') == 'ETF'}
+            self._us_ticker_cache[ticker] = {'name': company_name}
             logger.info(f"US ticker validation successful: {ticker} -> {company_name}")
 
             return ticker, company_name, None
@@ -2731,7 +2732,7 @@ class TelegramAIBot:
             message_id=waiting_message.message_id,
             market_type="us",  # Explicitly mark as US stock
             user_id=user_id,
-            etf=self._us_ticker_cache.get(ticker, {}).get('etf', False),
+            etf=await asyncio.to_thread(is_us_etp, ticker),
         )
 
         # Check if cached US report exists

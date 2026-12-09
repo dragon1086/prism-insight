@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime
 
 logger = logging.getLogger(__name__)
 
@@ -22,10 +22,6 @@ _TOP = 10
 # KR benchmark: KODEX 200 stands in for KOSPI 200 so both sides use the same daily source.
 _BENCHMARK = {"KR": ("069500", "KOSPI200(KODEX 200 기준)"), "US": ("SPY", "S&P 500(SPY 기준)")}
 UNKNOWN = "확인 불가"
-_SECTOR_KO = {"technology": "정보기술", "healthcare": "헬스케어", "financial_services": "금융",
-              "consumer_cyclical": "경기소비재", "consumer_defensive": "필수소비재", "communication_services": "커뮤니케이션",
-              "industrials": "산업재", "energy": "에너지", "utilities": "유틸리티", "realestate": "부동산",
-              "basic_materials": "소재"}
 
 
 def _num(value):
@@ -73,62 +69,47 @@ def kr_etf_facts(code: str, *, source=None) -> dict:
     return facts
 
 
-def _us_multiple(name: str, category: str):
-    text = f"{name} {category}"
-    match = re.search(r"\b(\d(?:\.\d)?)[xX]\b", text)
-    if match:
-        multiple = float(match.group(1))
-    elif "UltraPro" in text:
-        multiple = 3.0
-    elif "Ultra" in text:
-        multiple = 2.0
-    else:
-        multiple = 1.0
-    inverse = "Inverse" in category or re.search(r"\b(Short|Bear|Inverse)\b", name) is not None
-    return -multiple if inverse else multiple
+def is_us_etp(ticker: str) -> bool:
+    """KIS lists a tracking multiple only for ETPs (0 for an ordinary share); unknown stays a stock."""
+    try:
+        from prism_core import us_market_data
+
+        return bool(_num(us_market_data.product_info(ticker).get("etp_chas_erng_rt_dbnb")))
+    except Exception as e:  # noqa: BLE001 - the company report remains the default
+        logger.warning("US ETP check unavailable for %s: %s", ticker, type(e).__name__)
+        return False
 
 
 def us_etf_facts(ticker: str) -> dict:
-    """yfinance fund profile; the premium compares NAV with the same session's close."""
-    import yfinance as yf
+    """KIS product master plus the latest SEC N-PORT holdings (no unlicensed sources)."""
+    from prism_core import us_market_data
+    from prism_core.us_fund_holdings import nport_holdings
 
-    stock = yf.Ticker(ticker)
-    info = stock.info or {}
-    name, category = info.get("longName") or info.get("shortName") or ticker, info.get("category") or ""
-    nav, close = _num(info.get("navPrice")), _num(info.get("previousClose"))
-    inception = info.get("fundInceptionDate")
-    facts = {
+    info = us_market_data.product_info(ticker)
+    shares = _num(info.get("lstg_stck_num"))
+    nport = nport_holdings(ticker) or {}
+    report_date = nport.get("report_date")
+    return {
         "currency": "USD",
         "kind": "ETF",
-        "price": close,
-        "price_label": "NAV 기준일 종가",
-        "nav": nav,
-        "premium": (close / nav - 1) * 100 if close and nav else None,
+        "price": None,  # filled from the daily bars by analyze_etf
+        "nav": None,
+        "premium": None,
         "tracking_error": None,
-        "net_assets": _num(info.get("totalAssets")),
-        "multiple": _us_multiple(name, category),
-        "index": category or None,
-        "manager": info.get("fundFamily") or None,
-        "listed": datetime.fromtimestamp(inception, timezone.utc).strftime("%Y%m%d") if inception else None,
+        "net_assets": nport.get("net_assets"),
+        "net_assets_label": f"순자산 규모 (SEC 공시 {report_date} 기준)" if report_date else None,
+        "listed_shares": shares,
+        "multiple": _num(info.get("etp_chas_erng_rt_dbnb")),
+        "index": None,
+        "manager": None,
+        "listed": None,
         "maturity": None,
-        "component_count": None,
-        "expense_ratio": _num(info.get("netExpenseRatio")),  # already a percentage
-        "holdings": [],
+        "component_count": nport.get("holdings_count"),
+        "expense_ratio": None,
+        "holdings": nport.get("holdings") or [],
+        "holdings_label": f"SEC N-PORT 공시, {report_date} 기준" if report_date else None,
         "sectors": [],
-        "description": "",
     }
-    try:
-        funds = stock.funds_data
-        top = funds.top_holdings
-        if top is not None:
-            facts["holdings"] = [(f"{row['Name']} ({symbol})", _num(row["Holding Percent"]) * 100)
-                                 for symbol, row in top.head(_TOP).iterrows() if _num(row["Holding Percent"])]
-        facts["sectors"] = sorted(((_SECTOR_KO.get(k, k), v * 100) for k, v in (funds.sector_weightings or {}).items() if v),
-                                  key=lambda item: -item[1])[:6]
-        facts["description"] = (funds.description or "")[:800]
-    except Exception as e:  # noqa: BLE001 - holdings are optional
-        logger.warning("ETF holdings unavailable for %s: %s", ticker, type(e).__name__)
-    return facts
 
 
 def derivative_warning(name: str, facts: dict) -> str:
@@ -204,7 +185,7 @@ def render_facts(facts: dict, trend: dict | None, benchmark: dict | None, benchm
         ("추종 지수·분류", facts.get("index") or UNKNOWN),
         ("추종 배수", f"{multiple:g}배" if multiple is not None else UNKNOWN),
         ("상장일", f"{listed[:4]}.{listed[4:6]}.{listed[6:8]}" if listed and len(listed) >= 8 else UNKNOWN),
-        ("순자산 규모", _money(facts.get("net_assets"), cur)),
+        (facts.get("net_assets_label") or "순자산 규모", _money(facts.get("net_assets"), cur)),
         ("총보수(연)", _pct(facts.get("expense_ratio"), signed=False)),
         (facts.get("price_label", "현재가"), _price(facts.get("price"), cur)),
         ("순자산가치(NAV)", _price(facts.get("nav"), cur)),
@@ -216,7 +197,8 @@ def render_facts(facts: dict, trend: dict | None, benchmark: dict | None, benchm
         rows.append(("만기일", facts["maturity"]))
     out = ["### 상품 기본 정보", "", "| 항목 | 값 |", "|---|---|"] + [f"| {k} | {v} |" for k, v in rows]
     if facts.get("holdings"):
-        out += ["", f"### 상위 구성 종목 (최대 {_TOP}개)", "", "| 종목 | 비중 |", "|---|---|"]
+        basis = f", {facts['holdings_label']}" if facts.get("holdings_label") else ""
+        out += ["", f"### 상위 구성 종목 (최대 {_TOP}개{basis})", "", "| 종목 | 비중 |", "|---|---|"]
         out += [f"| {name} | {_pct(weight, signed=False)} |" for name, weight in facts["holdings"]]
     if facts.get("sectors"):
         out += ["", "### 업종 비중", "", "| 업종 | 비중 |", "|---|---|"]
@@ -256,12 +238,11 @@ _WRITER_INSTRUCTION = """당신은 개인 투자자에게 ETF·ETN을 설명하�
 ## 5. 투자 포인트와 위험"""
 
 
-async def _write(name: str, code: str, reference_date: str, facts_md: str, warning: str, description: str) -> str:
+async def _write(name: str, code: str, reference_date: str, facts_md: str, warning: str) -> str:
     from cores.agents.report_agent import ReportAgent
     from cores.report_generation import _generate_agent_text
 
     message = (f"상품: {name} ({code}), 기준일 {reference_date}\n\n<facts>\n{facts_md}\n"
-               + (f"\n운용사 상품 설명(영문 원문, 참고용):\n{description}\n" if description else "")
                + (f"\n파생형 경고(보고서 맨 앞에 이미 실림, 5장에서 풀어서 설명):\n{warning}\n" if warning else "")
                + "</facts>")
     agent = ReportAgent(name="etf_report_writer", instruction=_WRITER_INSTRUCTION, server_names=())
@@ -303,11 +284,17 @@ async def analyze_etf(market: str, code: str, name: str, reference_date: str | N
     bench_code, bench_label = _BENCHMARK[market]
     frame, bench_frame = await history(code), await history(bench_code)
     trend = trend_facts(frame) if frame is not None and len(frame) else None
+    if market == "US" and trend:
+        facts["price"], facts["price_label"] = trend["close"], "최근 종가"
+        if not facts.get("net_assets") and facts.get("listed_shares"):
+            # shortcut: shares x close approximates net assets; use N-PORT when SEC answers.
+            facts["net_assets"] = facts["listed_shares"] * trend["close"]
+            facts["net_assets_label"] = "규모 추정 (상장주식수×최근 종가)"
     benchmark = trend_facts(bench_frame) if bench_frame is not None and len(bench_frame) else None
     regime = await asyncio.to_thread(live_regime, market)
     facts_md = render_facts(facts, trend, benchmark, bench_label, REGIME_KO.get(regime, regime))
     warning = derivative_warning(name, facts)
-    body = await _write(name, code, reference_date, facts_md, warning, facts.get("description", ""))
+    body = await _write(name, code, reference_date, facts_md, warning)
     # Only model prose is cleaned; the deterministic tables and headings are published as built.
     body = re.sub(r"^\s*#\s[^\n]*\n+", "", body)  # the report already has its title
     # clean_markdown would join a heading to the next Korean line without a blank line between them.

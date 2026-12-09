@@ -38,13 +38,54 @@ def test_kr_etn_is_labelled_and_warned():
     assert facts["kind"] == "ETN" and "2배 레버리지" in warning and "20270611" in warning
 
 
-@pytest.mark.parametrize("name,category,expected", [
-    ("Direxion Daily Semiconductor Bull 3X Shares", "Trading--Leveraged Equity", 3.0),
-    ("ProShares UltraPro Short QQQ", "Trading--Inverse Equity", -3.0),
-    ("State Street SPDR S&P 500 ETF Trust", "Large Blend", 1.0),
-])
-def test_us_multiple_from_name_and_category(name, category, expected):
-    assert etf_report._us_multiple(name, category) == expected
+_NPORT = b"""<?xml version="1.0"?>
+<edgarSubmission xmlns="http://www.sec.gov/edgar/nport"><formData>
+<genInfo><seriesId>S000012345</seriesId><repPdDate>2026-09-30</repPdDate></genInfo>
+<fundInfo><netAssets>16772744192.5</netAssets></fundInfo>
+<invstOrSecs>
+<invstOrSec><name>NVIDIA Corp</name><pctVal>9.5</pctVal></invstOrSec>
+<invstOrSec><name>Swap on ICE Semiconductor Index</name><pctVal>-12.25</pctVal></invstOrSec>
+<invstOrSec><name>Broken row</name><pctVal>N/A</pctVal></invstOrSec>
+</invstOrSecs></formData></edgarSubmission>"""
+
+
+def test_nport_parse_keeps_largest_exposures_and_checks_series():
+    from prism_core.us_fund_holdings import parse_nport
+
+    parsed = parse_nport(_NPORT, "S000012345")
+    assert parsed["report_date"] == "2026-09-30" and parsed["net_assets"] == pytest.approx(16772744192.5)
+    assert parsed["holdings"] == [("Swap on ICE Semiconductor Index", -12.25), ("NVIDIA Corp", 9.5)]
+    assert parse_nport(_NPORT, "S000099999") is None  # another series of the same trust
+
+
+def test_us_facts_use_kis_master_and_sec_without_yahoo(monkeypatch):
+    from prism_core import us_fund_holdings, us_market_data
+
+    monkeypatch.setattr(us_market_data, "product_info",
+                        lambda t: {"etp_chas_erng_rt_dbnb": "-3.000000", "lstg_stck_num": "31701200"})
+    monkeypatch.setattr(us_fund_holdings, "nport_holdings", lambda t: None)  # SEC blocked
+    facts = etf_report.us_etf_facts("SQQQ")
+    assert facts["multiple"] == -3.0 and facts["listed_shares"] == 31701200
+    assert facts["holdings"] == [] and facts["net_assets"] is None
+    assert "인버스" in etf_report.derivative_warning("ProShares UltraPro Short QQQ", facts)
+
+
+def test_us_etp_check_uses_kis_multiple(monkeypatch):
+    from prism_core import us_market_data
+
+    monkeypatch.setattr(us_market_data, "product_info", lambda t: {"etp_chas_erng_rt_dbnb": {"AAPL": "0.000000"}.get(t, "1.000000")})
+    assert etf_report.is_us_etp("SPY") and not etf_report.is_us_etp("AAPL")
+    monkeypatch.setattr(us_market_data, "product_info", lambda t: (_ for _ in ()).throw(RuntimeError("down")))
+    assert etf_report.is_us_etp("SPY") is False
+
+
+def test_sec_allowlist_admits_only_fund_lookups():
+    from prism_core import us_official_company_sources as sources
+
+    sources._validate_url("https://www.sec.gov/files/company_tickers_mf.json")
+    sources._validate_url("https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=S000012345&type=NPORT-P")
+    with pytest.raises(ValueError):
+        sources._validate_url("https://www.sec.gov/Archives/edgar/data/1/primary_doc.xml?x=1")
 
 
 def test_plain_etf_has_no_warning_and_inverse_does():
@@ -72,7 +113,7 @@ def test_trend_and_rendered_facts_keep_unknowns_explicit():
 async def test_analyze_etf_assembles_warning_body_facts_and_disclaimer(monkeypatch):
     import cores.evaluation_frame as frame_module
 
-    facts = {"currency": "USD", "kind": "ETF", "multiple": 3.0, "holdings": [], "sectors": [], "description": ""}
+    facts = {"currency": "USD", "kind": "ETF", "multiple": 3.0, "holdings": [], "sectors": [], "listed_shares": 1000}
     monkeypatch.setattr(etf_report, "us_etf_facts", lambda code: facts)
     monkeypatch.setattr(frame_module, "_daily", lambda market, symbol, days: _frame())
     monkeypatch.setattr(frame_module, "live_regime", lambda market: "sideways")
@@ -87,6 +128,8 @@ async def test_analyze_etf_assembles_warning_body_facts_and_disclaimer(monkeypat
     assert "3배 레버리지" in report and "## 핵심 요약" in report and "제목 중복" not in report
     assert "**횡보장**" in report and "## 자료 (숫자 기준)" in report
     assert "\n## 3. 괴리율·비용·유동성\n\n총보수는" in report  # heading not glued to Korean prose
+    assert "| 규모 추정 (상장주식수×최근 종가) | $129.9K |" not in report  # $ millions formatting below
+    assert "| 규모 추정 (상장주식수×최근 종가) | $0.1M |" in report and "| 최근 종가 | $129.90 |" in report
 
 
 def test_service_routes_etf_to_fund_report_without_filing_cache_rule(monkeypatch, tmp_path):
