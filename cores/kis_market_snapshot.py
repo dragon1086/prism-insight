@@ -45,6 +45,7 @@ class KisMasterData:
     previous_volumes: dict[str, float]
     base_prices: dict[str, str] = field(default_factory=dict)
     action_flags: dict[str, tuple[str, str, str]] = field(default_factory=dict)
+    etp_names: dict[str, str] = field(default_factory=dict)
 
 
 _MASTER_CACHE: KisMasterData | None = None
@@ -74,6 +75,8 @@ _MASTER_SPECS = (
     ("https://new.real.download.dws.co.kr/common/master/kospi_code.mst.zip", _KOSPI_WIDTHS, 12),
     ("https://new.real.download.dws.co.kr/common/master/kosdaq_code.mst.zip", _KOSDAQ_WIDTHS, 8),
 )
+# KIS master ETP code: 2 ETF, 8 single-stock leveraged ETF, 3/4/9 ETN (5 is an X-class fund, not an ETP).
+_ETP_KINDS = frozenset({"2", "8", "3", "4", "9"})
 _COLUMNS = {
     "inter2_oprc": "Open",
     "inter2_hgpr": "High",
@@ -97,6 +100,11 @@ def fetch_kis_master_universe(
     ).names)
 
 
+def fetch_kis_master_etps() -> dict[str, str]:
+    """ETF/ETN code -> name from the same day's master download."""
+    return dict(fetch_kis_master_data().etp_names)
+
+
 def fetch_kis_master_data(
     *, request_get=requests.get, timeout: float = 30.0, min_stock_count: int = 2500,
 ) -> KisMasterData:
@@ -118,6 +126,7 @@ def fetch_kis_master_data(
     previous_volumes: dict[str, float] = {}
     base_prices: dict[str, str] = {}
     action_flags: dict[str, tuple[str, str, str]] = {}
+    etp_names: dict[str, str] = {}
     try:
         for url, widths, etp_index in _MASTER_SPECS:
             response = request_get(url, timeout=timeout)
@@ -139,6 +148,9 @@ def fetch_kis_master_data(
                 etp = tail[etp_offset : etp_offset + etp_width].decode(
                     "ascii", errors="ignore"
                 ).strip()
+                if etp in _ETP_KINDS and name:
+                    # Report lookup only; ETFs/ETNs stay out of the screening universe.
+                    etp_names[code] = name
                 if len(code) == 6 and code.isdigit() and name and etp != "2":
                     universe[code] = name
                     def field(index):
@@ -172,7 +184,7 @@ def fetch_kis_master_data(
         )
     cap_df = pd.DataFrame.from_dict(caps, orient="index", columns=["시가총액"]).sort_index()
     cap_df.attrs.update(source="kis_master", observed_date=today, basis="previous_session", unit="KRW", precision_krw=100_000_000)
-    result = KisMasterData(dict(sorted(universe.items())), cap_df, listings, today, markets, industry_codes, previous_volumes, base_prices, action_flags)
+    result = KisMasterData(dict(sorted(universe.items())), cap_df, listings, today, markets, industry_codes, previous_volumes, base_prices, action_flags, etp_names)
     if request_get is requests.get:
         _MASTER_CACHE = result
     return result

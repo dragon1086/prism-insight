@@ -831,6 +831,38 @@ if __name__ == "__main__":
         logger.error(traceback.format_exc())
         return None
 
+
+_ETF_CHILD = """
+import asyncio, json, sys
+market, code, name = sys.argv[1:4]
+from prism_core.etf_report import analyze_etf
+try:
+    result = {"success": True, "result": asyncio.run(analyze_etf(market, code, name))}
+except Exception as e:
+    result = {"success": False, "error": f"{type(e).__name__}: {e}"}
+print("RESULT_START"); print(json.dumps(result)); print("RESULT_END")
+"""
+
+
+def generate_etf_report_response_sync(market: str, code: str, name: str) -> str | None:
+    """ETF/ETN report in a child process, like the stock reports (argv, never source interpolation)."""
+    project_root = os.path.dirname(os.path.abspath(__file__))
+    try:
+        process = subprocess.run([sys.executable, "-c", _ETF_CHILD, market, code, name],
+                                 capture_output=True, text=True, timeout=1200, cwd=project_root)
+    except subprocess.TimeoutExpired:
+        logger.error(f"ETF report timed out: {code}")
+        return None
+    stdout = process.stdout or ""
+    if "RESULT_START" not in stdout or "RESULT_END" not in stdout:
+        logger.error(f"ETF report produced no result for {code}: {(process.stderr or '')[-500:]}")
+        return None
+    parsed = json.loads(stdout[stdout.find("RESULT_START") + len("RESULT_START"):stdout.find("RESULT_END")])
+    if not parsed.get("success"):
+        logger.error(f"ETF report failed for {code}: {parsed.get('error')}")
+        return None
+    return parsed["result"]
+
 def clean_model_response(response):
     response = str(response or "")
     # 마지막 평가 문장 패턴

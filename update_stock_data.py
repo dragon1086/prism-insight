@@ -12,7 +12,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from cores.kis_market_snapshot import fetch_kis_master_universe
+from cores.kis_market_snapshot import fetch_kis_master_etps, fetch_kis_master_universe
 from prism_core.runtime_paths import resolve_stock_map_write_path
 
 load_dotenv()  # Load environment variables from .env file
@@ -54,10 +54,18 @@ def update_stock_data(output_file: str | Path | None = None):
         # Create reverse mapping
         name_to_code = {name: code for code, name in code_to_name.items()}
 
+        # ETF/ETN names for /report only; a failure keeps the stock map usable.
+        try:
+            etp_code_to_name = fetch_kis_master_etps()
+        except Exception as e:
+            logger.warning(f"ETF/ETN names unavailable: {e}")
+            etp_code_to_name = {}
+
         # Save data
         data = {
             "code_to_name": code_to_name,
             "name_to_code": name_to_code,
+            "etp_code_to_name": etp_code_to_name,
             "updated_at": datetime.now().isoformat()
         }
 
