@@ -247,6 +247,7 @@ def build_agent(spec: AgentSpec, mcp_servers: list) -> "Agent":
         model_settings=build_model_settings(spec.params),
         mcp_servers=mcp_servers,
         output_type=spec.output_schema,
+        tools=list(spec.tools),
     )
 
 

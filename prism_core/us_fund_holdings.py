@@ -54,7 +54,7 @@ def parse_nport(xml: bytes, series: str, top: int = 10) -> dict | None:
 
     if text(root, "seriesId") != series:
         return None
-    holdings = []
+    holdings, details = [], []
     for item in root.xpath(".//*[local-name()='invstOrSec']"):
         try:
             weight = float(text(item, "pctVal") or "")
@@ -63,23 +63,46 @@ def parse_nport(xml: bytes, series: str, top: int = 10) -> dict | None:
         name = text(item, "name") or text(item, "title")
         if name:
             holdings.append((name, weight))
+            details.append({"name": name, "title": text(item, "title"), "cusip": text(item, "cusip"),
+                            "weight": weight})
     holdings.sort(key=lambda h: -abs(h[1]))
+    details.sort(key=lambda h: -abs(h["weight"]))
     try:
         net_assets = float(text(root, "netAssets") or "")
     except ValueError:
         net_assets = None
     return {"report_date": text(root, "repPdDate"), "net_assets": net_assets,
-            "holdings_count": len(holdings), "holdings": holdings[:top]}
+            "holdings_count": len(holdings), "holdings": holdings[:top], "holding_rows": details[:max(top, 50)]}
 
 
-def nport_holdings(ticker: str) -> dict | None:
+def nport_holdings(ticker: str, *, series_table: dict | None = None) -> dict | None:
+    """Latest N-PORT facts for one ticker; ``series_table`` (ticker -> series) avoids refetching the
+    fund ticker list when many tickers are read in one run. Raises nothing; None means unknown."""
     try:
+        if series_table is not None:
+            series = series_table.get(ticker.strip().upper())
+            return _from_series(series) if series else None
         found = _series_for(ticker.strip().upper())
         if not found:
             return None  # not a registered fund series in SEC's ticker list
-        _, series = found
-        directory = _latest_filing_dir(series)
-        return parse_nport(_get(directory + "/primary_doc.xml"), series) if directory else None
+        return _from_series(found[1])
     except Exception as e:  # noqa: BLE001 - optional evidence; the report says unknown
         logger.warning("SEC N-PORT holdings unavailable for %s: %s", ticker, e)
         return None
+
+
+def _from_series(series: str) -> dict | None:
+    directory = _latest_filing_dir(series)
+    return parse_nport(_get(directory + "/primary_doc.xml"), series) if directory else None
+
+
+def series_table() -> dict:
+    """Every registered fund ticker -> series id, from one SEC request (raises on failure)."""
+    table = json.loads(_get(_TICKERS_URL))
+    fields = table.get("fields") or []
+    out = {}
+    for row in table.get("data") or []:
+        item = dict(zip(fields, row))
+        if item.get("symbol") and item.get("seriesId"):
+            out[str(item["symbol"]).upper()] = str(item["seriesId"])
+    return out

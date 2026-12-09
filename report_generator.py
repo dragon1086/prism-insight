@@ -216,6 +216,8 @@ async def _generate_telegram_text(
     message: str,
     max_tokens: int,
     timeout_seconds: float | None = None,
+    tools: tuple = (),
+    max_iterations: int = 10,
 ) -> str:
     """Run one Telegram analysis request without an mcp-agent runtime."""
     spec = AgentSpec(
@@ -227,8 +229,9 @@ async def _generate_telegram_text(
             max_tokens=max_tokens,
             reasoning_effort=TELEGRAM_ANALYSIS_EFFORT,
             parallel_tool_calls=True,
-            max_iterations=10,
+            max_iterations=max_iterations,
         ),
+        tools=tuple(tools),
     )
     started = time.monotonic()
     logger.info(
