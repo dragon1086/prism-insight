@@ -118,6 +118,11 @@ def k8b_early_bull(market, item):
             and 1 <= age <= K8B_EARLY_BULL_SESSIONS)
 
 
+def _nh52_add_markets():
+    from prism_core.reentry_campaign import nh52_add_markets
+    return nh52_add_markets()
+
+
 def stop_source_only_markets():
     """H-1126-reentry-stop-source-only LIVE (2026-11-26, user decision, US only): re-entry buys only stocks we
     stopped out of; held-off and gate-blocked watches stay a record."""
@@ -224,9 +229,9 @@ def live_rule(item):
     return item.get("live_rule") or PRIMARY_RULE
 
 
-def primary_rule(market, source=None):
+def primary_rule(market, source=None, rule=None):
     from prism_core.reentry_campaign import policy_for
-    return policy_for(market, source=source)["primary_rule"]
+    return policy_for(market, source=source, rule=rule)["primary_rule"]
 
 
 def live_rank_key(item):
@@ -432,11 +437,14 @@ def plan(market, decision_day, records, items, journal, now):
         item = items.get(record.get("event_id"))
         if item is None or item.get("trigger_date") != decision_day or not approved(record):
             continue
-        if item.get("live_rule") != primary_rule(market, item.get("source")):
+        if item.get("live_rule") != primary_rule(market, item.get("source"), item.get("watch_rule")):
             continue                     # SS-rule (and, where MA20R / NH52 trades, L97) signals are a record only
+        if item.get("watch_rule") and str(market).upper() not in _nh52_add_markets():
+            continue                     # REENTRY_V3_NH52_ADD_MARKETS off: the pinned NH52 watch is a record only
         candidates.append((live_rank_key(item), item, record))
     to_submit, skipped = [], []
-    for _, item, record in sorted(candidates, key=lambda c: c[0]):
+    # The market's own stop-exit rule first (2026-12-09): on one ticker and session a pinned NH52 signal yields to it.
+    for _, item, record in sorted(candidates, key=lambda c: (bool(c[1].get("watch_rule")), c[0])):
         key = idempotency_key(item["watch_ref"], decision_day)
         reason = None
         if key in submitted or key in {e["key"] for e in to_submit}:
@@ -449,8 +457,8 @@ def plan(market, decision_day, records, items, journal, now):
             reason = "no_target"
         elif below_ma50(market, item):
             reason = "below_ma50"        # before the daily cap so a blocked signal never uses a slot
-        elif k8b_early_bull(market, item):
-            reason = "k8b_early_bull"
+        elif k8b_early_bull(market, item) and item.get("trigger") != "NH52":
+            reason = "k8b_early_bull"    # the 52-week-high rule was tested without this MA20R-era skip
         elif heldoff_source(market, item):
             reason = "heldoff_source"    # before the daily cap: the slot stays free for stop-exit re-entries
         elif len(to_submit) >= remaining:

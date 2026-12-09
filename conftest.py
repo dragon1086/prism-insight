@@ -55,6 +55,8 @@ os.environ.setdefault("LEADER_FIRST_BUY_MARKETS", "")
 os.environ.setdefault("LONG_BEAR_FIRST_BUY_HALF_MARKETS", "")
 # The KR re-entry tests pin the level rules (the switched-off state); the 52-week new-high tests opt in.
 os.environ.setdefault("REENTRY_V3_NH52_LIVE_MARKETS", "")
+# The pinned NH52 watch of a stop exit (US default) stays off for the existing re-entry tests; its tests opt in.
+os.environ.setdefault("REENTRY_V3_NH52_ADD_MARKETS", "")
 # Ops alerts go to the real maintenance chat once load_dotenv() runs; a server test run sent a fake
 # "AAPL synthetic broker rejection" there (2026-10-30). Blank values survive load_dotenv (no override).
 for _alert_var in ("OPS_ALERT_CHAT_ID", "OPS_ALERT_BOT_TOKEN", "OAUTH_ALERT_CHAT_ID", "OAUTH_ALERT_BOT_TOKEN"):

@@ -108,9 +108,10 @@ def _load(path, market):
     return state
 
 
-def _watch_id(market, row):
-    raw = json.dumps([C.POLICY_VERSION, market, row["source"], row["account_key"], row["ticker"],
-                      row["entry_date"], row["exit_date"]], separators=(",", ":"))
+def _watch_id(market, row, rule=None):
+    parts = [C.POLICY_VERSION, market, row["source"], row["account_key"], row["ticker"], row["entry_date"],
+             row["exit_date"]] + ([rule] if rule else [])      # a watch pinned to NH52 gets its own id; others unchanged
+    raw = json.dumps(parts, separators=(",", ":"))
     return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
@@ -200,7 +201,7 @@ def _refresh(watch, frames, completed, market, ctx):
     if anchor is None:
         watch["last_missing"] = completed
         return False
-    policy = C.policy_for(market, source=watch["source"])
+    policy = C.policy_for(market, source=watch["source"], rule=watch.get("rule"))
     ledger = C.replay(watch["setup"], bars, anchor, decisions=watch.get("decisions"), regime_at=ctx.regime_at,
                       pulse_at=ctx.pulse_fn(bench), stop_dates=watch.get("stop_dates") or (), market=market,
                       policy=policy)
@@ -229,18 +230,23 @@ def advance(state, rows, frames, completed, market, ctx):
         if watch["status"] not in FINAL:
             _refresh(watch, frames, completed, market, ctx)
     enrolled = 0
+    # REENTRY_V3_NH52_ADD_MARKETS (2026-12-09): a stop exit there also gets a watch pinned to NH52 (own id and dedupe)
+    pins = [None] + (["NH52"] if market in C.nh52_add_markets() - C.nh52_live_markets() else [])
     for row in sorted(rows, key=lambda r: (r["exit_date"], r["entry_date"], r["ticker"])):
-        wid = _watch_id(market, row)
-        if wid in watches and row.get("decision_id") and not watches[wid]["row"].get("decision_id"):
-            watches[wid]["row"]["decision_id"] = row["decision_id"]   # trace link only; identity unchanged
-        if wid in watches or V2._blocked(watches, row):
-            continue
-        watches[wid] = {"watch_id": wid, "status": "PENDING_ENROLL", "row": row, "market": market,
-                        "source": row["source"], "ticker": row["ticker"], "enrolled_at": completed,
-                        "enrollment": "PROSPECTIVE" if row["exit_date"] >= state["started_session"] else "LATE",
-                        "stop_dates": sorted(stops.get(row["ticker"], ())), "decisions": {}, "rechecks": {}}
-        enrolled += 1
-        _refresh(watches[wid], frames, completed, market, ctx)
+        for pin in (pins if row["source"] == C.STOP_EXIT else [None]):
+            wid = _watch_id(market, row, pin)
+            if wid in watches and row.get("decision_id") and not watches[wid]["row"].get("decision_id"):
+                watches[wid]["row"]["decision_id"] = row["decision_id"]   # trace link only; identity unchanged
+            if wid in watches or V2._blocked({k: w for k, w in watches.items() if w.get("rule") == pin}, row):
+                continue
+            watches[wid] = {"watch_id": wid, "status": "PENDING_ENROLL", "row": row, "market": market,
+                            "source": row["source"], "ticker": row["ticker"], "enrolled_at": completed,
+                            "enrollment": "PROSPECTIVE" if row["exit_date"] >= state["started_session"] else "LATE",
+                            "stop_dates": sorted(stops.get(row["ticker"], ())), "decisions": {}, "rechecks": {}}
+            if pin:
+                watches[wid]["rule"] = pin
+            enrolled += 1
+            _refresh(watches[wid], frames, completed, market, ctx)
     state["watches"] = list(watches.values())
     return enrolled
 
@@ -259,7 +265,7 @@ def decide(watch, quote, frames, completed, decision_day, market, ctx):
     share = quote.get("volume_share")
     projected = C.projected_volume(quote.get("volume"), market, share)
     regime = ctx.regime_detail(decision_day)
-    policy = C.policy_for(market, source=watch.get("source"))
+    policy = C.policy_for(market, source=watch.get("source"), rule=watch.get("rule"))
     eligible = {rule: info for rule, info in ledger["next"].items() if info["eligible"]}
     by_rule, checks, details, results = {}, {}, {}, {}
     for rule, info in eligible.items():
@@ -311,7 +317,7 @@ def freeze_inputs(market, watch, decision, frames, completed, reports_root, arch
     """Everything the LLM recheck needs, fixed at the decision. Report text by reference + hash."""
     bars, bench = _frames_for(watch, frames, completed)
     setup, ledger, trigger, row = watch["setup"], watch["ledger"], decision["trigger"], watch["row"]
-    policy = C.policy_for(market, source=watch["source"])
+    policy = C.policy_for(market, source=watch["source"], rule=watch.get("rule"))
     day = decision["decision_day"]
     atr = C.atr14(bars)
     alloc, _ = C.b3_allocation(decision["decision_price"], atr)
@@ -335,6 +341,7 @@ def freeze_inputs(market, watch, decision, frames, completed, reports_root, arch
         "contract": INPUT_CONTRACT, "policy_version": C.POLICY_VERSION, "market": market,
         "event_id": _hash(watch["watch_id"], day, trigger["trigger"]), "watch_ref": watch["watch_id"],
         "ticker": watch["ticker"], "source": watch["source"], "trigger_date": day, "trigger": trigger["trigger"], "live_rule": policy["primary_rule"],
+        **({"watch_rule": watch["rule"]} if watch.get("rule") else {}),
         "ma20": trigger.get("ma20"), "high252": trigger.get("high252"),
         "trigger_label": trigger["label"], "entry": decision["decision_price"],
         "decision_price": decision["decision_price"], "decision_time": decision["decision_time"],
@@ -420,7 +427,7 @@ def observe(watch, decision, frames, completed):
             "volume_projected": decision.get("volume_projected"),
             "volume_share_source": decision.get("volume_share_source"),
             "elapsed": ledger.get("elapsed"), "anchor_date": setup.get("anchor_date"),
-            "prior_attempts": prior.get(C.policy_for(watch["market"], source=watch["source"])["primary_rule"]) or [],
+            "prior_attempts": prior.get(C.policy_for(watch["market"], source=watch["source"], rule=watch.get("rule"))["primary_rule"]) or [],
             "original": {"decided_on": row.get("exit_date"), "skip_reason": row.get("skip_reason"),
                          "buy_score": row.get("buy_score"), "min_score": row.get("min_score"),
                          "entry_price": row.get("entry_price"), "exit_price": row.get("exit_price"),
@@ -432,7 +439,7 @@ def intraday(state, market, decision_day, frames, completed, quote_fn, ctx, repo
     Returns (frozen, counts); ``observed`` (a list) collects (watch, decision, near_misses) for the ledger."""
     counts = {"candidates": 0, "quotes": 0, "quote_missing": 0, "quote_cap": 0, "decisions": 0, "triggers": 0,
               "near_misses": 0, "frame_missing": 0}
-    frozen = []
+    frozen, quotes = [], {}          # one live read per ticker: a stop's MA20R and NH52 watches share it
     for watch in state["watches"]:
         ledger = watch.get("ledger") or {}
         if watch["status"] != "ACTIVE" or watch.get("asof") != completed or decision_day <= completed \
@@ -448,18 +455,20 @@ def intraday(state, market, decision_day, frames, completed, quote_fn, ctx, repo
             counts["frame_missing"] += 1
             watch["last_missing"] = completed
             continue
-        if counts["quotes"] >= MAX_QUOTES:
-            counts["quote_cap"] += 1
-            continue
-        counts["quotes"] += 1
-        quote = quote_fn(watch["ticker"])
+        if watch["ticker"] not in quotes:
+            if counts["quotes"] >= MAX_QUOTES:
+                counts["quote_cap"] += 1
+                continue
+            counts["quotes"] += 1
+            quotes[watch["ticker"]] = quote_fn(watch["ticker"])
+        quote = quotes[watch["ticker"]]
         if not quote or not quote.get("price"):
             counts["quote_missing"] += 1
             watch["quote_missing"] = (watch.get("quote_missing") or [])[-9:] + [decision_day]
             continue    # no decision: the close phase falls back to the close (BACKFILL, no LLM)
         decision = decide(watch, quote, frames, completed, decision_day, market, ctx)
         counts["decisions"] += 1
-        misses = near_misses(decision, C.policy_for(market, source=watch["source"])["primary_rule"])
+        misses = near_misses(decision, C.policy_for(market, source=watch["source"], rule=watch.get("rule"))["primary_rule"])
         counts["near_misses"] += len(misses)
         if observed is not None and (decision["trigger"] or misses):
             observed.append((watch, decision, misses))
@@ -756,7 +765,8 @@ def _approve_deterministic(state, market, completed, p, decision_day):
     for watch, event_id, rc in todo:
         item = items.get(event_id)
         if item is None or item.get("trigger_date") != decision_day \
-                or item.get("live_rule") != C.policy_for(market, source=item.get("source"))["primary_rule"]:
+                or item.get("live_rule") != C.policy_for(market, source=item.get("source"),
+                                                         rule=item.get("watch_rule"))["primary_rule"]:
             continue
         record = LIVE.deterministic_record(item, market)
         record.update(attempt=rc["attempts"], trigger=item["trigger"], decision_price=item["decision_price"],

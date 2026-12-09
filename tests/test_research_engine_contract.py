@@ -124,6 +124,21 @@ def test_bear_rally_first_buy_20261209(monkeypatch):
     assert '"bear_rally_first_buy"' in (ROOT / "cores" / "buy_gate.py").read_text(encoding="utf-8"), WHY
 
 
+def test_us_reentry_nh52_add_20261209(monkeypatch):
+    """US stop exits keep MA20R and add a watch pinned to the 52-week new-high rule (bull session before, 120 sessions,
+    3 tries, stop 7 %, half first size, no early-bull rest); on one ticker and session MA20R goes first (engine twin:
+    full-ops ops_now.POS_NOW["US"] = the m163_pos.py MODE163=addbullh position files, REF_NOW["US"] u184nh)."""
+    for name in ("REENTRY_V3_NH52_ADD_MARKETS", "REENTRY_V3_NH52_LIVE_MARKETS"):
+        monkeypatch.delenv(name, raising=False)
+    assert (reentry_campaign.nh52_add_markets(), reentry_campaign.nh52_live_markets()) == ({"US"}, {"KR"}), WHY
+    pinned = reentry_campaign.policy_for("US", source="STOP_EXIT", rule="NH52")
+    assert (pinned["primary_rule"], pinned["campaign_rules"], pinned["max_attempts"]) == ("NH52", ("NH52",), 3), WHY
+    assert (reentry_campaign.rule_horizon("NH52", pinned), reentry_campaign.NH52_STOP) == (120, 0.07), WHY
+    live = (ROOT / "prism_core" / "reentry_v3_live.py").read_text(encoding="utf-8")
+    assert 'k8b_early_bull(market, item) and item.get("trigger") != "NH52"' in live, WHY
+    assert 'key=lambda c: (bool(c[1].get("watch_rule")), c[0])' in live, WHY
+
+
 def test_leader_first_buy_20261207(monkeypatch):
     """KR regular first buy of a top-2 KOSPI market-cap name: first leg x2, adds unchanged, row cost cap 2 slots."""
     from prism_core import leader_first_buy

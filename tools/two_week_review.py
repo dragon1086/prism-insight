@@ -44,6 +44,7 @@ for _path in (ROOT, ROOT / "tools", Path(__file__).resolve().parent):
         sys.path.insert(0, str(_path))
 
 import weekly_runner_report as WR  # noqa: E402
+from prism_core.reentry_v3_live import SIGNAL_KO as REENTRY_SIGNAL_KO  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -757,6 +758,15 @@ def section_reentry(datas, window, runtime: Path, events) -> str:
                          f"{sum(i.trade.contribution for i in real):+.2f}%p, 손절 "
                          f"{sum(1 for i in real if i.trade.exit_kind == 'stop')}건, +20% 도달 "
                          f"{sum(1 for i in real if (i.trade.mfe or i.trade.ret) >= LEADER_PCT)}건.")
+            # 2026-12-09: the US stop exits trade MA20R and a pinned NH52 watch; judge each signal on its own fills.
+            signal = lambda i: (i.scenario.get("reentry") or {}).get("signal") or "신호 기록 없음"  # noqa: E731
+            for sig in sorted({signal(i) for i in real}):
+                rets = [i.trade.ret for i in real if signal(i) == sig]
+                wins, losses = [r for r in rets if r > 0], [r for r in rets if r <= 0]
+                ratio = (_avg(wins) / abs(_avg(losses))) if wins and losses and _avg(losses) else None
+                lines.append(f"  - {REENTRY_SIGNAL_KO.get(sig, sig)} {len(rets)}건: 승률 {len(wins) / len(rets):.0%}, "
+                             f"이긴 매매 평균 {_p(_avg(wins))}, 진 매매 평균 {_p(_avg(losses))}, 손익비 "
+                             f"{'-' if ratio is None else f'{ratio:.2f}'}.")
         else:
             lines.append("- 실제 재진입 매수는 없습니다.")
         if approved_rets or rejected_rets:

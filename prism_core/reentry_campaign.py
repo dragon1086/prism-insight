@@ -161,9 +161,20 @@ def nh52_live_markets():
     return {m.strip().upper() for m in os.getenv("REENTRY_V3_NH52_LIVE_MARKETS", "KR").split(",") if m.strip()}
 
 
-def policy_for(market, policy=None, source=None):
-    """The policy of one watch. A market named by both switches trades MA20R (NH52 is not added there)."""
+def nh52_add_markets():
+    """REENTRY_V3_NH52_ADD_MARKETS (default US, user decision 2026-12-09; empty = off = rollback): every stop exit of
+    that market also gets a watch pinned to NH52 next to the market's own stop-exit watch (US: MA20R). The two watches
+    trade independently; on one ticker and session the market's own rule goes first (reentry_v3_live.plan) and the
+    tracker never buys a held ticker twice. Switched off, the pinned watches stay records and no new one is enrolled."""
+    return {m.strip().upper() for m in os.getenv("REENTRY_V3_NH52_ADD_MARKETS", "US").split(",") if m.strip()}
+
+
+def policy_for(market, policy=None, source=None, rule=None):
+    """The policy of one watch. A market named by both switches trades MA20R (NH52 is not added there). A stop-exit
+    watch pinned to NH52 (rule="NH52", nh52_add_markets) trades NH52 alone: no level-rule records, no controls."""
     policy = policy or POLICY
+    if rule == "NH52" and source == STOP_EXIT:
+        return dict(policy, campaign_rules=("NH52",), primary_rule="NH52", pin="NH52")
     if str(market).upper() in ma20r_live_markets() and "MA20R" not in policy["campaign_rules"]:
         return dict(policy, campaign_rules=tuple(policy["campaign_rules"]) + ("MA20R",), primary_rule="MA20R")
     if (source == STOP_EXIT and str(market).upper() in nh52_live_markets() - ma20r_live_markets()
@@ -901,7 +912,7 @@ def replay(setup, bars, anchor, *, decisions=None, regime_at=None, pulse_at=None
         "campaigns": {rule: _public(dict(camp, window=_window_public(camp["window"], last + 1)))
                       for rule, camp in camps.items()},
     }
-    if market:
+    if market and not policy.get("pin"):        # a pinned NH52 watch repeats its stop's watch: controls stay there
         end_index = camps[policy["primary_rule"]].get("_end_index")
         ledger["controls"] = {"PIVOT": pivot_control(setup, bars, a, end_index, market, policy, regime_at),
                               "MA20R": ma20_recovery_control(setup, bars, a, market, policy, regime_at)}
