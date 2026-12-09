@@ -90,6 +90,18 @@ ETF_COLUMNS = ("market", "code", "name", "name_en", "exchange", "kind", "categor
                "sec_checked_at")
 
 
+_INSERT_ETF = (
+    "INSERT INTO etf ("
+    "market, code, name, name_en, exchange, kind, category, manager, index_name, "
+    "multiple, currency, price, day_change_pct, volume, nav, premium_pct, "
+    "tracking_error_pct, net_assets, net_assets_basis, listed_shares, listed_date, "
+    "maturity, component_count, from_year_high_pct, facts_as_of, holdings_as_of, "
+    "holdings_source, sec_checked_at"
+    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
+assert _INSERT_ETF.count("?") == len(ETF_COLUMNS)
+
+
 def db_path() -> Path:
     return Path(os.environ.get(DB_ENV) or DEFAULT_DB)
 
@@ -113,7 +125,7 @@ def replace_market(conn: sqlite3.Connection, market: str, rows: list[dict], hold
     with conn:
         conn.execute("DELETE FROM etf WHERE market = ?", (market,))
         conn.execute("DELETE FROM holding WHERE market = ?", (market,))
-        conn.executemany(f"INSERT INTO etf ({','.join(ETF_COLUMNS)}) VALUES ({','.join('?' * len(ETF_COLUMNS))})",
+        conn.executemany(_INSERT_ETF,
                          [tuple(row.get(c) for c in ETF_COLUMNS) for row in rows])
         conn.executemany("INSERT INTO holding (market, etf_code, rank, name, code, weight_pct) VALUES (?,?,?,?,?,?)",
                          [(market, code, rank, h.get("name"), h.get("code"), h.get("weight"))
@@ -312,7 +324,8 @@ def run_readonly_sql(sql: str, *, path: Path | None = None, max_rows: int = 80, 
     conn.set_authorizer(lambda action, *args: sqlite3.SQLITE_OK if action in _ALLOWED_ACTIONS else sqlite3.SQLITE_DENY)
     conn.set_progress_handler(lambda: 1 if time.monotonic() > deadline else 0, 5000)
     try:
-        cursor = conn.execute(statement)
+        # Model-written SQL by design: read-only URI, authorizer (SELECT/READ/FUNCTION only), one statement, time limit.
+        cursor = conn.execute(statement)  # nosec B608  # nosemgrep
         rows = cursor.fetchmany(max_rows + 1)
         columns = [d[0] for d in cursor.description or []]
     except sqlite3.Error as e:
@@ -338,7 +351,8 @@ def search(text: str, market: str = "ALL", limit: int = 20, *, path: Path | None
     sql += " ORDER BY net_assets IS NULL, net_assets DESC LIMIT ?"
     args.append(max(1, min(int(limit), 50)))
     with closing(_ro(path)) as conn:
-        return [dict(r) for r in conn.execute(sql, args)]
+        # Constant SQL fragments only; every user word is a bound parameter.
+        return [dict(r) for r in conn.execute(sql, args)]  # nosec B608  # nosemgrep
 
 
 def profile(market: str, code: str, *, path: Path | None = None) -> dict | None:
@@ -366,7 +380,8 @@ def holders(stock: str, market: str = "ALL", min_weight: float = 0.0, limit: int
     sql += " ORDER BY h.weight_pct DESC LIMIT ?"
     args.append(max(1, min(int(limit), 60)))
     with closing(_ro(path)) as conn:
-        return [dict(r) for r in conn.execute(sql, args)]
+        # Constant SQL fragments only; the stock text and limits are bound parameters.
+        return [dict(r) for r in conn.execute(sql, args)]  # nosec B608  # nosemgrep
 
 
 def overlap(market_a: str, code_a: str, market_b: str, code_b: str, *, path: Path | None = None) -> dict:
