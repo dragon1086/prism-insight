@@ -291,7 +291,9 @@ def _roll_nport(rows, held, *, sec_max, sec_pause, nport, series_table) -> str:
         table = series_table()
     except Exception as e:  # noqa: BLE001 - SEC refused or unreachable: stop, keep old holdings
         return f"sec unavailable: {e}"
-    done = 0
+    from prism_core import us_fund_holdings
+
+    done = skipped = 0
     for row in due:
         series = table.get(row["code"].upper())
         row["sec_checked_at"] = _now()
@@ -300,9 +302,13 @@ def _roll_nport(rows, held, *, sec_max, sec_pause, nport, series_table) -> str:
         time.sleep(sec_pause)
         try:
             parsed = nport(series)
-        except Exception as e:  # noqa: BLE001 - first refusal ends the run
-            row["sec_checked_at"] = None
-            return f"sec stopped after {done}: {e}"
+        except Exception as e:  # noqa: BLE001
+            if us_fund_holdings.is_refusal(e):  # SEC refused or throttled: stop so a block is never extended
+                row["sec_checked_at"] = None
+                return f"sec stopped after {done}: {e}"
+            skipped += 1  # this filing only (too large, malformed ...); recheck in 30 days
+            logger.warning("N-PORT skipped for %s: %s", row["code"], e)
+            continue
         done += 1
         if not parsed:
             continue
@@ -313,7 +319,7 @@ def _roll_nport(rows, held, *, sec_max, sec_pause, nport, series_table) -> str:
         row["component_count"] = parsed.get("holdings_count")
         if parsed.get("net_assets"):
             row["net_assets"], row["net_assets_basis"] = parsed["net_assets"], "SEC N-PORT"
-    return f"sec refreshed {done}/{len(due)}"
+    return f"sec refreshed {done}/{len(due)}" + (f", skipped {skipped}" if skipped else "")
 
 
 # ---------------------------------------------------------------- read side (bot tools)
