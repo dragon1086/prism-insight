@@ -71,7 +71,8 @@ def _kospi_rows(completed, cache_dir=KR_CACHE_DIR):
 
 
 def collect(market, tickers, completed, cache_dir=KR_CACHE_DIR):
-    collectors.HISTORY_DAYS = NH52_HISTORY_DAYS if market in V3.C.nh52_live_markets() else HISTORY_DAYS
+    nh52 = V3.C.nh52_live_markets() | V3.C.nh52_add_markets()
+    collectors.HISTORY_DAYS = NH52_HISTORY_DAYS if market in nh52 else HISTORY_DAYS
     if market == "KR":
         out = collectors.collect_kr(tickers, completed, cache_dir=cache_dir)
         out["__regime_rows"] = _kospi_rows(completed, cache_dir)

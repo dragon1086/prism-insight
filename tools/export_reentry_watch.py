@@ -38,11 +38,11 @@ def buyable(watches, market, held):
     """One ACTIVE watch per ticker that its LIVE rule may still buy; a stop exit wins over a skip."""
     picked = {}
     for watch in watches:
-        rule = C.policy_for(market, source=watch["source"])["primary_rule"]
+        rule = C.policy_for(market, source=watch["source"], rule=watch.get("rule"))["primary_rule"]
         gate = ((watch.get("ledger") or {}).get("next") or {}).get(rule) or {}
         if watch["status"] != "ACTIVE" or watch["ticker"] in held or gate.get("eligible") is not True:
             continue
-        rank = (watch["source"] == C.STOP_EXIT, watch["enrolled_at"])
+        rank = (watch["source"] == C.STOP_EXIT, not watch.get("rule"), watch["enrolled_at"])   # own rule before pinned NH52
         if watch["ticker"] not in picked or rank > picked[watch["ticker"]][0]:
             picked[watch["ticker"]] = (rank, watch, gate, rule)
     return [(watch, gate, rule) for _, watch, gate, rule in picked.values()]
