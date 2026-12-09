@@ -31,6 +31,12 @@ def store(tmp_path, monkeypatch):
     return path
 
 
+def test_insert_statement_matches_the_column_list():
+    listed = db._INSERT_ETF.split("(", 1)[1].split(")", 1)[0]
+    assert [c.strip() for c in listed.split(",")] == list(db.ETF_COLUMNS)
+    assert db._INSERT_ETF.count("?") == len(db.ETF_COLUMNS)
+
+
 def test_read_side_search_profile_reverse_lookup_and_overlap(store):
     assert [r["code"] for r in db.search("SK하이닉스 레버리지")] == ["0192L0"]
     assert db.search("SEMICONDUCTOR", "US")[0]["code"] == "SOXL"
