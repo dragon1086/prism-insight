@@ -10,6 +10,10 @@ Also the index state of the US long-bear first buy (user-approved LIVE 2026-12-0
 kept privately): the S&P 500 price index closed below its 200-session average and that average is lower
 than 20 sessions earlier. No regime label is read. prism_core.micro_split_live.long_bear_first_size sizes
 the regular first buy at the factor; unknown never resizes. Rollback: empty LONG_BEAR_FIRST_BUY_HALF_MARKETS.
+
+And the US bear-rally first-buy pause (user-approved LIVE 2026-12-09; the research record is kept privately):
+the previous session is a bull label while the same 200-session average is lower than 20 sessions earlier,
+i.e. a rally inside a falling long-term trend. cores.buy_gate refuses the regular first buy (BUY_GATE_BEAR_RALLY_MARKETS).
 """
 import os
 
@@ -97,3 +101,12 @@ def long_bear(closes, ma_sessions=LONG_BEAR_MA_SESSIONS, slope_sessions=LONG_BEA
     if gap is None:
         return None
     return gap < 0 and slope < 0
+
+
+def bear_rally(prev_label, closes, ma_sessions=LONG_BEAR_MA_SESSIONS, slope_sessions=LONG_BEAR_SLOPE_SESSIONS):
+    """True when the previous session is a bull label while the index average is lower than ``slope_sessions``
+    earlier (wherever the close is); None when the label or the average is unknown."""
+    _, slope = long_bear_measures(closes, ma_sessions, slope_sessions)
+    if prev_label is None or slope is None:
+        return None
+    return prev_label in BULL and slope < 0

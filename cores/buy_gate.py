@@ -132,6 +132,11 @@ def extended_bull_markets() -> set[str]:
     return {m.strip().upper() for m in os.getenv("BUY_GATE_EXTENDED_BULL_MARKETS", "US").split(",") if m.strip()}
 
 
+def bear_rally_markets() -> set[str]:
+    # User-approved LIVE 2026-12-09. Rollback = empty BUY_GATE_BEAR_RALLY_MARKETS.
+    return {m.strip().upper() for m in os.getenv("BUY_GATE_BEAR_RALLY_MARKETS", "US").split(",") if m.strip()}
+
+
 def effective_buy_regime(regime: Any, distribution_days: int | None) -> tuple[str | None, bool]:
     """Return the computed regime after the deterministic distribution caution."""
     base = normalize_regime(regime)
@@ -161,6 +166,8 @@ def evaluate_production_buy_gate(
     market_breadth: float | None = None,
     extended_bull: bool | None = None,
     index_return_120d: float | None = None,
+    bear_rally: bool | None = None,
+    index_ma200_change_20: float | None = None,
 ) -> dict[str, Any]:
     """Evaluate one candidate immediately before the simulator buy call.
 
@@ -190,6 +197,11 @@ def evaluate_production_buy_gate(
     ``market`` listed in BUY_GATE_NARROW_BULL_MARKETS / BUY_GATE_EXTENDED_BULL_MARKETS they refuse the
     same regular new buy as ``sideways_from_bull``. The flags and the two measured values are recorded
     as given; None is unknown and never a block.
+
+    ``bear_rally`` (prism_core.deceptive_bull) is True when the previous completed session was a bull
+    label while the index 200-session average (``index_ma200_change_20`` = its change over 20 sessions)
+    was falling. With ``market`` listed in BUY_GATE_BEAR_RALLY_MARKETS it refuses the same regular new
+    buy; recorded the same way, None never blocks.
 
     ``market_regime`` must be the programmatically computed regime.  A missing
     regime is a hard stop for a new buy: a data outage may reduce opportunity,
@@ -378,6 +390,13 @@ def evaluate_production_buy_gate(
             f"previous session is a bull label with the index 120-session return {index_return_120d} above the limit",
         ))
 
+    if (bear_rally is True and not is_add and not score_exempt
+            and str(market or "").upper() in bear_rally_markets()):
+        findings.append(_finding(
+            "bear_rally_first_buy",
+            f"previous session is a bull label while the index 200-session average is falling ({index_ma200_change_20})",
+        ))
+
     if distribution_caution:
         findings.append(_finding(
             "distribution_day_caution",
@@ -404,6 +423,8 @@ def evaluate_production_buy_gate(
         "market_breadth": market_breadth,
         "extended_bull": extended_bull,
         "index_return_120d": index_return_120d,
+        "bear_rally": bear_rally,
+        "index_ma200_change_20": index_ma200_change_20,
         "findings": findings,
         "hard_findings": hard_findings,
         "shadow_findings": shadow_findings,
