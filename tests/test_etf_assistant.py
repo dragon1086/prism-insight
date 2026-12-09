@@ -173,6 +173,9 @@ def test_help_and_footer_state_limits_and_responsibility():
     for text in (etf_chat.ETF_HELP, etf_chat.ETF_FOOTER):
         assert "상위 약 30개" in text and "SEC" in text and "투자 판단과 책임은 본인" in text
     assert etf_chat.ETF_HELP.count("• ") >= 15  # plenty of examples
+    footer = etf_chat.ETF_FOOTER
+    assert "데이터 출처와 한계" in footer and "• 국내: 한국투자증권" in footer and "• 미국: 한국투자증권" in footer
+    assert "N-PORT" in footer and len(footer) < 450  # brief
     assert "사고팔라는 판단" in etf_chat._INSTRUCTIONS and "목표가" in etf_chat._INSTRUCTIONS
 
 
