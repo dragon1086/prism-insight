@@ -1,10 +1,10 @@
 """On-demand ETF/ETN report for the Telegram /report and /us_report commands.
 
-Report-only: never a screening, BUY or SELL input. The stock report pipeline is
-built around filings, earnings and peers, which an ETF does not have, so this
-path fetches what describes a fund instead (holdings, NAV premium, tracking
-error, size, fees, the market regime) and lets the model interpret only those
-numbers. A value the source does not give prints as unknown, never a guess.
+Report-only: never a screening, BUY or SELL input. The report reuses the company
+report's writers, charts and skeleton (technical, investor flow, market, strategy,
+summary) and puts an ETF chapter (holdings, NAV premium, tracking error, size, fees,
+regime) where filings and fundamentals would be. A value the source does not give
+prints as unknown, never a guess. US orchestration lives in prism-us/cores/us_etf_analysis.py.
 """
 
 from __future__ import annotations
@@ -92,7 +92,7 @@ def us_etf_facts(ticker: str) -> dict:
     return {
         "currency": "USD",
         "kind": "ETF",
-        "price": None,  # filled from the daily bars by analyze_etf
+        "price": None,  # filled from the daily bars by analyze_us_etf
         "nav": None,
         "premium": None,
         "tracking_error": None,
@@ -153,6 +153,16 @@ def trend_facts(frame) -> dict:
             "last_date": str(frame.index[-1])[:10]}
 
 
+async def bars_trend(market: str, symbol: str, daily) -> dict | None:
+    """Trend facts from ~400 calendar days of bars; unknown (None) when the bars are unavailable."""
+    try:
+        frame = await asyncio.to_thread(daily, market, symbol, 400)
+    except Exception as e:  # noqa: BLE001 - trend stays unknown
+        logger.warning("Daily bars unavailable for %s: %s", symbol, type(e).__name__)
+        return None
+    return trend_facts(frame) if frame is not None and len(frame) else None
+
+
 def _pct(value, signed=True):
     if value is None:
         return UNKNOWN
@@ -173,140 +183,239 @@ def _price(value, currency):
     return f"{value:,.0f}원" if currency == "KRW" else f"${value:,.2f}"
 
 
-def render_facts(facts: dict, trend: dict | None, benchmark: dict | None, benchmark_label: str,
-                 regime_label: str | None) -> str:
-    """Deterministic fact tables shared by the writer prompt and the published report."""
+def fact_tables(facts: dict, trend: dict | None, benchmark: dict | None, benchmark_label: str,
+                regime_label: str | None) -> dict:
+    """Deterministic tables, one per chapter subsection (keys match ``SUBSECTIONS``)."""
     cur = facts["currency"]
     multiple = facts.get("multiple")
     listed = facts.get("listed")
-    rows = [
+
+    def table(rows, head=("항목", "값")):
+        return "\n".join([f"| {head[0]} | {head[1]} |", "|---|---|"] + [f"| {k} | {v} |" for k, v in rows])
+
+    overview = [
         ("상품 구분", facts.get("kind") or UNKNOWN),
         ("운용사·발행사", facts.get("manager") or UNKNOWN),
         ("추종 지수·분류", facts.get("index") or UNKNOWN),
         ("추종 배수", f"{multiple:g}배" if multiple is not None else UNKNOWN),
         ("상장일", f"{listed[:4]}.{listed[4:6]}.{listed[6:8]}" if listed and len(listed) >= 8 else UNKNOWN),
         (facts.get("net_assets_label") or "순자산 규모", _money(facts.get("net_assets"), cur)),
-        ("총보수(연)", _pct(facts.get("expense_ratio"), signed=False)),
+        ("구성 종목 수", f"{facts['component_count']:,.0f}" if facts.get("component_count") else UNKNOWN),
+    ]
+    if facts.get("maturity"):
+        overview.append(("만기일", facts["maturity"]))
+    holdings = ""
+    if facts.get("holdings"):
+        basis = f" ({facts['holdings_label']})" if facts.get("holdings_label") else ""
+        holdings = f"상위 구성 종목 최대 {_TOP}개{basis}\n\n" + table(
+            [(name, _pct(weight, signed=False)) for name, weight in facts["holdings"]], ("종목", "비중"))
+    if facts.get("sectors"):
+        holdings += "\n\n" + table([(name, _pct(w, signed=False)) for name, w in facts["sectors"]], ("업종", "비중"))
+    costs = [
         (facts.get("price_label", "현재가"), _price(facts.get("price"), cur)),
         ("순자산가치(NAV)", _price(facts.get("nav"), cur)),
         ("괴리율(시장가-NAV)", _pct(facts.get("premium"))),
         ("추적오차율", _pct(facts.get("tracking_error"), signed=False)),
-        ("구성 종목 수", f"{facts['component_count']:,.0f}" if facts.get("component_count") else UNKNOWN),
+        ("총보수(연)", _pct(facts.get("expense_ratio"), signed=False)),
     ]
-    if facts.get("maturity"):
-        rows.append(("만기일", facts["maturity"]))
-    out = ["### 상품 기본 정보", "", "| 항목 | 값 |", "|---|---|"] + [f"| {k} | {v} |" for k, v in rows]
-    if facts.get("holdings"):
-        basis = f", {facts['holdings_label']}" if facts.get("holdings_label") else ""
-        out += ["", f"### 상위 구성 종목 (최대 {_TOP}개{basis})", "", "| 종목 | 비중 |", "|---|---|"]
-        out += [f"| {name} | {_pct(weight, signed=False)} |" for name, weight in facts["holdings"]]
-    if facts.get("sectors"):
-        out += ["", "### 업종 비중", "", "| 업종 | 비중 |", "|---|---|"]
-        out += [f"| {name} | {_pct(weight, signed=False)} |" for name, weight in facts["sectors"]]
     if trend:
-        def vs(key):
-            level = trend.get(key)
-            return UNKNOWN if level is None else f"{_price(level, cur)} (현재가 {_pct((trend['close'] / level - 1) * 100)})"
-
-        bench = benchmark or {}
-        out += ["", f"### 가격·거래량 추세 ({trend['last_date']} 종가 기준)", "",
-                f"| 기간 | 이 상품 | {benchmark_label} |", "|---|---|---|"]
-        for key, label in (("ret_1m", "1개월"), ("ret_3m", "3개월"), ("ret_6m", "6개월"), ("ret_1y", "1년")):
-            out.append(f"| {label} | {_pct(trend.get(key))} | {_pct(bench.get(key))} |")
-        out += ["", "| 지표 | 값 |", "|---|---|",
-                f"| 20일 이동평균 | {vs('ma20')} |", f"| 50일 이동평균 | {vs('ma50')} |",
-                f"| 200일 이동평균 | {vs('ma200')} |", f"| 52주 고가 대비 | {_pct(trend.get('from_high'))} |",
-                "| 최근 5일 거래량 ÷ 60일 평균 | "
-                + (f"{trend['volume_pace']:.2f}배" if trend.get("volume_pace") else UNKNOWN) + " |",
-                "| 20일 평균 거래량 | " + (f"{trend['avg_volume']:,.0f}" if trend.get("avg_volume") else UNKNOWN) + " |"]
-    out += ["", "### 시장 국면", "", f"현재 {'한국' if cur == 'KRW' else '미국'} 시장 국면: **{regime_label or UNKNOWN}** "
-            "(프리즘 6단계 국면 판정과 같은 계산)"]
-    return "\n".join(out)
+        costs += [("20일 평균 거래량", f"{trend['avg_volume']:,.0f}" if trend.get("avg_volume") else UNKNOWN),
+                  ("최근 5일 거래량 ÷ 60일 평균", f"{trend['volume_pace']:.2f}배" if trend.get("volume_pace") else UNKNOWN)]
+    market = ""
+    if trend:
+        periods = (("ret_1m", "1개월"), ("ret_3m", "3개월"), ("ret_6m", "6개월"), ("ret_1y", "1년"))
+        if benchmark:
+            rows = [f"| 기간 | 이 상품 | {benchmark_label} |", "|---|---|---|"] + [
+                f"| {label} | {_pct(trend.get(key))} | {_pct(benchmark.get(key))} |" for key, label in periods]
+        else:  # the product is its own benchmark (KODEX 200), or the benchmark bars were unavailable
+            rows = ["| 기간 | 이 상품 |", "|---|---|"] + [f"| {label} | {_pct(trend.get(key))} |" for key, label in periods]
+        market = "\n".join([f"기간 수익률 ({trend['last_date']} 종가 기준)", ""] + rows) + "\n\n"
+    market += (f"현재 {'한국' if cur == 'KRW' else '미국'} 시장 국면: **{regime_label or UNKNOWN}** "
+               "(프리즘 6단계 국면 판정과 같은 계산)")
+    return {"overview": table(overview), "holdings": holdings or f"구성 종목: {UNKNOWN}",
+            "costs": table(costs), "market": market}
 
 
-_WRITER_INSTRUCTION = """당신은 개인 투자자에게 ETF·ETN을 설명하는 애널리스트입니다.
-아래 <facts>의 숫자와 설명만 근거로 쓰고, 없는 숫자는 만들지 마세요. "확인 불가" 항목은 추정하지 말고 확인되지 않았다고만 쓰세요.
-개별 기업 재무·실적 분석은 쓰지 마세요. 이 상품이 무엇을 담고 무엇을 따라가는지, 지금 가격 흐름과 시장 국면, 비용과 거래 위험을 설명합니다.
-뉴스·테마는 근거로 쓰지 않습니다. 매수·매도 지시를 하지 말고, 어떤 조건이면 유리하고 어떤 조건이면 불리한지로 설명하세요.
-한국어 합쇼체(~습니다)로, 일반 개인 투자자가 이해하는 쉬운 말로 씁니다. 표는 다시 그리지 말고 문장으로 해석하세요.
-출력은 아래 제목 다섯 개를 이 순서로 그대로 쓰는 마크다운입니다. 다른 큰 제목(#)은 쓰지 마세요.
-## 핵심 요약
-## 1. 무엇을 담고 무엇을 따라가는가
-## 2. 가격·거래량 추세
-## 3. 괴리율·비용·유동성
-## 4. 추종 지수와 시장 국면
-## 5. 투자 포인트와 위험"""
+# clean_markdown keeps a heading only when it carries a section keyword (개요·현황·지표·시장).
+SUBSECTIONS = (("overview", "#### 상품 개요"), ("holdings", "#### 구성 종목 현황"),
+               ("costs", "#### 괴리율·비용·유동성 지표"), ("market", "#### 추종 지수와 시장 국면"))
+
+_CHAPTER_INSTRUCTION = """당신은 개인 투자자에게 ETF·ETN을 분석해 주는 애널리스트입니다. 기업 분석 보고서의 '펀더멘털 분석' 자리에 들어갈
+'ETF 구성·비용 분석' 장을 씁니다. <facts>의 숫자만 근거로 쓰고, 없는 숫자는 만들지 마세요.
+"확인 불가" 항목은 한 번만 짧게 밝히고 반복하지 마세요. 표는 보고서에 따로 실리므로 다시 그리지 말고 해석을 쓰세요.
+겉으로 보이는 것과 들여다봐야 보이는 것을 구분해 주세요(예: 이름은 지수 분산형이지만 상위 두 종목이 절반을 넘는 경우,
+괴리율이 커서 시장가로 사면 순자산가치보다 비싸게 사는 경우, 레버리지·인버스 상품이 매일 배수를 다시 맞춰 오래 보유하면
+기초지수의 단순 배수와 달라지는 경우). 뉴스·테마는 근거로 쓰지 않습니다.
+
+## 형식
+- 첫 줄 제목: "### 2-1. ETF 구성·비용 분석"
+- 이어서 아래 네 소제목을 이 순서 그대로 쓰고, 각각 2~4문단의 산문으로 씁니다.
+#### 상품 개요
+#### 구성 종목 현황
+#### 괴리율·비용·유동성 지표
+#### 추종 지수와 시장 국면
+- 다른 ##·### 제목은 만들지 마세요. 중요한 판단과 숫자는 **굵게** 강조합니다.
+- 보고서 본문은 반드시 높임말(합쇼체, '~입니다', '~합니다')로 씁니다."""
 
 
-async def _write(name: str, code: str, reference_date: str, facts_md: str, warning: str) -> str:
-    from cores.agents.report_agent import ReportAgent
-    from cores.report_generation import _generate_agent_text
+def place_tables(chapter: str, tables: dict) -> str:
+    """Put each fact table right under its subsection heading; append any the writer dropped."""
+    for key, heading in SUBSECTIONS:
+        match = re.search(rf"(?m)^{re.escape(heading)}[^\n]*\n", chapter)
+        if match:
+            chapter = chapter[:match.end()] + "\n" + tables[key] + "\n\n" + chapter[match.end():]
+        else:
+            chapter += f"\n\n{heading}\n\n{tables[key]}\n"
+    return chapter
 
-    message = (f"상품: {name} ({code}), 기준일 {reference_date}\n\n<facts>\n{facts_md}\n"
-               + (f"\n파생형 경고(보고서 맨 앞에 이미 실림, 5장에서 풀어서 설명):\n{warning}\n" if warning else "")
+
+async def write_etf_chapter(name: str, code: str, reference_date: str, tables: dict, warning: str,
+                            report_generation) -> str:
+    """The ETF chapter in the house report style; ``report_generation`` is the root module
+    (passed in because the US process shadows ``cores``)."""
+    from prism_core.report_presentation import report_narrative_contract
+
+    facts = "\n\n".join(f"{heading[5:]}\n{tables[key]}" for key, heading in SUBSECTIONS)
+    message = (f"{name}({code})의 ETF 구성·비용 분석 장을 작성해주세요. 기준일 {reference_date}\n\n<facts>\n{facts}\n"
+               + (f"\n파생형·ETN 위험(보고서 맨 앞 경고와 같은 내용):\n{warning}\n" if warning else "")
                + "</facts>")
-    agent = ReportAgent(name="etf_report_writer", instruction=_WRITER_INSTRUCTION, server_names=())
-    text = await _generate_agent_text(agent, message, max_tokens=12000, max_iterations=1)
-    return (text or "").strip()
+    agent = report_generation.ReportAgent(name="etf_profile_agent",
+                                          instruction=_CHAPTER_INSTRUCTION + report_narrative_contract("ko"))
+    text = await report_generation._generate_agent_text(agent, message, max_tokens=12000, max_iterations=1)
+    text = re.sub(r"^\s*#{1,2}\s[^\n]*\n+", "", (text or "").strip())  # no stray report-level titles
+    if not text.lstrip().startswith("### 2-1."):
+        text = "### 2-1. ETF 구성·비용 분석\n\n" + text
+    return place_tables(text, tables)
 
 
-def _chart(market: str, code: str, name: str, frame) -> str | None:
-    try:
-        if market == "US":
-            from prism_core.oneil_runtime_inputs import _root_module
-            chart = _root_module("_etf_us_stock_chart", "prism-us/cores/us_stock_chart.py")
-            return chart.get_us_price_chart_html(code, name, frame.copy(), width=900, dpi=80)
-        from cores.stock_chart import create_price_chart, get_chart_as_base64_html
-        return get_chart_as_base64_html(code, name, create_price_chart, "Price Chart", width=900, dpi=80,
-                                        image_format="jpg", compress=True, days=730, adjusted=True)
-    except Exception as e:  # noqa: BLE001 - optional chart
-        logger.warning("ETF chart unavailable for %s: %s", code, type(e).__name__)
-        return None
+def product_notes(warning: str) -> tuple[str, str]:
+    """How an ETF maps onto the stock summary/strategy formats (summary note, strategy note)."""
+    derivative = ("\n- 레버리지·인버스·ETN 상품입니다. 매일 배수를 다시 맞추거나 발행사 위험이 있다는 점을 판단에 반영하고, "
+                  "중기·장기 보유 관점에서는 이 구조가 맞지 않을 수 있음을 분명히 쓰세요." if warning else "")
+    summary = ("\n\n## 이 보고서는 ETF·ETN 보고서입니다\n위 형식을 그대로 따르되 다음만 바꿔 쓰세요.\n"
+               "- 3번 '재료와 테마 흐름'은 뉴스 장이 없으므로 시장 분석 장의 업종·테마 흐름과 구성 종목 흐름에서만 씁니다.\n"
+               "- 4번 '숫자 뒤에 숨은 이야기'는 공시 대신 'ETF 구성·비용 분석' 장에서 겉과 속을 찾습니다"
+               "(구성 집중도, 괴리율·추적오차, 규모·거래량, 배수 구조).\n"
+               "- 5번 '경쟁사와 비교하면'은 생략합니다.\n"
+               "- 6번은 '구성 종목과 가격·수급의 연결'이라는 머리말로, 상위 구성 종목과 추종 지수의 흐름이 "
+               "이 상품의 가격과 투자자 매매를 설명하는지 씁니다." + derivative)
+    strategy = ("\n\n## 이 보고서는 ETF·ETN 보고서입니다\n"
+                "- 기업 기본 정보·실적·공시 대신 'ETF 구성·비용 분석' 장을 기본 정보로 사용합니다.\n"
+                "- 핵심 모니터링 요소의 실적 지표 대신 상위 구성 종목, 추종 지수, 괴리율, 순자산 규모 변화를 씁니다.\n"
+                "- 제목 번호는 '### 4-1. 투자 전략 및 의견'으로 씁니다." + derivative)
+    return summary, strategy
 
 
-async def analyze_etf(market: str, code: str, name: str, reference_date: str | None = None) -> str:
-    """Build the Korean ETF/ETN report markdown for one product."""
-    from cores.evaluation_frame import REGIME_KO, _daily, live_regime
-    from cores.report_generation import get_disclaimer
-    from cores.utils import clean_markdown
+def renumber(text: str, old: int, new: int) -> str:
+    """Company-report writers number their own headings (market 4, strategy 5); the ETF report has no news chapter."""
+    return re.sub(rf"(?m)^(#{{2,4}})[ \t]+{old}(?=[.-])", rf"\g<1> {new}", text.lstrip("\n"))
 
-    market = market.upper()
-    reference_date = reference_date or datetime.now().strftime("%Y%m%d")
-    facts = await asyncio.to_thread(us_etf_facts if market == "US" else kr_etf_facts, code)
 
-    async def history(symbol):
-        try:
-            return await asyncio.to_thread(_daily, market, symbol, 400)
-        except Exception as e:  # noqa: BLE001 - trend stays unknown
-            logger.warning("Daily bars unavailable for %s: %s", symbol, type(e).__name__)
-            return None
+def renumber_strategy(strategy: str) -> str:
+    return renumber(strategy, 5, 4)
 
-    bench_code, bench_label = _BENCHMARK[market]
-    frame, bench_frame = await history(code), await history(bench_code)
-    trend = trend_facts(frame) if frame is not None and len(frame) else None
-    if market == "US" and trend:
-        facts["price"], facts["price_label"] = trend["close"], "최근 종가"
-        if not facts.get("net_assets") and facts.get("listed_shares"):
-            # shortcut: shares x close approximates net assets; use N-PORT when SEC answers.
-            facts["net_assets"] = facts["listed_shares"] * trend["close"]
-            facts["net_assets_label"] = "규모 추정 (상장주식수×최근 종가)"
-    benchmark = trend_facts(bench_frame) if bench_frame is not None and len(bench_frame) else None
-    regime = await asyncio.to_thread(live_regime, market)
-    facts_md = render_facts(facts, trend, benchmark, bench_label, REGIME_KO.get(regime, regime))
-    warning = derivative_warning(name, facts)
-    body = await _write(name, code, reference_date, facts_md, warning)
-    # Only model prose is cleaned; the deterministic tables and headings are published as built.
-    body = re.sub(r"^\s*#\s[^\n]*\n+", "", body)  # the report already has its title
-    # clean_markdown would join a heading to the next Korean line without a blank line between them.
-    body = clean_markdown(re.sub(r"(?m)^(#{2,4} [^\n]+)\n(?=\S)", r"\1\n\n", body))
-    chart = _chart(market, code, name, frame) if frame is not None else None
 
+def assemble(name: str, code: str, kind: str, reference_date: str, warning: str, summary: str,
+             technical: list[str], chapter: str, market: str, strategy: str, references: list[str],
+             disclaimer: str) -> str:
+    """Same skeleton and headings as the company report, with the ETF chapter in place of fundamentals."""
     date = f"{reference_date[:4]}.{reference_date[4:6]}.{reference_date[6:]}"
-    parts = [f"# {name} ({code}) {facts['kind']} 분석 보고서", "", f"**발행일:** {date}", "", "---", ""]
+    parts = [f"# {name} ({code}) {kind} 분석 보고서", "", f"**발행일:** {date}", "", "---", ""]
     if warning:
         parts += [warning, ""]
-    parts += [body, "", "## 자료 (숫자 기준)", "", facts_md, ""]
-    if chart:
-        parts += ["### 가격 차트", "", chart, ""]
-    parts += ["---", "", get_disclaimer("ko")]
+    parts += [summary.strip(), "", "## 1. 기술적 분석", ""] + [t for t in technical if t] + [
+        "## 2. ETF 구성·비용 분석", "", chapter, "", "## 3. 시장 분석", "", market, "",
+        "## 4. 투자 전략", "", strategy, ""]
+    if any(references):
+        parts += ["## 자료 기준과 주요 계산 지표", "", "\n\n".join(r for r in references if r), ""]
+    parts += ["---", "", disclaimer]
     return "\n".join(parts) + "\n"
+
+
+def strip_summary_title(summary: str, name: str, code: str) -> str:
+    summary = re.sub(r"^#\s*" + re.escape(name) + r"\s*\(" + re.escape(code) + r"\)[^\n]*\n+", "", summary.lstrip("\n"))
+    summary = re.sub(r"^\*{0,2}(Publication Date|발행일)\*{0,2}\s*:\s*[^\n]+\n+", "", summary)
+    return re.sub(r"^-{3,}\s*\n+", "", summary).lstrip("\n")
+
+
+async def analyze_kr_etf(code: str, name: str, reference_date: str | None = None) -> str:
+    """Korean ETF/ETN report built from the company report's own writers and charts."""
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+
+    import cores.report_generation as rg
+    from cores.agents import get_agent_directory
+    from cores.data_prefetch import prefetch_kr_analysis_data
+    from cores.evaluation_frame import REGIME_KO, _daily, live_regime
+    from cores.report_calendar import calendar_context
+    from cores.stock_chart import create_price_chart, create_trading_volume_chart, get_chart_as_base64_html
+    from cores.utils import clean_markdown
+    from prism_core.kr_report_context import synthesis_reference_context
+    from prism_core.market_report_context import public_market_analysis
+    from prism_core.report_presentation import humanize_report_status
+
+    language = "ko"
+    reference_date = reference_date or datetime.now().strftime("%Y%m%d")
+    facts = await asyncio.to_thread(kr_etf_facts, code)
+    year_ago = (datetime.strptime(reference_date, "%Y%m%d") - timedelta(days=365)).strftime("%Y%m%d")
+    try:
+        prefetched = await asyncio.to_thread(prefetch_kr_analysis_data, code, reference_date, year_ago)
+    except Exception as e:  # noqa: BLE001 - writers fall back to their tools, as in analyze_stock
+        logger.warning("ETF prefetch failed for %s: %s", code, e)
+        prefetched = {}
+    prefetched["price_observed_at"] = datetime.now(ZoneInfo("Asia/Seoul")).replace(tzinfo=None).isoformat(timespec="minutes")
+    prefetched["report_calendar_context"] = await asyncio.to_thread(calendar_context, reference_date)
+
+    sections = ["price_volume_analysis", "investor_trading_analysis", "market_index_analysis"]
+    agents = get_agent_directory(name, code, reference_date, sections, language, prefetched_data=prefetched)
+    reports = {}
+    for section in sections:  # sequential, like the company report's default mode
+        try:
+            if section == "market_index_analysis":
+                reports[section] = await rg.generate_market_report(agents[section], section, reference_date, logger, language)
+            else:
+                reports[section] = await rg.generate_report(agents[section], section, name, code, reference_date, logger, language)
+        except Exception as e:  # noqa: BLE001
+            logger.error("ETF section %s failed: %s", section, e)
+            reports[section] = f"Analysis failed: {section}"
+    reports["market_index_analysis"] = renumber(public_market_analysis(
+        reports["market_index_analysis"], None, language, require_citation_integrity=True), 4, 3)
+
+    trend = await bars_trend("KR", code, _daily)
+    benchmark = None if code == _BENCHMARK["KR"][0] else await bars_trend("KR", _BENCHMARK["KR"][0], _daily)
+    regime = await asyncio.to_thread(live_regime, "KR")
+    tables = fact_tables(facts, trend, benchmark, _BENCHMARK["KR"][1], REGIME_KO.get(regime, regime))
+    warning = derivative_warning(name, facts)
+    reports["etf_profile"] = await write_etf_chapter(name, code, reference_date, tables, warning, rg)
+
+    summary_note, strategy_note = product_notes(warning)
+    shared = synthesis_reference_context(prefetched, language)
+    combined = shared + "".join(f"\n\n--- {key.upper()} ---\n\n{reports[key]}"
+                                for key in ("price_volume_analysis", "investor_trading_analysis", "etf_profile",
+                                            "market_index_analysis"))
+    strategy = await rg.generate_investment_strategy(reports, combined, name, code, reference_date, logger, language,
+                                                     product_note=strategy_note)
+    reports["investment_strategy"] = renumber_strategy(strategy)
+    summary = await rg.generate_summary({"shared_reference": shared, **reports}, name, code, reference_date, logger,
+                                        language, product_note=summary_note)
+
+    def chart(function, title, **kwargs):
+        try:
+            return get_chart_as_base64_html(code, name, function, title, width=900, dpi=80, image_format="jpg",
+                                            compress=True, **kwargs)
+        except Exception as e:  # noqa: BLE001 - optional chart
+            logger.warning("ETF chart %s unavailable: %s", title, type(e).__name__)
+            return None
+
+    price_chart = chart(create_price_chart, "Price Chart", days=730, adjusted=True)
+    volume_chart = chart(create_trading_volume_chart, "Trading Volume Chart", days=30)
+    charts = ""
+    if price_chart or volume_chart:
+        charts = "### 가격 및 거래량 차트\n\n" + "".join(
+            f"#### {title}\n\n{html}\n\n" for title, html in (("가격 차트", price_chart), ("거래량 차트", volume_chart)) if html)
+    references = [prefetched.get("report_calculation_reference", ""), prefetched.get("market_calculation_reference", "")]
+    report = assemble(name, code, facts["kind"], reference_date, warning, strip_summary_title(summary, name, code),
+                      [reports["price_volume_analysis"], charts, reports["investor_trading_analysis"]],
+                      reports["etf_profile"], reports["market_index_analysis"], reports["investment_strategy"],
+                      references, rg.get_disclaimer(language))
+    return humanize_report_status(clean_markdown(report), language)
