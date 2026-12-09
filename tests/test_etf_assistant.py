@@ -182,6 +182,22 @@ def test_sec_roll_skips_one_bad_filing_but_stops_at_a_refusal():
     assert rows[0]["sec_checked_at"] and rows[2]["sec_checked_at"] is None  # skipped vs. retried next run
 
 
+def test_transient_sec_errors_retry_next_run_and_theme_funds_keep_all_holdings():
+    from prism_core import us_fund_holdings
+
+    rows = [{"code": "JEPI", "net_assets": 4e10, "sec_checked_at": None},
+            {"code": "BIG", "net_assets": 3e10, "sec_checked_at": None}]
+    errors = {"S1": TimeoutError("The read operation timed out"), "S2": ValueError("source_too_large")}
+    db._roll_nport(rows, {}, sec_max=5, sec_pause=0, nport=lambda s: (_ for _ in ()).throw(errors[s]),
+                   series_table=lambda: {"JEPI": "S1", "BIG": "S2"})
+    assert rows[0]["sec_checked_at"] is None and rows[1]["sec_checked_at"]  # timeout retries, too-large waits
+    assert us_fund_holdings.is_transient(OSError("http_504")) and not us_fund_holdings.is_transient(OSError("http_403"))
+    items = "".join(f"<invstOrSec><name>Stock {i}</name><pctVal>1.4</pctVal></invstOrSec>" for i in range(70))
+    xml = (b'<edgarSubmission xmlns="http://www.sec.gov/edgar/nport"><genInfo><seriesId>S9</seriesId></genInfo>'
+           + items.encode() + b"</edgarSubmission>")
+    assert len(us_fund_holdings.parse_nport(xml, "S9")["holding_rows"]) == 70  # an equal-weight theme fund in full
+
+
 def test_nport_documents_may_exceed_the_default_sec_size_cap(monkeypatch):
     from prism_core import us_fund_holdings
 
