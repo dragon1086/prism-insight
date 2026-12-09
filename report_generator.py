@@ -848,8 +848,10 @@ def generate_etf_report_response_sync(market: str, code: str, name: str) -> str 
     """ETF/ETN report in a child process, like the stock reports (argv, never source interpolation)."""
     project_root = os.path.dirname(os.path.abspath(__file__))
     try:
-        process = subprocess.run([sys.executable, "-c", _ETF_CHILD, market, code, name],
-                                 capture_output=True, text=True, timeout=1200, cwd=project_root)
+        # Fixed interpreter and source; user values travel only as argv, no shell.
+        process = subprocess.run(  # nosec B603  # nosemgrep
+            [sys.executable, "-c", _ETF_CHILD, market, code, name],
+            capture_output=True, text=True, timeout=1200, cwd=project_root)
     except subprocess.TimeoutExpired:
         logger.error(f"ETF report timed out: {code}")
         return None
