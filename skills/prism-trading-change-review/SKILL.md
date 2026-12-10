@@ -77,6 +77,9 @@ review / LIVE review).
 - When the change alters a rule the full-ops research engine copies (first size, adds, pyramid rows,
   re-entry, sell lines, slots, batch times, LIVE flags), update the engine and rerun its `revalidate.sh`
   in the same task (harness "Required sequence" step 8; `tests/test_research_engine_contract.py` fails until then).
+- Judge with a main run of the full-ops engine only. A small run of the same engine and pre-counts pick
+  candidates and diagnose; a separate simplified engine must be in sync with production or its numbers stay
+  out of reports (harness "Research tool boundary"). Say which tool produced every number that is not a main run.
 - Add one rejected counterexample and one retained valid example as tests. Verify unrelated
   triggers are unchanged.
 - Log a stable reason code. Keep rollback to one flag or one small change.
