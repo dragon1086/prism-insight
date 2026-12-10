@@ -309,6 +309,48 @@ simplified engine again.
 - A rule approved by an LLM in production still needs an LLM replay; this
   section does not replace that.
 
+
+## Backtest trust report (user rule 2026-12-10)
+
+Profitability is one axis of the research. The second is whether its numbers can be
+trusted: is the backtest the production logic, and does the result still hold when the
+account is large. Every backtest is designed and reported against the indicators below.
+This section defines the indicators and the reporting rule; measured values, dates and
+sources are kept with the research record (the trust scorecard).
+
+| Indicator | Question | Measured by |
+|---|---|---|
+| **T1 Rule parity** | Does the engine run the production rules? | `tests/test_research_engine_contract.py`, the seed-by-seed difference of `revalidate.sh`, open items of the engine's fidelity checklist, the production commit the engine reads |
+| **T2 Screening reproduction** | Does the engine pick what production picked? | Share of real buys and real candidates found among engine candidates on the same day, per market and batch; share of real trades whose trigger kind the engine has |
+| **T3 AI decision reproduction** | How is the LLM's part represented? | Share of the tested period judged by stored LLM replays versus frequency draws; replay agreement with real decisions; repeat agreement on the same input; seeds and clones behind the draws |
+| **T4 Data bias** | Could the data flatter the result? | Point-in-time universe and market cap or not, delisted names present or not, look-ahead audit, total-return index in comparisons |
+| **T5 Fill and cost assumptions** | Are fills and costs those of real trading? | Assumed versus real fill price for buys and stop sells, cost per round trip, the fill assumption the result is most sensitive to |
+| **T6 Out-of-sample** | Does it hold where the rules were not tuned? | Periods and regimes not used to design the rule, forward comparison of live trades with the engine since the rule freeze date, number of variants tried for the question |
+| **T7 Run reproducibility** | Can someone else get the same number? | Same seeds give identical outputs; code commit, data snapshot dates, switches and logs recorded with the run |
+| **C1 Size against liquidity** | How big is an order against the market? | One slot divided by the 20-session median traded value at each account size (median, share above 10 %) |
+| **C2 Return kept at size** | What is left of the return as the account grows? | Money replay of the engine rows with a participation cap and an impact model, coefficient range stated |
+| **C3 Execution at size** | Is the plan filled, and how long do sells take? | Filled share of planned size, share of sells needing two sessions or more, longest sell |
+| **C4 Impact calibration** | Is the impact model measured or borrowed? | Calibrated on real fills or recorded order books, or stated as uncalibrated |
+| **C5 Concentration and legal limits** | Does size break a limit? | Largest position and sector share, distance to the 5 % large-holding report, single-name concentration |
+
+Rules:
+
+1. **Design.** Before running a backtest, name the indicators its conclusion depends on
+   (a re-entry change on re-entry reproduction, a screening change on T2, a sizing change
+   on C1-C3) and read their current values. A conclusion that rests on an indicator that is
+   weak or unmeasured is reported as provisional.
+2. **Report.** Every backtest result put to the user carries a short "백테스트 신뢰도" block:
+   the indicators that matter for that result with value and date, the weakest first, and
+   whether the figures are for a small account or include size. Three to six lines; the
+   full scorecard stays with the research record.
+3. **Unmeasured stays unmeasured.** An indicator without a measurement is written "미측정",
+   never as passed. A value older than the last change to what it measures carries its date.
+4. **Keep it current.** A change that moves an indicator (an engine switch, a data source, a
+   fill assumption, a production rule the engine copies) updates the scorecard in the same
+   task. The two-week review lists what is still unmeasured (`docs/TWO_WEEK_REVIEW_ko.md` 4.2).
+5. **Simulated is not realized.** Money replays and virtual ledgers are simulations and are
+   never added to, averaged with or chained to live results.
+
 ## Gotcha: local evidence is not a global gate
 
 A pattern that is harmful inside one trend-following trigger can be profitable
