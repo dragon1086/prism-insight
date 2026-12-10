@@ -63,3 +63,33 @@ def test_pending_receipt_rejects_partial_or_invalid_conditional_shape():
     assert not _valid_open_entry({k:v for k,v in base.items() if k!='expires_at'})
     assert not _valid_open_entry(dict(base,order_status='Unknown'))
     assert not _valid_open_entry(dict(base,trigger_price=-1))
+
+
+def test_conditional_open_uses_the_supplied_deadline_in_calculated_review():
+    from tests.test_scenario_calculated_review import context, run, wire
+
+    ctx = dict(context(), conditional_entry_version=1)
+    candidate = wire(ctx, 'LONG')
+    candidate['entries'][0].update(price=83411, trigger_price=83411)
+
+    def use_suggested_deadline(draft, stage, request):
+        import json
+
+        if stage == 1:
+            deadline = json.loads(request['user_prompt'])['response_contract']['expires_at']
+            draft['candidates'][0]['expires_at'] = deadline
+            draft['wait_proposal']['expires_at'] = deadline
+
+    result, _, calls = run(ctx, [candidate], mutate=use_suggested_deadline)
+    assert len(calls) == 2
+    assert result['selected']['raw_proposal']['expires_at'] == 1200
+    assert result['selected']['raw_proposal']['action'] == 'OPEN'
+
+
+def test_expiry_guidance_preserves_holding_and_tighter_recovery_deadlines():
+    from tests.test_scenario_calculated_review import context
+
+    ctx = dict(context(), conditional_entry_version=1)
+    assert response_contract(dict(ctx, scenario_id='held'))['expires_at'] == 1300
+    recovery = dict(phase='OBSERVING', entry_deadline=1150)
+    assert response_contract(dict(ctx, recovery_contract_version=2, recovery=recovery))['expires_at'] == 1150

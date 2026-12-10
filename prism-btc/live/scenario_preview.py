@@ -66,6 +66,12 @@ def response_contract(context):
     if context.get("conditional_entry_version") == 1:
         contract["entries"][0]["trigger_price"] = "null for ordinary LIMIT; positive MarkPrice crossing for conditional stop-LIMIT"
         contract["reservation_expires_at"] = (int(context.get("input_captured_at", context["now"])) // 300 + 1) * 300
+        if context.get("scenario_id") is None:
+            contract["expires_at"] = min(contract["expires_at"], contract["reservation_expires_at"])
+            contract["rules"][0] = (
+                "Use the supplied expires_at for this response. The host caps the flat-state example at "
+                "reservation_expires_at so a conditional entry fits the next decision boundary. "
+                "Do not copy an old plan expiry. Every action must still pass fresh validation.")
         contract["rules"].append("reservation_expires_at is host input only; do not return this field. Conditional LONG trigger must exceed current mark, limit price>=trigger; SHORT trigger below mark, limit price<=trigger. Use expires_at<=reservation_expires_at, chase zero. All conditional risk is reserved before trigger. Deadline never extends; cancellation is asynchronous, not a guaranteed exact expiry. Do not pre-buffer conditional entry limits.")
         if context.get('pending_wait_policy_version') == 1:
             contract['rules'][-1] = (
