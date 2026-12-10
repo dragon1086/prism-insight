@@ -264,6 +264,50 @@ data or a falsifiable test.
    in the same task, rerun its `revalidate.sh` until the scorecard passes, and
    update `tests/test_research_engine_contract.py`. Research run on an engine
    that lags production is not evidence.
+9. **Judge with the main engine only (user rule 2026-12-10).** Which research
+   tool may answer which question, and the sync contract for a simplified
+   engine, are in "Research tool boundary" below.
+
+## Research tool boundary (user rule 2026-12-10)
+
+What a number may be used for depends on the tool that produced it.
+
+| Tool | What it is | Use it for | Never for |
+|---|---|---|---|
+| **Main run** | The full-ops engine end to end (candidates → positions → account with slots, sector cap, adds, re-entry and every LIVE gate) on the current baseline, every clone and seed, with pre-registered criteria and a clean random control | Adopt / reject verdicts, anything put to the user for a decision, the evidence for a production change, performance figures shown to the user or in a document, era and regime robustness | — |
+| **Small run** | The same engine and baseline with fewer clones or seeds and no control | Choosing which candidates and variants go to a main run, direction hints, diagnosing a main-run result | A verdict in either direction, user-facing performance figures |
+| **Pre-count** | Signal- or position-level counts with no account, from the engine's own position files or bars: cases a rule touches, their win rate, average win, average loss and share of big winners, how many decisions a rule would flip | Dropping an idea before engine time is spent; closing an idea whose rule flips almost no decisions (a counted fact) | An account-level effect, in sign or size |
+
+A **simplified engine** (separate code that re-implements part of the rules) is
+allowed only for a question the main engine cannot run at all, such as a period
+it has no data for. It is a twin of production under the same contract as the
+main engine (step 8):
+
+1. it reads rule values from the engine baseline (`ops_now.py`), not from
+   hand-copied constants;
+2. its header lists every production rule it leaves out;
+3. `revalidate.sh` compares it with the main engine on the period both cover
+   and records the gap;
+4. a production rule change updates it in the same task.
+
+If any of the four is missing it is **out of sync**: label it so and keep its
+numbers out of reports and decisions. A period the main engine does not cover
+yet stays unknown (`MISSING`), not filled from an out-of-sync tool. When the
+same question comes back, extend the main engine's data instead of running the
+simplified engine again.
+
+- A rule that competes for slots, money or the sector cap (a new buy type, more
+  signals, sizing, swaps, caps) is judged by a main run only. A tool without
+  that contention can get the sign wrong: on 2026-12-10 a simplified engine and
+  the main engine gave opposite signs for the same idea.
+- Do not combine numbers from different tools into one score.
+- When tools disagree the main run wins; record the disagreement in the engine's
+  `FIDELITY_CHECKLIST_ko.md`.
+- A number that is not from a main run carries the tool's name where it is
+  reported. Introduce a tool the user has not heard of in one line, with what it
+  leaves out.
+- A rule approved by an LLM in production still needs an LLM replay; this
+  section does not replace that.
 
 ## Gotcha: local evidence is not a global gate
 
