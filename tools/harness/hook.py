@@ -154,6 +154,9 @@ FULL = {
         " 본 엔진과 대조하고, 운영이 바뀌면 같은 작업에서 고친다. 하나라도 빠지면 '미동기'로 표시하고 그 숫자를 쓰지 않는다.",
         "- 본 실행이 아닌 숫자에는 무엇으로 쟀는지 붙이고, 도구가 다른 숫자를 한 점수로 섞지 않는다"
         " (docs/TRADING_CHANGE_REVIEW_HARNESS.md 'Research tool boundary').",
+        "- 신뢰성 축(헌장 '둘째 축'): 설계 때 이 결론이 기대는 신뢰 지표(운영 일치·스크리닝 재현·AI 판단 재현·자료 편향·"
+        "체결 가정·표본 밖 확인·규모)를 대조하고, 결과 보고에 '백테스트 신뢰도'를 붙인다. 재지 않은 지표는 '미측정'"
+        " (같은 문서 'Backtest trust report').",
         "- 시작 전 docs/RESEARCH_LESSONS_ko.md에서 같은 질문의 결론을 찾는다. 새 증거 없이 실패한 실험을 반복하지 않는다.",
     ],
     "knowledge": [
@@ -178,7 +181,7 @@ SHORT = {
     "review": "[PRISM 하네스] (재알림) 복기 → tools/clickstack_query.py ticker·trace로 원장부터, 없으면 MISSING.",
     "analysis": "[PRISM 하네스] (재알림) 분석 → Evidence Packet·MISSING 보존·LLM 재생·중복 제거.",
     "research": "[PRISM 하네스] (재알림) 연구 → 판정은 본 엔진의 본 실행으로만. 간이 실행·사전 집계는 후보 고르기·진단용,"
-                " 간이 엔진은 운영과 맞지 않으면 '미동기'. 숫자에는 무엇으로 쟀는지 붙인다.",
+                " 간이 엔진은 운영과 맞지 않으면 '미동기'. 숫자에는 무엇으로 쟀는지 붙이고, 결과 보고에 '백테스트 신뢰도'를 붙인다.",
     "knowledge": "[PRISM 하네스] (재알림) 책·외부 지식 → docs/knowledge 카드 갱신, 북극성 대조, 매매 변경은 하네스로.",
 }
 ORDER = ("btc", "stock", "prompt", "review", "analysis", "research", "knowledge", "deploy")

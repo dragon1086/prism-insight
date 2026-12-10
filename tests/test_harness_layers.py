@@ -154,6 +154,26 @@ def test_research_tool_boundary_reaches_every_layer(tmp_path, monkeypatch):
     assert "(재알림) 연구" in again
 
 
+def test_backtest_trust_report_reaches_every_layer(tmp_path, monkeypatch):
+    """User rule 2026-12-10: next to profitability, every backtest report says how far its numbers can be trusted."""
+    core = (ROOT / "docs/HARNESS_CORE_ko.md").read_text(encoding="utf-8")
+    assert "## 둘째 축 — 백테스트 신뢰성과 운용 규모" in core and "'백테스트 신뢰도'" in core and "'미측정'" in core and '"Backtest trust report"' in core
+    harness = (ROOT / "docs/TRADING_CHANGE_REVIEW_HARNESS.md").read_text(encoding="utf-8")
+    section = harness.split("## Backtest trust report", 1)[1].split("\n## ", 1)[0]
+    for needle in ("**T1 Rule parity**", "**T2 Screening reproduction**", "**T3 AI decision reproduction**", "**T4 Data bias**",
+                   "**T5 Fill and cost assumptions**", "**T6 Out-of-sample**", "**T7 Run reproducibility**", "**C1 Size against liquidity**",
+                   "**C2 Return kept at size**", "**C3 Execution at size**", "**C4 Impact calibration**", "**C5 Concentration and legal limits**",
+                   '"백테스트 신뢰도"', '"미측정"', "**Simulated is not realized.**"):
+        assert needle in section, needle
+    assert "Backtest trust report" in (ROOT / "skills/prism-trading-change-review/SKILL.md").read_text(encoding="utf-8")
+    assert "Backtest trust report" in (ROOT / "docs/TWO_WEEK_REVIEW_ko.md").read_text(encoding="utf-8")
+    monkeypatch.setattr(hook.tempfile, "gettempdir", lambda: str(tmp_path))
+    first = hook.run("prompt", {"session_id": "s4", "prompt": "한국 백테스트 결과 보고해줘"})["hookSpecificOutput"]["additionalContext"]
+    assert "'백테스트 신뢰도'" in first and "'미측정'" in first and "Backtest trust report" in first
+    again = hook.run("prompt", {"session_id": "s4", "prompt": "다음 연구 ㄱㄱ"})["hookSpecificOutput"]["additionalContext"]
+    assert "(재알림) 연구" in again and "'백테스트 신뢰도'" in again
+
+
 def test_hook_never_fails_on_bad_input(capsys, monkeypatch):
     monkeypatch.setattr("sys.stdin", type("S", (), {"read": lambda self: "not json"})())
     assert hook.main(["hook.py", "prompt"]) == 0
