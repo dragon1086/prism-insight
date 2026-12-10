@@ -8,7 +8,7 @@ Edit shared rules there, and the charter in `docs/HARNESS_CORE_ko.md` (then run
 
 - Skills: `.claude/skills/` links to `skills/` — `prism-trading-change-review`, `prism-btc-change-review`,
   `prism-entry-quality-analysis`, `prism-trade-review`, `prism-knowledge-intake`. Invoke the matching skill before the work it covers, not after.
-- Hooks (`.claude/settings.json` → `tools/harness/hook.py`): trading/BTC/review/analysis/deploy prompts and
+- Hooks (`.claude/settings.json` → `tools/harness/hook.py`): trading/BTC/review/analysis/research/deploy prompts and
   trading-file edits add a `[PRISM 하네스]` reminder. Treat it as the checklist for that turn. After
   `/compact` the full reminder is shown again on the next matching prompt.
 - Subagents: brief them with the relevant charter lines (north star, no auto SHADOW/LIVE, `MISSING`
