@@ -65,7 +65,7 @@ if [ "$LOCAL_ONLY" = 1 ]; then
 elif [ -f stock_tracking_db.sqlite ]; then
     if python3 "$PROJECT_DIR/utils/sqlite_snapshot.py" \
         --source "$PROJECT_DIR/stock_tracking_db.sqlite" \
-        --destination "$BACKUP_DIR/stock_tracking_db.sqlite.gz" --timeout 2400 \
+        --destination "$BACKUP_DIR/stock_tracking_db.sqlite.gz" --timeout 7200 \
         ${SNAPSHOT_EXTRA[@]+"${SNAPSHOT_EXTRA[@]}"} 2>>"$LOG_FILE"; then
         log "✓ SQLite 온라인 스냅샷·압축·복원 해시 검증 완료"
     else
