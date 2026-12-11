@@ -100,6 +100,10 @@ def test_hook_configs_call_shared_script():
     ("이 trace_id 경과 보여줘", {"review"}),
     ("오늘도 책 읽은 거 첨부할게", {"knowledge"}),
     ("책에서 저자가 말한 매도 규칙 정리해줘", {"knowledge", "stock"}),
+    ("다음 연구 ㄱㄱ", {"research"}),
+    ("미국 백테스트 다시 돌려줘", {"research"}),
+    ("간이엔진 말고 본엔진 써야지", {"research"}),
+    ("BTC 백테스트 돌려줘", {"btc"}),
 ])
 def test_prompt_domains(text, expected):
     assert hook.prompt_domains(text) == expected
@@ -132,6 +136,42 @@ def test_edit_reminder_once_per_session(tmp_path, monkeypatch):
     assert hook.run("edit", payload) is None
     again = hook.run("prompt", {"session_id": "s1", "prompt": "손절 바꿔줘"})
     assert "(재알림)" in again["hookSpecificOutput"]["additionalContext"]
+
+
+def test_research_tool_boundary_reaches_every_layer(tmp_path, monkeypatch):
+    """User rule 2026-12-10: verdicts come from a main run of the engine; a simplified engine must be in sync or unused."""
+    core = (ROOT / "docs/HARNESS_CORE_ko.md").read_text(encoding="utf-8")
+    assert "10. 판정은 본 엔진으로만 한다" in core and "'미동기'" in core and '"Research tool boundary"' in core
+    harness = (ROOT / "docs/TRADING_CHANGE_REVIEW_HARNESS.md").read_text(encoding="utf-8")
+    section = harness.split("## Research tool boundary", 1)[1].split("\n## ", 1)[0]
+    for needle in ("**Main run**", "**Small run**", "**Pre-count**", "**simplified engine**", "**out of sync**", "`revalidate.sh`"):
+        assert needle in section, needle
+    assert "Research tool boundary" in (ROOT / "skills/prism-trading-change-review/SKILL.md").read_text(encoding="utf-8")
+    monkeypatch.setattr(hook.tempfile, "gettempdir", lambda: str(tmp_path))
+    first = hook.run("prompt", {"session_id": "s3", "prompt": "미국 백테스트 다시 돌려줘"})["hookSpecificOutput"]["additionalContext"]
+    assert "판정은 본 엔진으로만" in first and "'미동기'" in first and "Research tool boundary" in first
+    again = hook.run("prompt", {"session_id": "s3", "prompt": "다음 연구 ㄱㄱ"})["hookSpecificOutput"]["additionalContext"]
+    assert "(재알림) 연구" in again
+
+
+def test_backtest_trust_report_reaches_every_layer(tmp_path, monkeypatch):
+    """User rule 2026-12-10: next to profitability, every backtest report says how far its numbers can be trusted."""
+    core = (ROOT / "docs/HARNESS_CORE_ko.md").read_text(encoding="utf-8")
+    assert "## 둘째 축 — 백테스트 신뢰성과 운용 규모" in core and "'백테스트 신뢰도'" in core and "'미측정'" in core and '"Backtest trust report"' in core
+    harness = (ROOT / "docs/TRADING_CHANGE_REVIEW_HARNESS.md").read_text(encoding="utf-8")
+    section = harness.split("## Backtest trust report", 1)[1].split("\n## ", 1)[0]
+    for needle in ("**T1 Rule parity**", "**T2 Screening reproduction**", "**T3 AI decision reproduction**", "**T4 Data bias**",
+                   "**T5 Fill and cost assumptions**", "**T6 Out-of-sample**", "**T7 Run reproducibility**", "**C1 Size against liquidity**",
+                   "**C2 Return kept at size**", "**C3 Execution at size**", "**C4 Impact calibration**", "**C5 Concentration and legal limits**",
+                   '"백테스트 신뢰도"', '"미측정"', "**Simulated is not realized.**"):
+        assert needle in section, needle
+    assert "Backtest trust report" in (ROOT / "skills/prism-trading-change-review/SKILL.md").read_text(encoding="utf-8")
+    assert "Backtest trust report" in (ROOT / "docs/TWO_WEEK_REVIEW_ko.md").read_text(encoding="utf-8")
+    monkeypatch.setattr(hook.tempfile, "gettempdir", lambda: str(tmp_path))
+    first = hook.run("prompt", {"session_id": "s4", "prompt": "한국 백테스트 결과 보고해줘"})["hookSpecificOutput"]["additionalContext"]
+    assert "'백테스트 신뢰도'" in first and "'미측정'" in first and "Backtest trust report" in first
+    again = hook.run("prompt", {"session_id": "s4", "prompt": "다음 연구 ㄱㄱ"})["hookSpecificOutput"]["additionalContext"]
+    assert "(재알림) 연구" in again and "'백테스트 신뢰도'" in again
 
 
 def test_hook_never_fails_on_bad_input(capsys, monkeypatch):

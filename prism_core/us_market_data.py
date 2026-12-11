@@ -316,6 +316,24 @@ def current_quote(symbol: str, *, allow_previous_close: bool = False):
     return _ask("current_quote", str(symbol).strip().upper(), allow_previous_close=allow_previous_close)
 
 
+_PRODUCT_TYPE = {"NASD": "512", "NYSE": "513", "AMEX": "529"}
+
+
+def product_info(symbol: str) -> dict:
+    """KIS overseas product master (CTPF1702R): names, exchange, listed shares and the ETP
+    tracking multiple (0 for an ordinary share, negative for inverse products). KIS only."""
+    symbol = str(symbol or "").strip().upper()
+    product_type = _PRODUCT_TYPE.get(_trading()._resolve_exchange(symbol))
+    if product_type is None:
+        raise UsMarketDataUnavailable(f"no KIS exchange for {symbol}")
+    body = _fetch("/uapi/overseas-price/v1/quotations/search-info", "CTPF1702R",
+                  {"PRDT_TYPE_CD": product_type, "PDNO": symbol})
+    output = getattr(body, "output", None)
+    if not isinstance(output, dict) or not output:
+        raise UsMarketDataUnavailable(f"KIS product info missing for {symbol}")
+    return output
+
+
 def _kis_current_quote(symbol: str, *, allow_previous_close: bool = False):
     quote = _trading().get_current_price(symbol, strict=not allow_previous_close)
     price = (quote or {}).get("current_price")

@@ -57,6 +57,7 @@ from cores.search_presets import search_preset
 from cores.market_facts_cache import daily_facts
 from cores.disclaimer_utils import strip_trailing_disclaimer as _strip_trailing_disclaimer
 from prism_core.runtime_paths import resolve_stock_map_read_path
+from prism_core.etf_report import is_us_etp
 from prism_core.ticker_resolver import resolve_ticker
 from telegram_moderation import CommunityModerator, community_notice
 from datetime import timedelta
@@ -108,6 +109,7 @@ THEME_ENTERING_QUERY = 32
 US_THEME_ENTERING_QUERY = 33
 ASK_ENTERING_QUERY = 34
 INSIGHT_ENTERING_QUERY = 35
+ETF_ENTERING_QUERY = 36
 
 # Channel ID
 CHANNEL_ID = int(os.getenv("TELEGRAM_CHANNEL_ID", "0"))
@@ -500,6 +502,7 @@ class TelegramAIBot:
         # Initialize stock information
         self.stock_map = {}
         self.stock_name_map = {}
+        self.etp_map = {}
         self.load_stock_map()
 
         self.stop_event = asyncio.Event()
@@ -521,6 +524,9 @@ class TelegramAIBot:
 
         # /insight multi-turn reply context (keyed by bot message ID, 30min TTL)
         self.insight_contexts: Dict[int, InsightConversationContext] = {}
+
+        # /etf multi-turn reply context (same shape and 30min TTL as /insight)
+        self.etf_contexts: Dict[int, InsightConversationContext] = {}
 
         # Initialize user memory manager
         self.memory_manager = UserMemoryManager("user_memories.sqlite")
@@ -619,10 +625,11 @@ class TelegramAIBot:
             BotCommand("us_theme",    "미국 테마 진단"),
             BotCommand("ask",         "자유 질문 (최신 정보 기반)"),
             BotCommand("insight",     "그동안 발행된 분석 리포트에서 답 찾기 (일 20회)"),
+            BotCommand("etf",         "국내·미국 ETF 질문 (구성·비교·역검색)"),
             BotCommand("journal",     "매매 저널 조회"),
             BotCommand("rules",       "토론방 이용 안내"),
             BotCommand("chatid",      "관리자용 현재 채팅 ID 확인"),
-            BotCommand("cancel",      "진행 중인 명령어 취소 (evaluate·us_evaluate·report·us_report·history·signal·us_signal·theme·us_theme·ask·insight·journal)"),
+            BotCommand("cancel",      "진행 중인 명령어 취소 (evaluate·us_evaluate·report·us_report·history·signal·us_signal·theme·us_theme·ask·insight·etf·journal)"),
             BotCommand("help",        "도움말"),
         ]
         scopes = [
@@ -680,6 +687,10 @@ class TelegramAIBot:
             del self.insight_contexts[key]
         if insight_expired:
             logger.info(f"Deleted {len(insight_expired)} expired insight contexts")
+
+        etf_expired = [msg_id for msg_id, ctx in self.etf_contexts.items() if ctx.is_expired(ttl_minutes=30)]
+        for key in etf_expired:
+            del self.etf_contexts[key]
 
         # Clean up daily usage limits (remove non-today dates)
         today = datetime.now().strftime("%Y-%m-%d")
@@ -811,6 +822,7 @@ class TelegramAIBot:
                     data = json.load(f)
                     self.stock_map = data.get("code_to_name", {})
                     self.stock_name_map = data.get("name_to_code", {})
+                    self.etp_map = data.get("etp_code_to_name", {})
 
                 logger.info(f"Loaded {len(self.stock_map)} stock information entries")
             else:
@@ -1088,6 +1100,17 @@ class TelegramAIBot:
             per_chat=False, per_user=True, conversation_timeout=300,
         )
         self.application.add_handler(insight_handler)
+
+        etf_handler = ConversationHandler(
+            entry_points=[
+                CommandHandler("etf", self.handle_etf_start),
+                MessageHandler(filters.Regex(r'^/etf(@\w+)?$'), self.handle_etf_start),
+            ],
+            states={ETF_ENTERING_QUERY: [MessageHandler(filters.TEXT & ~filters.COMMAND, self.handle_etf_query)]},
+            fallbacks=[CommandHandler("cancel", self.handle_cancel)],
+            per_chat=False, per_user=True, conversation_timeout=300,
+        )
+        self.application.add_handler(etf_handler)
 
         # /insight inline-keyboard feedback (👍/👎) callback
         self.application.add_handler(CallbackQueryHandler(
@@ -1412,6 +1435,16 @@ class TelegramAIBot:
             await self._handle_insight_reply(update, ic)
             return
 
+        # 2.6 /etf follow-up (30min TTL)
+        if replied_to_msg_id in self.etf_contexts:
+            ectx = self.etf_contexts[replied_to_msg_id]
+            if ectx.is_expired():
+                await update.message.reply_text("이전 /etf 대화가 만료되었습니다. /etf로 새로 물어봐 주세요.")
+                del self.etf_contexts[replied_to_msg_id]
+                return
+            await self._run_etf(update, (update.message.text or "").strip(), ectx)
+            return
+
         # 3. Check evaluation context
         if replied_to_msg_id not in self.conversation_contexts:
             # Treat as general message if no context exists
@@ -1655,6 +1688,11 @@ class TelegramAIBot:
             "  예: <code>2차전지 리포트에서 반복해서 지적된 리스크는?</code>\n"
             "  • 답변에 답장(Reply)하면 30분간 이어서 캐물을 수 있습니다\n"
             "  • 답변 아래 👍/👎를 눌러주시면 다음 답변 품질이 좋아집니다\n\n"
+            "📊 <b>ETF 질문 (일 10회):</b>\n"
+            "/etf [질문] - 국내·미국 ETF 구성·비교·역검색을 자유롭게 질문\n"
+            "  예: <code>/etf SK하이닉스를 가장 많이 담은 ETF는?</code>\n"
+            "  예: <code>/etf TIGER 미국나스닥100이랑 QQQ 구성 얼마나 겹쳐?</code>\n"
+            "  • /etf만 보내면 예시와 데이터 한계를 자세히 안내합니다\n\n"
             "🖼️ <b>차트 이미지 분석 (일 10회):</b>\n"
             "차트 스크린샷을 그냥 사진으로 보내면 AI가 추세·지지/저항·거래량·리스크를 분석해 드립니다.\n"
             "  • 사진에 캡션을 달면 참고 정보로 활용됩니다\n\n"
@@ -1817,6 +1855,16 @@ class TelegramAIBot:
 
         # Process stock code or name
         stock_code, stock_name, error_message = await self.get_stock_code(user_input)
+        is_etf = False
+
+        if error_message:
+            etf_code, etf_name, etf_error = self.resolve_etf(user_input)
+            if not etf_error:
+                stock_code, stock_name, error_message, is_etf = etf_code, etf_name, None, True
+            elif (etf_code is None and "여러 개" in etf_error and "찾을 수 없습니다" in error_message
+                  and not re.fullmatch(r"[A-Za-z]{1,5}", user_input)):
+                # A brand like "KODEX 미국" lists its ETFs; short Latin input still falls through to US tickers.
+                error_message = etf_error
 
         if error_message:
             # A previous /report conversation can remain active when the user
@@ -1849,11 +1897,12 @@ class TelegramAIBot:
             company_name=stock_name,
             chat_id=chat_id,
             message_id=waiting_message.message_id,
-            user_id=user_id
+            user_id=user_id,
+            etf=is_etf,
         )
 
-        # Check if cached report exists
-        is_cached, cached_content, cached_file, cached_pdf = get_cached_report(stock_code, require_dart_depth=True)
+        # Check if cached report exists (an ETF report has no filing chapter to require)
+        is_cached, cached_content, cached_file, cached_pdf = get_cached_report(stock_code, require_dart_depth=not is_etf)
 
         if is_cached:
             logger.info(f"Found cached report: {cached_file}")
@@ -2306,6 +2355,14 @@ class TelegramAIBot:
         if update and update.effective_message:
             await update.effective_message.reply_text(user_msg)
 
+    def resolve_etf(self, stock_input):
+        """Match a Korean ETF/ETN by code (incl. 0192L0, Q500067) or name; same tuple as get_stock_code."""
+        etps = getattr(self, "etp_map", None) or {}
+        key = (stock_input or "").strip().upper()
+        if key in etps:
+            return key, etps[key], None
+        return resolve_ticker(stock_input, code_to_name=etps, name_to_code={name: code for code, name in etps.items()})
+
     async def get_stock_code(self, stock_input):
         """
         Convert stock name or code input to stock code
@@ -2709,7 +2766,8 @@ class TelegramAIBot:
             chat_id=chat_id,
             message_id=waiting_message.message_id,
             market_type="us",  # Explicitly mark as US stock
-            user_id=user_id
+            user_id=user_id,
+            etf=await asyncio.to_thread(is_us_etp, ticker),
         )
 
         # Check if cached US report exists
@@ -3460,6 +3518,82 @@ class TelegramAIBot:
             self.refund_daily_limit_count(user_id, "ask")
             logger.info(f"/ask refunded for user={user_id} due to failure")
         return ConversationHandler.END
+
+    # ==========================================================================
+    # /etf — ETF/ETN question assistant (local ETF database + read-only tools)
+    # ==========================================================================
+
+    async def handle_etf_start(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        """/etf with a question answers at once; bare /etf shows the guide and waits for the question."""
+        from prism_core.etf_chat import DAILY_LIMIT, ETF_HELP
+
+        user_id = update.effective_user.id
+        if not await self.check_channel_subscription(user_id):
+            await update.message.reply_text(
+                "이 봇은 채널 구독자만 사용할 수 있습니다.\n"
+                "아래 링크를 통해 채널을 구독해주세요:\n\nhttps://t.me/stock_ai_agent"
+            )
+            return ConversationHandler.END
+        allowed, remaining = self.peek_daily_limit_count(user_id, "etf", max_count=DAILY_LIMIT)
+        if not allowed:
+            await update.message.reply_text(f"⚠️ 오늘의 /etf 사용 횟수({DAILY_LIMIT}회)를 모두 사용했습니다.\n내일 다시 이용해주세요.")
+            return ConversationHandler.END
+        question = " ".join(getattr(context, "args", None) or []).strip()
+        if question:
+            await self._run_etf(update, question, None)
+            return ConversationHandler.END
+        await update.message.reply_text(f"{ETF_HELP}\n\n✏️ 질문을 입력해주세요. (오늘 남은 횟수: {remaining}회)")
+        return ETF_ENTERING_QUERY
+
+    async def handle_etf_query(self, update: Update, context: ContextTypes.DEFAULT_TYPE):
+        await self._run_etf(update, (update.message.text or "").strip(), None)
+        return ConversationHandler.END
+
+    async def _run_etf(self, update: Update, question: str, etf_context: Optional[InsightConversationContext]):
+        """Answer one /etf question (new or follow-up); a failed answer refunds the daily count."""
+        from prism_core import etf_chat
+
+        user_id = update.effective_user.id
+        chat_id = update.effective_chat.id
+        if not question:
+            await update.message.reply_text("질문을 입력해주세요. 예: SK하이닉스를 가장 많이 담은 ETF는?")
+            return
+        question = question[:1000]
+        allowed, remaining = self.check_daily_limit_count(user_id, "etf", max_count=etf_chat.DAILY_LIMIT)
+        if not allowed:
+            await update.message.reply_text(
+                f"⚠️ 오늘의 /etf 사용 횟수({etf_chat.DAILY_LIMIT}회)를 모두 사용했습니다.\n내일 다시 이용해주세요.")
+            return
+        logger.info(f"/etf - user={user_id}, follow_up={etf_context is not None}, q='{question[:60]}'")
+        waiting = await update.message.reply_text("🔎 ETF 데이터를 찾아보는 중입니다… (보통 30초~2분)")
+        try:
+            history = etf_context.conversation_history if etf_context else None
+            body = await etf_chat.answer(question, history)
+            if not body:
+                raise RuntimeError("empty ETF answer")
+        except Exception as e:
+            logger.error(f"/etf failed: {type(e).__name__}: {e}", exc_info=True)
+            self.refund_daily_limit_count(user_id, "etf")
+            try:
+                await waiting.delete()
+            except Exception:
+                pass
+            await update.message.reply_text(
+                "⚠️ 답변을 만들지 못했습니다. 사용 횟수는 차감되지 않았으니 잠시 후 다시 시도해주세요.")
+            return
+        try:
+            await waiting.delete()
+        except Exception:
+            pass
+        full = f"📊 PRISM ETF\n\n{body}{etf_chat.ETF_FOOTER}\n\n💬 이 답변에 답장하면 이어서 물어볼 수 있습니다. (오늘 남은 /etf: {remaining}회)"
+        chunks = [full[i:i + 4000] for i in range(0, len(full), 4000)]
+        sent = None
+        for chunk in chunks:
+            sent = await self.application.bot.send_message(chat_id=chat_id, text=chunk)
+        if sent is not None:
+            ctx = etf_context or InsightConversationContext(original_question=question, user_id=user_id, chat_id=chat_id)
+            ctx.add_turn(question, body, None)
+            self.etf_contexts[sent.message_id] = ctx
 
     # ==========================================================================
     # /insight — PRISM archive query (server-to-server or direct)

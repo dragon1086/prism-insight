@@ -403,3 +403,59 @@ def test_kr_macro_sector_leader_excludes_gap_down_bounce_below_previous_close(ca
     assert "GAPDOWN" not in result.index
     assert "UP" in result.index
     assert "trigger=macro_sector_leader" in caplog.text and "sample=GAPDOWN" in caplog.text
+
+
+# --- 시총 대비 자금 유입: 비율 순위·전일 종가 (2026-12-09 SK하이닉스, 비율 0.06%로 1위) ---------------
+
+_V2C = {
+    # 시총 1조, 거래대금 300억 → 비율 3%
+    "SMALL": ({"Open": 100.0, "Close": 102.0, "Volume": 3_000_000, "Amount": 30_000_000_000}, 1e12, 100.0),
+    # 시총 900조, 거래대금 5,000억 → 비율 0.056%, 시가 대비 상승률은 SMALL과 같다
+    "MEGA": ({"Open": 100.0, "Close": 102.0, "Volume": 3_000_000, "Amount": 500_000_000_000}, 9e14, 100.0),
+    # 비율 20%지만 시가 아래(음봉) — 정규화 폭을 넓혀 옛 공식에서 금액 항이 이기게 만든다
+    "OUTLIER": ({"Open": 100.0, "Close": 99.0, "Volume": 3_000_000, "Amount": 120_000_000_000}, 6e11, 95.0),
+    # 시가 대비 양봉이지만 전일 종가 104 아래(-1.9%)
+    "DOWN": ({"Open": 100.0, "Close": 102.0, "Volume": 3_000_000, "Amount": 40_000_000_000}, 1e12, 104.0),
+}
+
+
+def test_kr_value_to_cap_ranks_by_ratio_and_excludes_below_previous_close(caplog):
+    snapshot = _frame({t: r for t, (r, _, _) in _V2C.items()})
+    prev = _frame({t: {"Open": p, "Close": p, "Volume": 3_000_000, "Amount": KR_AMOUNT}
+                   for t, (_, _, p) in _V2C.items()})
+    cap = pd.DataFrame({"시가총액": {t: c for t, (_, c, _) in _V2C.items()}})
+
+    with caplog.at_level("INFO", logger="trigger_batch"):
+        result = trigger_batch.trigger_morning_value_to_cap_ratio("20261209", snapshot, prev, cap)
+
+    assert list(result.index) == ["SMALL", "MEGA"]  # 옛 공식(금액 30%)은 MEGA가 1위
+    assert "reason=close_below_previous_close" in caplog.text
+    assert "sample=DOWN" in caplog.text
+
+
+_US_V2C_SCENARIO = f"""
+import sys
+sys.path.insert(0, {str(REPO_ROOT / "prism-us")!r})
+
+import pandas as pd
+import us_trigger_batch as us
+
+rows = {{
+    "SMALL": ((100.0, 102.0, 5e8), 1.6e10, 100.0),
+    "MEGA": ((100.0, 102.0, 1e10), 3e12, 100.0),
+    "OUTLIER": ((100.0, 99.0, 3e9), 1.5e10, 95.0),
+    "DOWN": ((100.0, 102.0, 6e8), 2e10, 104.0),
+}}
+bar = lambda o, c, a: {{"Open": o, "High": max(o, c) + 1, "Low": min(o, c) - 1, "Close": c, "Volume": 3_000_000, "Amount": a}}
+snapshot = pd.DataFrame.from_dict({{t: bar(*r) for t, (r, _, _) in rows.items()}}, orient="index")
+prev = pd.DataFrame.from_dict({{t: bar(p, p, 5e8) for t, (_, _, p) in rows.items()}}, orient="index")
+cap = pd.DataFrame({{"MarketCap": {{t: c for t, (_, c, _) in rows.items()}}}})
+result = us.trigger_morning_value_to_cap_ratio("20261209", snapshot, prev, cap)
+print("V2C=" + ",".join(str(t) for t in result.index))
+"""
+
+
+def test_us_value_to_cap_ranks_by_ratio_and_excludes_below_previous_close():
+    stdout = _run_us_scenario(_US_V2C_SCENARIO)
+    line = next(l for l in stdout.splitlines() if l.startswith("V2C="))
+    assert line == "V2C=SMALL,MEGA"

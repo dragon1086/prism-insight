@@ -3,7 +3,7 @@
 
 Development-time only: it never blocks, never touches trading code, and exits 0 on any error.
 
-    hook.py prompt   UserPromptSubmit: trading/BTC/review/analysis/deploy words -> harness reminder
+    hook.py prompt   UserPromptSubmit: trading/BTC/review/analysis/research/deploy words -> harness reminder
     hook.py edit     PreToolUse: editing a trading/BTC file -> harness checklist
     hook.py reset    SessionStart(compact): forget what was announced, so the full reminder returns
 
@@ -91,6 +91,9 @@ KEYWORDS = {
         "지식 카드", "저자가", "저자는",
     ),
     "analysis": ("매수품질", "진입품질", "리플레이", "replay", "재생", "승격", "evidence packet", "패킷"),
+    "research": (
+        "연구", "백테스트", "백테스팅", "backtest", "full-ops", "본엔진", "본 엔진", "간이엔진", "간이 엔진",
+    ),
     "stock": (
         "매수", "매도", "손절", "익절", "재진입", "증액", "비중", "스크리닝", "트리거", "국면",
         "진입", "청산", "초분할", "하드스탑", "트레일링", "trailing", "손익비", "목표가",
@@ -141,6 +144,21 @@ FULL = {
         "- MISSING은 모름. 운영에서 LLM이 승인하는 규칙은 LLM 재생으로 판정. 가상 표본은 (시장·종목·규칙·날짜) 중복 제거.",
         "- 승격 순서는 사전등록 → 재생 → SHADOW → 제한 LIVE. SHADOW·LIVE 자동 승격 금지, LIVE는 명시 승인.",
     ],
+    "research": [
+        "[PRISM 하네스] KR·US 전략 연구·백테스트 요청입니다.",
+        "- 판정은 본 엔진으로만(헌장 '넘지 않는 선' 10): 채택·탈락, 사용자 결정 요청, 운영 반영 근거, 문서에 내는 성적,"
+        " 시대·국면 확인은 연구 엔진(full-ops)의 본 실행으로 잰다. 본 엔진이 아직 못 덮는 구간은 '미확인'으로 둔다.",
+        "- 간이 실행(같은 엔진을 작게)과 사전 집계(계좌 없이 세기)는 후보 고르기·진단에만 쓴다."
+        " 자리·돈·업종 한도를 다투는 안은 간이 값의 부호도 믿지 않는다.",
+        "- 운영 규칙을 따로 옮겨 적은 간이 엔진도 운영의 쌍둥이여야 한다: 규칙 값은 엔진 기준선에서 읽고, 빠진 규칙을 적고,"
+        " 본 엔진과 대조하고, 운영이 바뀌면 같은 작업에서 고친다. 하나라도 빠지면 '미동기'로 표시하고 그 숫자를 쓰지 않는다.",
+        "- 본 실행이 아닌 숫자에는 무엇으로 쟀는지 붙이고, 도구가 다른 숫자를 한 점수로 섞지 않는다"
+        " (docs/TRADING_CHANGE_REVIEW_HARNESS.md 'Research tool boundary').",
+        "- 신뢰성 축(헌장 '둘째 축'): 설계 때 이 결론이 기대는 신뢰 지표(운영 일치·스크리닝 재현·AI 판단 재현·자료 편향·"
+        "체결 가정·표본 밖 확인·규모)를 대조하고, 결과 보고에 '백테스트 신뢰도'를 붙인다. 재지 않은 지표는 '미측정'"
+        " (같은 문서 'Backtest trust report').",
+        "- 시작 전 docs/RESEARCH_LESSONS_ko.md에서 같은 질문의 결론을 찾는다. 새 증거 없이 실패한 실험을 반복하지 않는다.",
+    ],
     "knowledge": [
         "[PRISM 하네스] 책·외부 지식 흡수 요청입니다.",
         "- `prism-knowledge-intake` 스킬: docs/knowledge/INDEX_ko.md를 먼저 보고, 같은 주장의 카드가 있으면 덮어써 갱신한다.",
@@ -162,9 +180,11 @@ SHORT = {
     "deploy": "[PRISM 하네스] (재알림) 머지·배포 → SERVER_GIT_OPERATIONS 게이트, 모든 상태 검사 SUCCESS, 배포·첫 정기 실행 따로 보고.",
     "review": "[PRISM 하네스] (재알림) 복기 → tools/clickstack_query.py ticker·trace로 원장부터, 없으면 MISSING.",
     "analysis": "[PRISM 하네스] (재알림) 분석 → Evidence Packet·MISSING 보존·LLM 재생·중복 제거.",
+    "research": "[PRISM 하네스] (재알림) 연구 → 판정은 본 엔진의 본 실행으로만. 간이 실행·사전 집계는 후보 고르기·진단용,"
+                " 간이 엔진은 운영과 맞지 않으면 '미동기'. 숫자에는 무엇으로 쟀는지 붙이고, 결과 보고에 '백테스트 신뢰도'를 붙인다.",
     "knowledge": "[PRISM 하네스] (재알림) 책·외부 지식 → docs/knowledge 카드 갱신, 북극성 대조, 매매 변경은 하네스로.",
 }
-ORDER = ("btc", "stock", "prompt", "review", "analysis", "knowledge", "deploy")
+ORDER = ("btc", "stock", "prompt", "review", "analysis", "research", "knowledge", "deploy")
 PATCH_FILE = re.compile(r"^\*\*\* (?:Update|Add|Delete) File: (.+)$|^\*\*\* Move to: (.+)$", re.M)
 
 
@@ -195,6 +215,7 @@ def prompt_domains(text: str) -> set[str]:
     found = {d for d, words in KEYWORDS.items() if any(_has_word(low, w) for w in words)}
     if "btc" in found:
         found.discard("stock")  # BTC wording (진입·청산·손절) should not also trigger the stock reminder
+        found.discard("research")  # the research-tool rule is about the KR/US engine; BTC has its own proof gates
     return found
 
 

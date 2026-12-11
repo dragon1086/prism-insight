@@ -51,6 +51,28 @@ def test_reentry_and_slots():
         assert re.search(r"^\s+MAX_SLOTS = 10\b", (ROOT / path).read_text(encoding="utf-8"), re.M), WHY
 
 
+def test_kr_reentry_nh52_20261207(monkeypatch):
+    """KR stop-exit re-entry: the first session at a new 252-session closing high within 120 sessions of the stop,
+    only after a bull-labelled session, up to 3 tries, stop 7 %, half first size; held-off watches keep the level rules."""
+    for name in ("REENTRY_V3_NH52_LIVE_MARKETS", "REENTRY_V3_MA20R_LIVE_MARKETS"):
+        monkeypatch.delenv(name, raising=False)
+    assert reentry_campaign.nh52_live_markets() == {"KR"}, WHY
+    assert (reentry_campaign.NH52_BARS, reentry_campaign.NH52_HORIZON, reentry_campaign.NH52_STOP,
+            reentry_campaign.MAX_ATTEMPTS) == (252, 120, 0.07, 3), WHY
+    assert reentry_campaign.BULL_REGIMES == ("parabolic", "strong_bull", "moderate_bull"), WHY
+    policy = reentry_campaign.policy_for("KR", source="STOP_EXIT")
+    assert policy["primary_rule"] == "NH52" and reentry_campaign.rule_horizon("NH52", policy) == 120, WHY
+    assert reentry_campaign.policy_for("KR", source="LOCATION_SKIP") is reentry_campaign.POLICY, WHY
+    assert reentry_campaign.policy_for("US", source="STOP_EXIT") is reentry_campaign.POLICY, WHY
+    # Half even after a bull label: the default re-entry factor (ops REENTRY_V3_FIRST_SIZE_FACTOR=0.5), never the
+    # REENTRY_V3_BULL_FULL_SIZE exception.
+    monkeypatch.setenv("REENTRY_V3_BULL_FULL_SIZE", "KR")
+    monkeypatch.setenv("REENTRY_V3_FIRST_SIZE_FACTOR", "0.5")
+    scenario = {"_deterministic_market_regime": "strong_bull", "reentry": {"version": "reentry_v3", "signal": "NH52"}}
+    size = micro_split_live.reentry_first_size(Decimal("0.6"), scenario, "KR")
+    assert (size["factor"], Decimal(size["sized"]), size["reason"]) == ("0.5", Decimal("0.3"), "REENTRY_FIRST_SIZE"), WHY
+
+
 def test_sector_cap_20261204():
     """Same-sector cap on first and re-entry buys: 3 names, or a share >= 30 % once 4+ holdings (engine SEC127=p, ops_now.SEC_NOW)."""
     from prism_core import sector_cap
@@ -88,6 +110,33 @@ def test_deceptive_bull_gates_20261206(monkeypatch):
     assert (market_breadth.MA_SESSIONS, market_breadth.MIN_SESSIONS, market_breadth.MIN_COVERAGE) == (200, 150, 0.9), WHY
     text = (ROOT / "cores" / "buy_gate.py").read_text(encoding="utf-8")
     assert '"narrow_bull_first_buy"' in text and '"extended_bull_first_buy"' in text, WHY
+
+
+def test_bear_rally_first_buy_20261209(monkeypatch):
+    """US regular first buy refused after a bull-labelled session while the S&P 500 200-session average is lower
+    than 20 sessions earlier (engine twin: full-ops BRG178="r" on the US baseline)."""
+    from cores import buy_gate
+    from prism_core import deceptive_bull
+    monkeypatch.delenv("BUY_GATE_BEAR_RALLY_MARKETS", raising=False)
+    assert buy_gate.bear_rally_markets() == {"US"}, WHY
+    assert (deceptive_bull.LONG_BEAR_MA_SESSIONS, deceptive_bull.LONG_BEAR_SLOPE_SESSIONS) == (200, 20), WHY
+    assert deceptive_bull.BULL == {"strong_bull", "moderate_bull"}, WHY
+    assert '"bear_rally_first_buy"' in (ROOT / "cores" / "buy_gate.py").read_text(encoding="utf-8"), WHY
+
+
+def test_us_reentry_nh52_add_20261209(monkeypatch):
+    """US stop exits keep MA20R and add a watch pinned to the 52-week new-high rule (bull session before, 120 sessions,
+    3 tries, stop 7 %, half first size, no early-bull rest); on one ticker and session MA20R goes first (engine twin:
+    full-ops ops_now.POS_NOW["US"] = the m163_pos.py MODE163=addbullh position files, REF_NOW["US"] u184nh)."""
+    for name in ("REENTRY_V3_NH52_ADD_MARKETS", "REENTRY_V3_NH52_LIVE_MARKETS"):
+        monkeypatch.delenv(name, raising=False)
+    assert (reentry_campaign.nh52_add_markets(), reentry_campaign.nh52_live_markets()) == ({"US"}, {"KR"}), WHY
+    pinned = reentry_campaign.policy_for("US", source="STOP_EXIT", rule="NH52")
+    assert (pinned["primary_rule"], pinned["campaign_rules"], pinned["max_attempts"]) == ("NH52", ("NH52",), 3), WHY
+    assert (reentry_campaign.rule_horizon("NH52", pinned), reentry_campaign.NH52_STOP) == (120, 0.07), WHY
+    live = (ROOT / "prism_core" / "reentry_v3_live.py").read_text(encoding="utf-8")
+    assert 'k8b_early_bull(market, item) and item.get("trigger") != "NH52"' in live, WHY
+    assert 'key=lambda c: (bool(c[1].get("watch_rule")), c[0])' in live, WHY
 
 
 def test_leader_first_buy_20261207(monkeypatch):

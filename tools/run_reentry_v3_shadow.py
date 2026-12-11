@@ -35,6 +35,9 @@ from observability import reentry_v3_shadow as V3
 from tools import run_reentry_shadow as collectors
 
 HISTORY_DAYS = 480          # 52-week high for the BUY 2a target + 70-day enrolment + 60-session watch
+# NH52 markets: 252 closes before the first session of a 120-session watch (~371 sessions + holidays), so a
+# replayed day never loses its history while the watch lives.
+NH52_HISTORY_DAYS = 570
 KR_CACHE_DIR = ROOT / "runtime/reentry_v3_kr_daily_cache"
 QUOTE_MAX_AGE_SECONDS = 120     # same freshness bound as the B3 quote input
 CALENDARS = {"KR": "XKRX", "US": "NYSE"}
@@ -68,7 +71,8 @@ def _kospi_rows(completed, cache_dir=KR_CACHE_DIR):
 
 
 def collect(market, tickers, completed, cache_dir=KR_CACHE_DIR):
-    collectors.HISTORY_DAYS = HISTORY_DAYS
+    nh52 = V3.C.nh52_live_markets() | V3.C.nh52_add_markets()
+    collectors.HISTORY_DAYS = NH52_HISTORY_DAYS if market in nh52 else HISTORY_DAYS
     if market == "KR":
         out = collectors.collect_kr(tickers, completed, cache_dir=cache_dir)
         out["__regime_rows"] = _kospi_rows(completed, cache_dir)

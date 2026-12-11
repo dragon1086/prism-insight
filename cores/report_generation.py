@@ -263,7 +263,8 @@ async def generate_market_report(agent, section, reference_date, logger, languag
     return report
 
 
-async def generate_summary(section_reports, company_name, company_code, reference_date, logger, language="ko"):
+async def generate_summary(section_reports, company_name, company_code, reference_date, logger, language="ko",
+                           product_note=""):
     """
     Generate executive summary based on section reports
 
@@ -366,9 +367,10 @@ Comprehensive Analysis Report:
             instruction=instruction + report_narrative_contract(language) + synthesis_evidence_contract(language)
         )
 
+        # product_note: how a non-company product (ETF/ETN) maps onto this format; empty for stocks.
         executive_summary = await _generate_agent_text(
             summary_agent,
-            message + report_time_contract(reference_date, language),
+            message + product_note + report_time_contract(reference_date, language),
             max_tokens=16000,
             max_iterations=2,
         )
@@ -382,7 +384,8 @@ Comprehensive Analysis Report:
             return "## Executive Summary\n\nA problem occurred while generating the analysis summary."
 
 
-async def generate_investment_strategy(section_reports, combined_reports, company_name, company_code, reference_date, logger, language="ko"):
+async def generate_investment_strategy(section_reports, combined_reports, company_name, company_code, reference_date, logger,
+                                       language="ko", product_note=""):
     """
     Generate investment strategy report
 
@@ -610,7 +613,7 @@ Please present a consistent and executable investment strategy that investors ca
 
         investment_strategy = await _generate_agent_text(
             investment_strategy_agent,
-            message + report_time_contract(reference_date, language),
+            message + product_note + report_time_contract(reference_date, language),
             max_tokens=32000,
             max_iterations=3,
         )

@@ -181,7 +181,7 @@ def _master_line(code, name, *, etp=False):
     # Official KIS fixed-width prefix: short code 9, standard code 12, name 40.
     tail = bytearray(b" " * 227)
     if etp:
-        tail[22:23] = b"2"  # KOSPI ETP 상품구분코드
+        tail[22:23] = (b"2" if etp is True else etp.encode())  # KOSPI ETP 상품구분코드
     return f"{code:<9}{'KR7' + code:<12}{name:<40}".encode("euc-kr") + bytes(tail)
 
 
@@ -201,6 +201,26 @@ def test_master_universe_combines_markets_and_drops_non_numeric_codes():
     universe = fetch_kis_master_universe(request_get=get, min_stock_count=1)
 
     assert universe == {"005930": "삼성전자", "247540": "에코프로비엠"}
+
+
+def test_master_keeps_etfs_and_etns_apart_from_the_screening_universe():
+    payloads = [
+        _master_zip([
+            _master_line("005930", "삼성전자"),
+            _master_line("069500", "KODEX 200", etp=True),
+            _master_line("0192L0", "RISE SK하이닉스단일종목레버리지", etp="8"),
+            _master_line("Q500067", "신한 레버리지 10년 국채선물 ETN", etp="3"),
+            _master_line("0106J0", "대신 KOSPI200인덱스 X클래스", etp="5"),
+        ]),
+        _master_zip([_master_line("247540", "에코프로비엠")]),
+    ]
+
+    data = fetch_kis_master_data(request_get=lambda _url, timeout=None: _DownloadResponse(payloads.pop(0)),
+                                 min_stock_count=1)
+
+    assert data.names == {"005930": "삼성전자", "247540": "에코프로비엠"}
+    assert data.etp_names == {"069500": "KODEX 200", "0192L0": "RISE SK하이닉스단일종목레버리지",
+                              "Q500067": "신한 레버리지 10년 국채선물 ETN"}
 
 
 def test_master_universe_refuses_partial_download():

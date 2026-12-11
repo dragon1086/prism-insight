@@ -243,6 +243,7 @@ def test_dry_run_covers_every_change_with_counterfactuals(world, monkeypatch, ca
     # 5. re-entry: approved virtual +3%, unreviewed -2%, one real entry
     assert "신호 1건" in out and "AI 승인 신호 평균 +3.0%(1건)" in out and "평균 -2.0%(1건)" in out
     assert "실제 재진입 1건" in out and "추세 약함" in out and "BOUGHT 1건" in out
+    assert "  - 신호 기록 없음 1건: 승률 " in out          # per-signal fills (2026-12-09); no signal stays unknown
     # 6. trigger quality: displaced +30% vs fill pick -5%
     assert "자리를 잃은 후보 1건: 그 뒤 현재가 평균 +30.0%" in out
     assert "점수 경쟁으로 뽑힌 후보 1건: 현재가 평균 -5.0%" in out

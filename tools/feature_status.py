@@ -400,6 +400,18 @@ def _decide_first_buy_pause(var: str, default: str, cron_script: str | None = No
     return decide
 
 
+def _decide_reentry_switch(name: str, default: str):
+    """A re-entry rule switch of prism_core/reentry_campaign: KR stop exits trade the 52-week closing high
+    (REENTRY_V3_NH52_LIVE_MARKETS) and US stop exits add a watch pinned to it (REENTRY_V3_NH52_ADD_MARKETS);
+    orders also need the re-entry kill switch REENTRY_V3_LIVE_ENABLED."""
+    def decide(env: dict, crontab: str):
+        state, evidence = _decide_first_buy_pause(name, default)(env, crontab)
+        if state == "LIVE" and str(env.get("REENTRY_V3_LIVE_ENABLED", "")).strip().lower() not in {"1", "true", "yes", "on"}:
+            return "SHADOW", f"{evidence}, REENTRY_V3_LIVE_ENABLED 꺼짐 (신호 기록만, 주문 없음)"
+        return state, evidence
+    return decide
+
+
 # Registry: (id, korean label, decision function)
 FEATURES = [
     ("oauth_llm",        "OAuth LLM 백엔드(ChatGPT 구독)",          _decide_oauth_llm),
@@ -415,10 +427,16 @@ FEATURES = [
      _decide_first_buy_pause("BUY_GATE_NARROW_BULL_MARKETS", "KR", "run_market_breadth.py")),
     ("extended_bull_first_buy", "늦은 강세 정규 첫 매수 쉼 (US 지수 120일 수익률)",
      _decide_first_buy_pause("BUY_GATE_EXTENDED_BULL_MARKETS", "US")),
+    ("bear_rally_first_buy", "약세장 속 반등 정규 첫 매수 쉼 (US, 200일선 하락 중 강세 라벨)",
+     _decide_first_buy_pause("BUY_GATE_BEAR_RALLY_MARKETS", "US")),
     ("leader_first_buy", "코스피 시가총액 1~2위 정규 첫 매수 2배 (KR, 종목 상한 2칸)",
      _decide_first_buy_pause("LEADER_FIRST_BUY_MARKETS", "KR")),
     ("long_bear_first_buy", "내려가는 200일선 아래 정규 첫 매수 절반 (US, S&P500 지수)",
      _decide_first_buy_pause("LONG_BEAR_FIRST_BUY_HALF_MARKETS", "US")),
+    ("reentry_nh52", "손절 종목 52주 신고가 재진입 (KR, 강세 다음 날만)",
+     _decide_reentry_switch("REENTRY_V3_NH52_LIVE_MARKETS", "KR")),
+    ("reentry_nh52_add", "손절 종목 52주 신고가 재진입 추가 (US, 20일선 회복과 함께, 강세 다음 날만)",
+     _decide_reentry_switch("REENTRY_V3_NH52_ADD_MARKETS", "US")),
     ("vision_pipeline",  "비전 배관·렌더QA (S1/S2)",                  _decide_vision_pipeline),
     ("vision_buy_qa",    "비전 매수 품질검사 (S3/S3.5)",               _decide_vision_buy_qa),
     ("vision_publish",   "비전 이미지 발행 (S6)",                     _decide_vision_publish),

@@ -45,14 +45,16 @@ SAFE_WINDOWS = {"KR": ("Asia/Seoul", dtime(9, 5), dtime(15, 15)),
 # US 15:30 ET, after the regular afternoon batches finish (KR buys 14:57-15:05, US ends 15:12-15:16 ET)
 # and before the auction cutoffs, so the signal is judged close to the session close like the research.
 ORDER_DEADLINES = {"KR": ("Asia/Seoul", dtime(15, 13)), "US": ("America/New_York", dtime(15, 40))}
-SIGNALS = {"R1C": "REBREAK", "R2S": "RETEST", "SHAKEOUT_RECLAIM": "SHAKEOUT_RECLAIM", "MA20R": "MA20R"}
+SIGNALS = {"R1C": "REBREAK", "R2S": "RETEST", "SHAKEOUT_RECLAIM": "SHAKEOUT_RECLAIM", "MA20R": "MA20R",
+           "NH52": "NH52"}
 SIGNAL_KO = {"REBREAK": "기준 가격 재돌파 매수", "RETEST": "기준 가격 눌림 지지 매수",
-             "SHAKEOUT_RECLAIM": "흔들기 후 회복 매수", "MA20R": "20일선 회복 매수"}
+             "SHAKEOUT_RECLAIM": "흔들기 후 회복 매수", "MA20R": "20일선 회복 매수", "NH52": "52주 신고가 매수"}
 SIGNAL_WHY_KO = {
     "REBREAK": "{level} 위로 다시 올라섰습니다",
     "RETEST": "{level}까지 내려왔다가 지지를 받고 버텼습니다",
     "SHAKEOUT_RECLAIM": "{level} 아래로 크게 흔들린 뒤 거래량을 동반해 다시 회복했습니다",
     "MA20R": "거래량을 동반해 20일 이동평균선 위로 다시 올라섰습니다",
+    "NH52": "손절 뒤 다시 1년 최고 종가를 넘어섰습니다",
 }
 SOURCE_SENTENCE_KO = {"STOP_EXIT": "이전에 손절했던 종목입니다.",
                       "LOCATION_SKIP": "이전 분석에서 매수를 보류했던 종목입니다.",
@@ -114,6 +116,11 @@ def k8b_early_bull(market, item):
     age = (item.get("k8b") or {}).get("bull_age")
     return (str(market).upper() in k8b_early_bull_markets() and isinstance(age, int)
             and 1 <= age <= K8B_EARLY_BULL_SESSIONS)
+
+
+def _nh52_add_markets():
+    from prism_core.reentry_campaign import nh52_add_markets
+    return nh52_add_markets()
 
 
 def stop_source_only_markets():
@@ -189,9 +196,11 @@ def before_deadline(market, now=None):
 
 def price_in_band(signal, level, price):
     """The signal's price band on a fresh quote: REBREAK L<p<=1.03L, RETEST L<=p<=1.05L, SHAKEOUT L<p<=1.05L,
-    MA20R ma20<p<=1.05*ma20 (level = the 20-session average)."""
+    MA20R ma20<p<=1.05*ma20 (level = the 20-session average), NH52 p>=level (the prior 251-close high)."""
     if not level or not price:
         return False
+    if signal == "NH52":
+        return price >= level
     if signal == "REBREAK":
         return level < price <= level * 1.03
     if signal == "RETEST":
@@ -220,9 +229,9 @@ def live_rule(item):
     return item.get("live_rule") or PRIMARY_RULE
 
 
-def primary_rule(market):
+def primary_rule(market, source=None, rule=None):
     from prism_core.reentry_campaign import policy_for
-    return policy_for(market)["primary_rule"]
+    return policy_for(market, source=source, rule=rule)["primary_rule"]
 
 
 def live_rank_key(item):
@@ -257,8 +266,8 @@ def build_scenario(item, record, market):
         "trigger_date": item["trigger_date"], "decision_price": item["decision_price"],
         "decision_time": item["decision_time"], "event_id": item["event_id"], "rule": rule,
         "stop_rule": item.get("stop_rule"), "target_rule": item.get("target_rule"),
-        "band_level": item.get("ma20") or window.get("R") or item["level"]["L"],
-        "band_basis": ("ma20" if item.get("ma20") else
+        "band_level": item.get("ma20") or item.get("high252") or window.get("R") or item["level"]["L"],
+        "band_basis": ("ma20" if item.get("ma20") else "high252" if item.get("high252") else
                        (item.get("campaign") or {}).get("reclaim_basis") if window.get("R") else "L"),
         "approval": record.get("approval") or "llm",
     }
@@ -314,11 +323,12 @@ def level_phrase(meta, market):
 
 SUPPORT_EN = {"primary_support": "first support", "secondary_support": "second support"}
 SIGNAL_EN = {"REBREAK": "re-break of the reference price", "RETEST": "pullback holding the reference price",
-             "SHAKEOUT_RECLAIM": "reclaim after a shakeout"}
+             "SHAKEOUT_RECLAIM": "reclaim after a shakeout", "NH52": "new 52-week closing high"}
 SIGNAL_WHY_EN = {
     "REBREAK": "It moved back above {level}",
     "RETEST": "It pulled back to {level} and held there",
     "SHAKEOUT_RECLAIM": "It dropped sharply below {level}, then reclaimed it on rising volume",
+    "NH52": "It moved back above its highest close of the past year after the stop",
 }
 SOURCE_SENTENCE_EN = {"STOP_EXIT": "We stopped out of this stock earlier.",
                       "LOCATION_SKIP": "An earlier analysis held off on buying this stock.",
@@ -427,11 +437,14 @@ def plan(market, decision_day, records, items, journal, now):
         item = items.get(record.get("event_id"))
         if item is None or item.get("trigger_date") != decision_day or not approved(record):
             continue
-        if item.get("live_rule") != primary_rule(market):
-            continue                     # SS-rule (and, where MA20R trades, L97) signals are a record only
+        if item.get("live_rule") != primary_rule(market, item.get("source"), item.get("watch_rule")):
+            continue                     # SS-rule (and, where MA20R / NH52 trades, L97) signals are a record only
+        if item.get("watch_rule") and str(market).upper() not in _nh52_add_markets():
+            continue                     # REENTRY_V3_NH52_ADD_MARKETS off: the pinned NH52 watch is a record only
         candidates.append((live_rank_key(item), item, record))
     to_submit, skipped = [], []
-    for _, item, record in sorted(candidates, key=lambda c: c[0]):
+    # The market's own stop-exit rule first (2026-12-09): on one ticker and session a pinned NH52 signal yields to it.
+    for _, item, record in sorted(candidates, key=lambda c: (bool(c[1].get("watch_rule")), c[0])):
         key = idempotency_key(item["watch_ref"], decision_day)
         reason = None
         if key in submitted or key in {e["key"] for e in to_submit}:
@@ -444,8 +457,8 @@ def plan(market, decision_day, records, items, journal, now):
             reason = "no_target"
         elif below_ma50(market, item):
             reason = "below_ma50"        # before the daily cap so a blocked signal never uses a slot
-        elif k8b_early_bull(market, item):
-            reason = "k8b_early_bull"
+        elif k8b_early_bull(market, item) and item.get("trigger") != "NH52":
+            reason = "k8b_early_bull"    # the 52-week-high rule was tested without this MA20R-era skip
         elif heldoff_source(market, item):
             reason = "heldoff_source"    # before the daily cap: the slot stays free for stop-exit re-entries
         elif len(to_submit) >= remaining:

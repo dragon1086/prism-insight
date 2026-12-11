@@ -28,6 +28,14 @@ keep this file to "what to always know" and "where to look first".
 - 모든 변경·검증·보고는 큰 수익 종목 포착과 비중 확대, 손실·낙폭, 손절 비용, 스크리닝 정확도로 판단한다.
 - BTC의 목표는 따로 있다: 실행·측정을 믿을 수 있고 비용 차감 후 개선을 입증하는 시스템(`docs/BTC_ROADMAP_ko.md` 1절).
 
+## 둘째 축 — 백테스트 신뢰성과 운용 규모 (사용자 정의, 2026-12-10)
+
+- 수익성과 나란히, 그 숫자를 믿을 수 있는지를 항상 함께 본다. 두 기둥은 **백테스트가 운영 로직 그대로이고 믿을 만한가**와
+  **운용 금액이 커져도 서는가**다.
+- 백테스트를 설계할 때 그 결론이 기대는 신뢰 지표(운영 일치·스크리닝 재현·AI 판단 재현·자료 편향·체결 가정·표본 밖 확인·규모)를
+  먼저 대조하고, 결과 보고에는 '백테스트 신뢰도'를 함께 붙인다. 재지 않은 지표는 '미측정'으로 적고 통과로 채우지 않는다
+  (지표 정의와 보고 규칙: `docs/TRADING_CHANGE_REVIEW_HARNESS.md`의 "Backtest trust report").
+
 ## BTC 차트 판단 기준 (사용자 지정, 2026-11-21)
 
 - 최소 분석봉은30분이고 판단 우선순위는 **1시간 > 30분 > 4시간 > 1일 > 1주**다.15분과12시간은 새 판단에 쓰지 않는다.
@@ -92,6 +100,10 @@ keep this file to "what to always know" and "where to look first".
 9. 연구 엔진(full-ops)은 운영의 쌍둥이다(사용자 2026-11-18·2026-12-05). 엔진이 복사하는 운영 규칙(스크리닝 후보·매수 관문·첫 비중·증액·재진입·
    매도선·칸·업종 한도·배치 시각·LIVE 스위치)을 바꾸면서 엔진을 그대로 두지 않는다. 같은 작업에서 엔진을 고치고 `revalidate.sh`로 재검증한다
    (`tests/test_research_engine_contract.py`가 어긋남을 잡는다). 엔진이 운영과 다르게 가는 부분(AI 판단의 근사 등)은 차이를 재서 대조표에 남긴다.
+10. 판정은 본 엔진으로만 한다(사용자 2026-12-10). 채택·탈락, 사용자 결정 요청, 운영 반영 근거, 문서에 내는 성적, 시대·국면 확인은 연구 엔진의
+    본 실행으로 잰다. 같은 엔진을 작게 돌린 간이 실행과 계좌 없이 세는 사전 집계는 후보 고르기·진단에만 쓴다. 운영 규칙을 따로 옮겨 적은
+    간이 엔진(별도 계산기)도 운영의 쌍둥이여야 한다(9번과 같은 약속). 못 지키면 '미동기'로 표시하고 그 숫자를 쓰지 않는다. 본 실행이 아닌
+    숫자에는 무엇으로 쟀는지 붙인다(구분표: `docs/TRADING_CHANGE_REVIEW_HARNESS.md`의 "Research tool boundary").
 
 ## 상황별로 먼저 읽을 문서
 
@@ -113,7 +125,7 @@ keep this file to "what to always know" and "where to look first".
 공용 지침은 `AGENTS.md` 하나다. Codex는 그대로 읽고, Claude는 `CLAUDE.md` 맨 위의 `@AGENTS.md`로 읽는다
 (둘 다 있으면 Claude는 `CLAUDE.md`만 읽으므로 이 가져오기가 없으면 `AGENTS.md`가 안 보인다). Codex는 가져오기를
 못 하므로 이 헌장은 `AGENTS.md`에 사본으로 들어가고, 고칠 때는 이 파일을 고친 뒤 `tools/harness/sync_agents_core.py`를
-실행한다. 매매·BTC·복기·분석·배포 관련 질문이나 매매·BTC 파일 수정 때는 훅이 요약을 다시 넣는다(`tools/harness/hook.py`,
+실행한다. 매매·BTC·복기·분석·연구·배포 관련 질문이나 매매·BTC 파일 수정 때는 훅이 요약을 다시 넣는다(`tools/harness/hook.py`,
 막지 않음, Claude는 대화 압축 뒤 전체 요약을 다시 보여 준다). 스킬은 `skills/`에 있고 `.claude/skills/`와
 `.agents/skills/`가 같은 폴더를 가리킨다. 규칙 내용은 원문 문서에서만 고치고, 감지 단어·매매 파일 목록은 `hook.py`에서 조정한다.
 <!-- HARNESS_CORE:END -->
