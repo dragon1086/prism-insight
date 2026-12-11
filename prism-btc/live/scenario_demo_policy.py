@@ -1,0 +1,50 @@
+"""Shared DEMO MAIN policy arguments for live and native replay."""
+
+from core.scenario_opposed_entry import configured_room_ratio
+from live.scenario_profit_protection import settings
+
+CALCULATED_REVIEW_MODE = "economic-reject-calculated-v1"
+OPERATIONAL_REPLAY_PROFILE = "operational-demo-v1"
+SETTING_KEYS = (
+    "BTC_OPPOSED_ENTRY_ROOM_R",
+    "BTC_PRE_TARGET_PROTECTION_TRIGGER_R",
+    "BTC_PRE_TARGET_PROTECTION_EXIT_SLIPPAGE_BPS",
+)
+
+
+def decision_protection_options(environment):
+    return dict(
+        opposed_entry_room_ratio=configured_room_ratio(environment.get(SETTING_KEYS[0])),
+        pre_target_protection=settings(environment),
+    )
+
+
+def runtime_flags(*, calculated_review, entry_contract_enabled, convergence_entry_enabled):
+    return dict(
+        recovery_enabled=True,
+        automatic_normalization_enabled=True,
+        entry_contract_enabled=entry_contract_enabled,
+        entry_goal_enabled=entry_contract_enabled and calculated_review,
+        pending_renewal_enabled=entry_contract_enabled and calculated_review,
+        convergence_entry_enabled=convergence_entry_enabled,
+        approved_rearm_enabled=calculated_review and entry_contract_enabled and convergence_entry_enabled,
+    )
+
+
+def broker_flags(*, calculated_review, demo_fee_reference, prepared_entry_plans):
+    return dict(
+        convergence_entry_enabled=True,
+        entry_economics_enabled=calculated_review,
+        entry_fee_reference_enabled=demo_fee_reference,
+        **({"prepared_entry_plans_enabled": True} if prepared_entry_plans else {}),
+    )
+
+
+def validate_replay_settings(values):
+    """Require explicit settings, including null for an observed disabled setting."""
+    if (not isinstance(values, dict) or set(values) != set(SETTING_KEYS)
+            or any(value is not None and (type(value) is not str or len(value) > 40)
+                   for value in values.values())):
+        raise ValueError("explicit_demo_replay_settings_required")
+    decision_protection_options(values)
+    return dict(values)

@@ -58,7 +58,7 @@ class ScenarioExchange:
                  cancel_latency_ms=None, amend_latency_ms=None,
                  market_latency_ms=None, quantity_step=.001, price_tick=.1,
                  funding_schedule=(), funding_interval_ms=28_800_000,
-                 funding_events=None, config=None):
+                 funding_events=None, config=None, mark_history=None):
         if config is not None:
             maker_fee, taker_fee = config.maker_fee, config.taker_fee
             slippage_bps = config.slippage * 10000
@@ -70,6 +70,7 @@ class ScenarioExchange:
         if type(start_ms) is not int or start_ms < 0:
             raise ValueError("invalid start timestamp")
         self.ts_ms = start_ms
+        self.mark_history = mark_history
         self.price = self.mark_price = _d(price)
         self.cash = self.initial_equity = _d(initial_equity)
         self.step, self.tick = _d(quantity_step), _d(price_tick)
@@ -449,6 +450,13 @@ class ScenarioExchange:
 
     def get_transaction_log(self, **params):
         return _reply(self._rows(self.transactions, params, "transactionTime"))
+
+    def get_mark_price_kline(self, *, category, symbol, interval, end, limit):
+        close = end + 1
+        if (category != "linear" or symbol != "BTCUSDT" or interval != "30"
+                or limit != 1 or close > self.ts_ms or self.mark_history is None):
+            raise ValueError("unsupported_or_future_replay_mark_query")
+        return _reply(list=[self.mark_history(close)], symbol=symbol, category=category)
 
     def get_funding_rate_history(self, **params):
         return _reply([dict(symbol="BTCUSDT", fundingRateTimestamp=str(t), fundingRate=_s(r))

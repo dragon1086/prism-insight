@@ -22,15 +22,14 @@ from live.scenario_provenance import run_capture
 from live.scenario_protection_cycle import run_protection_cycle
 from live.scenario_ledger import forward_run
 
+from live.scenario_demo_policy import (CALCULATED_REVIEW_MODE, broker_flags,
+                                       decision_protection_options, runtime_flags)
 
 def operational_propose(*args, **kwargs):
     """Only the production runner opts into one audited transport retry."""
     from functools import partial
     from live.scenario_oauth import generate_scenario
     return propose(*args, **kwargs, generate=partial(generate_scenario, retry_transport=True))
-
-
-CALCULATED_REVIEW_MODE = "economic-reject-calculated-v1"
 
 
 def operational_calculated_propose(snapshot, context, *, record):
@@ -123,13 +122,9 @@ def _run_once(conn, broker, *, execute=False, protect_only=False,
         return result
     runtime=ScenarioRuntime(conn,broker,
         lambda snap,ctx:proposal(snap,ctx,response_contract(ctx)),snapshot,
-        recovery_enabled=True,automatic_normalization_enabled=True,
+        **runtime_flags(calculated_review=calculated_review, entry_contract_enabled=entry_contract_enabled,
+                        convergence_entry_enabled=convergence_entry_enabled),
         calculated_review_enabled=calculated_review,
-        entry_contract_enabled=entry_contract_enabled,
-        entry_goal_enabled=entry_contract_enabled and calculated_review,
-        pending_renewal_enabled=entry_contract_enabled and calculated_review,
-        convergence_entry_enabled=convergence_entry_enabled,
-        approved_rearm_enabled=calculated_review and entry_contract_enabled and convergence_entry_enabled,
         opposed_entry_room_ratio=opposed_entry_room_ratio,
         pre_target_protection=pre_target_protection,
         calculated_review_propose=operational_calculated_propose if calculated_review else None,
@@ -316,10 +311,8 @@ def main():
         failure_stage="broker_init"
         from live.scenario_broker import ScenarioDemoBroker
         broker=ScenarioDemoBroker(conn,expected_main_uid=main_uid,execution_enabled=True,
-                                  convergence_entry_enabled=True,
-                                  entry_economics_enabled=args.calculated_review,
-                                  entry_fee_reference_enabled=args.demo_fee_reference,
-                                  **({'prepared_entry_plans_enabled':True} if args.prepared_entry_plans else {}))
+            **broker_flags(calculated_review=args.calculated_review, demo_fee_reference=args.demo_fee_reference,
+                           prepared_entry_plans=args.prepared_entry_plans))
         if args.activate:
             failure_stage="activation"
             from live.scenario_control import begin_transition,activate,flat_handoff_probe
@@ -347,20 +340,14 @@ def main():
             snapshots.append(value)
             return value
         failure_stage="run"
-        opposed_entry_room_ratio = None
-        pre_target_protection = None
+        protection_options = {}
         if args.execute and args.calculated_review:
-            from core.scenario_opposed_entry import configured_room_ratio
-            from live.scenario_profit_protection import settings
             from live.shared_entry_coordinator import configuration_environment
-            environment = configuration_environment()
-            opposed_entry_room_ratio = configured_room_ratio(environment.get("BTC_OPPOSED_ENTRY_ROOM_R"))
-            pre_target_protection = settings(environment)
+            protection_options = decision_protection_options(configuration_environment())
         result=run_once(conn,broker,execute=args.execute,protect_only=args.protect_only,
                         snapshot=snapshot,proposal=operational_propose,
                         calculated_review=args.calculated_review, entry_contract_enabled=args.entry_contract,
-                        convergence_entry_enabled=True, opposed_entry_room_ratio=opposed_entry_room_ratio,
-                        pre_target_protection=pre_target_protection)
+                        convergence_entry_enabled=True, **protection_options)
         pending_observation = (result.get('status') == 'intent_pending' or
             (result.get('status') == 'blocked' and result.get('reason') in {
                 'quarantine_release_required', 'flat_quarantined_unsettled'}))
