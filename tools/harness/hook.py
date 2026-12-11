@@ -176,7 +176,7 @@ FULL = {
 SHORT = {
     "stock": "[PRISM 하네스] (재알림) 매매 변경 → prism-trading-change-review 절차·헌장 '넘지 않는 선' 적용. 스크리닝↔매수 판단은 쌍으로 검토, 연구 엔진도 같이 수정.",
     "prompt": "[PRISM 하네스] (재알림) 프롬프트 변경 → 형제 프롬프트·코드 대조, 방향 갈리는 모순은 사용자와.",
-    "btc": "[PRISM 하네스] (재알림) BTC → 로드맵 마일스톤 ID 확인, 안전 수정과 전략 실험 분리, 수익은 입증 계약으로만.",
+    "btc": "[PRISM 하네스] (재알림) BTC → 로드맵 마일스톤 ID 확인, 안전 수정과 전략 실험 분리, 운영 변경은 같은 작업에서 연구 재생 동기화, 수익은 입증 계약으로만.",
     "deploy": "[PRISM 하네스] (재알림) 머지·배포 → SERVER_GIT_OPERATIONS 게이트, 모든 상태 검사 SUCCESS, 배포·첫 정기 실행 따로 보고.",
     "review": "[PRISM 하네스] (재알림) 복기 → tools/clickstack_query.py ticker·trace로 원장부터, 없으면 MISSING.",
     "analysis": "[PRISM 하네스] (재알림) 분석 → Evidence Packet·MISSING 보존·LLM 재생·중복 제거.",

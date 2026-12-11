@@ -31,6 +31,9 @@ extra resident harness or LLM trading batch is added.
 
 ## 3. Evidence rules
 
+- When BTC operational behavior changes, synchronize native research replay in the same task.
+  Follow “운영과 연구 재생 동기화” in `docs/BTC_RESEARCH_WORKFLOW_ko.md` and verify the affected path before reporting parity.
+
 - Fix the verdict criteria before implementing. Test normal cases and tampering/missing/boundary
   counterexamples. Synthetic case counts are not trade counts.
 - Never create samples with test orders or forced closes; open trades end naturally (roadmap §4).
