@@ -168,6 +168,9 @@ def backup_database(source, destination, *, timeout=180, reserve_bytes=4 * 1024*
         logging.getLogger(__name__).info('snapshot_stage=copy')
         with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)) as src:
             src.execute("PRAGMA query_only=ON")
+            # Pin one read snapshot: otherwise every live write restarts the step-wise copy from page 0.
+            src.execute("BEGIN")
+            src.execute("SELECT count(*) FROM sqlite_master").fetchall()
             with closing(sqlite3.connect(raw)) as dst:
                 with closing(_SparseSnapshot(raw)) as sparse:
                     def copy_progress(status, remaining, total):

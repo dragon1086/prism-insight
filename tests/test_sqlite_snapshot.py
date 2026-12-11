@@ -550,3 +550,32 @@ def test_event_proof_reuses_snapshot_inventory_and_receiver_recomputes(tmp_path,
     tampered['btc_review_event_proof_index']['items'].clear()
     with pytest.raises(ValueError, match='event_proof_index_mismatch'):
         verify_event_proof_index(restored, tampered)
+
+
+def test_live_writes_during_copy_do_not_restart_backup(tmp_path, monkeypatch):
+    from utils import sqlite_snapshot
+    source = tmp_path/'source.sqlite'
+    live = sqlite3.connect(source)
+    try:
+        live.execute('PRAGMA journal_mode=WAL')
+        live.execute('CREATE TABLE t(x BLOB)')
+        live.executemany('INSERT INTO t VALUES(?)', [(os.urandom(3000),) for _ in range(1500)])
+        live.commit()
+        steps = []
+        original_scan = sqlite_snapshot._SparseSnapshot.scan
+        def scan_and_write(self):
+            steps.append(1)
+            assert len(steps) < 100, 'copy keeps restarting on live writes'
+            live.execute('INSERT INTO t VALUES(?)', (os.urandom(3000),))
+            live.commit()
+            return original_scan(self)
+        monkeypatch.setattr(sqlite_snapshot._SparseSnapshot, 'scan', scan_and_write)
+        target = tmp_path/'snapshot.sqlite.gz'
+        backup_database(source, target, reserve_bytes=0)
+        restored = tmp_path/'restore.sqlite'
+        restored.write_bytes(gzip.decompress(target.read_bytes()))
+        with sqlite3.connect(restored) as db:
+            assert db.execute('SELECT count(*) FROM t').fetchone()[0] == 1500
+            assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+    finally:
+        live.close()
