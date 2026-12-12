@@ -294,3 +294,54 @@ def test_extra_stops_cannot_overflow_and_remove_the_original_menu(monkeypatch):
     assert m.prepare(s,c,t)==original
     monkeypatch.setattr(m,'MAX_BYTES',size-1)
     assert m.prepare(s,c,t)['status']=='UNAVAILABLE'
+
+
+def test_optional_stop_pair_has_no_directional_priority_at_size_limit(monkeypatch):
+    from live import scenario_entry_plans as plans
+
+    snapshot, ctx, structure = sample()
+    monkeypatch.setattr(plans, 'MAX_PLANS', 6)
+    core = plans.prepare(snapshot, ctx, structure)
+    monkeypatch.setattr(plans, 'MAX_PLANS', 12)
+    expanded = plans.prepare(snapshot, ctx, structure)
+    n = len(core['layouts'])
+    extras = expanded['layouts'][n:n + 2]
+    assert {p['side'] for p in extras} == {'LONG', 'SHORT'}
+    assert {p['entry_kind'] for p in extras} == {'CURRENT_LIMIT'}
+    one_side = max(len(json.dumps(dict(core, layouts=core['layouts'] + [p]),
+                                  ensure_ascii=False, allow_nan=False).encode()) for p in extras)
+    monkeypatch.setattr(plans, 'MAX_BYTES', one_side)
+    limited = plans.prepare(snapshot, ctx, structure)
+    assert limited['layouts'][:n] == core['layouts']
+    current = [p for p in limited['layouts'][n:] if p['entry_kind'] == 'CURRENT_LIMIT']
+    observed = [x for x in extras if x['target_basis'] == 'OBSERVED_LEVELS_NOT_STRENGTH']
+    assert current == (observed if len(observed) == 1 else [])
+
+
+def test_mirroring_prices_swaps_entry_styles_and_stop_and_target_distances():
+    from decimal import Decimal
+
+    snap, ctx, structure = sample()
+    center = Decimal('200.1')
+
+    def reflect(price):
+        return float(center - Decimal(str(price)))
+
+    mirrored = deepcopy(structure)
+    for bar in mirrored['primary']['30m']['points']:
+        bar['low'], bar['high'] = reflect(bar['high']), reflect(bar['low'])
+        for key in ('close', 'ma10', 'ma35'):
+            bar[key] = reflect(bar[key])
+
+    def geometry(view, side, transform):
+        return sorted((p['entry_kind'], p['stop_phase'], transform(p['hard_stop']),
+                       transform(p['entry_price']), transform(p['trigger_price']) if p['trigger_price'] else None,
+                       [transform(t['price']) for t in p['take_profits']])
+                      for p in view['layouts'] if p['side'] == side)
+
+    original = prepare(snap, ctx, structure)
+    flipped = prepare(snap, dict(ctx, mark_price=reflect(ctx['mark_price'])), mirrored)
+    for side, other in [('LONG', 'SHORT'), ('SHORT', 'LONG')]:
+        expected = geometry(original, side, reflect)
+        assert expected
+        assert expected == geometry(flipped, other, float)
