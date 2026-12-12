@@ -579,3 +579,66 @@ def test_live_writes_during_copy_do_not_restart_backup(tmp_path, monkeypatch):
             assert db.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
     finally:
         live.close()
+
+
+def test_scratch_dir_on_other_disk_keeps_raw_copy_off_backup_disk(tmp_path, monkeypatch, caplog):
+    from utils import sqlite_snapshot
+    caplog.set_level(logging.INFO, logger='utils.sqlite_snapshot')
+    source = tmp_path/'source.sqlite'
+    with sqlite3.connect(source) as conn:
+        conn.execute('CREATE TABLE t(x BLOB)')
+        conn.executemany('INSERT INTO t VALUES(?)', [(os.urandom(2000),) for _ in range(300)])
+    scratch, backups = tmp_path/'local'/'scratch', tmp_path/'block'/'20261212'
+    real_device = sqlite_snapshot._device
+    monkeypatch.setattr(sqlite_snapshot, '_device',
+                        lambda path: -1 if Path(path) == scratch else real_device(path))
+    raw_dirs = []
+    original_temp = sqlite_snapshot.tempfile.mkstemp
+    def mkstemp(*args, **kwargs):
+        raw_dirs.append((kwargs['suffix'], Path(kwargs['dir'])))
+        return original_temp(*args, **kwargs)
+    monkeypatch.setattr(sqlite_snapshot.tempfile, 'mkstemp', mkstemp)
+    target = backups/'stock_tracking_db.sqlite.gz'
+    result = backup_database(source, target, reserve_bytes=0, scratch_dir=scratch)
+    assert dict(raw_dirs)['.sqlite'] == scratch and dict(raw_dirs)['.gz'] == backups
+    assert 'snapshot_stage=transfer' in caplog.text and result['decompression_verified']
+    assert scratch.stat().st_mode & 0o777 == 0o700 and not list(scratch.iterdir())
+    assert sorted(p.name for p in backups.iterdir()) == ['stock_tracking_db.sqlite.gz',
+                                                       'stock_tracking_db.sqlite.gz.manifest.json']
+    restored = tmp_path/'restore.sqlite'
+    restored.write_bytes(gzip.decompress(target.read_bytes()))
+    with sqlite3.connect(restored) as db:
+        assert db.execute('SELECT count(*) FROM t').fetchone()[0] == 300
+
+
+def test_scratch_dir_space_is_checked_before_reading_source(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from utils import sqlite_snapshot
+    source = tmp_path/'source.sqlite'
+    sqlite3.connect(source).close()
+    scratch = tmp_path/'scratch'
+    monkeypatch.setattr(sqlite_snapshot.shutil, 'disk_usage',
+                        lambda path: SimpleNamespace(free=0 if Path(path) == scratch else 10**12))
+    with pytest.raises(OSError, match='insufficient_snapshot_space'):
+        backup_database(source, tmp_path/'b'/'s.gz', reserve_bytes=1, scratch_dir=scratch)
+    assert not list((tmp_path/'b').glob('*'))
+
+
+def test_integrity_check_is_bounded_by_interrupt_watchdog(tmp_path, monkeypatch):
+    from utils import sqlite_snapshot
+    source = tmp_path/'source.sqlite'
+    with sqlite3.connect(source) as conn:
+        conn.execute('CREATE TABLE t(x)')
+    timers = []
+    class Timer:
+        def __init__(self, interval, function):
+            self.interval, self.function, self.cancelled = interval, function, False
+            timers.append(self)
+        def start(self):
+            pass
+        def cancel(self):
+            self.cancelled = True
+    monkeypatch.setattr(sqlite_snapshot.threading, 'Timer', Timer)
+    backup_database(source, tmp_path/'s.gz', reserve_bytes=0, timeout=60)
+    assert len(timers) == 1 and 0 < timers[0].interval <= 60 and timers[0].cancelled
+    assert getattr(timers[0].function, '__name__', '') == 'interrupt'
