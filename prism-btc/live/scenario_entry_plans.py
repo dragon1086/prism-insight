@@ -137,18 +137,27 @@ def prepare(snapshot, context, structure):
             diverse=[next(p for p in candidates if p['entry_kind']==kind)for kind in styles]
             selected.extend((diverse+[p for p in candidates if p not in diverse])[:3])
         alternatives=[p for p in layouts if p not in selected]
-        alternatives.sort(key=lambda p:('CURRENT_LIMIT','BREAKOUT_TRIGGER','PULLBACK_LIMIT').index(p['entry_kind']))
         layouts=selected
         result=dict(version=1,status='AVAILABLE'if layouts else'UNAVAILABLE',layouts=layouts[:MAX_PLANS],
             meaning='Coupled price choices, not permission or win probabilities. Target fractions/count are choices, not fixed defaults. Examples are neither confidence advice nor exhaustive feasibility. Empty examples mean unassessed. Host rechecks chosen confidence/allocation, lot rounding including dust at SL, goal, risk and fresh execution. Partial stops keep their original qualitative contract; no risk credit. R projections are not observed support.')
         if len(json.dumps(result,ensure_ascii=False,allow_nan=False).encode())>MAX_BYTES:
             return unavailable
-        # Never discard existing choices or examples to fit an optional stop alternative.
-        for plan in alternatives:
-            if len(result['layouts'])>=MAX_PLANS:break
-            result['layouts'].append(plan)
-            if len(json.dumps(result,ensure_ascii=False,allow_nan=False).encode())>MAX_BYTES:
-                result['layouts'].pop()
+        # Preserve complete examples. Under the byte cap use the source of the
+        # target, never the side or creation order, to break a style tie.
+        for kind in ('CURRENT_LIMIT', 'BREAKOUT_TRIGGER', 'PULLBACK_LIMIT'):
+            group = [p for p in alternatives if p['entry_kind'] == kind]
+            if not group:
+                continue
+            expanded = dict(result, layouts=result['layouts'] + group)
+            if len(expanded['layouts']) <= MAX_PLANS and len(json.dumps(
+                    expanded, ensure_ascii=False, allow_nan=False).encode()) <= MAX_BYTES:
+                result = expanded
+                continue
+            observed = [p for p in group if p['target_basis'] == 'OBSERVED_LEVELS_NOT_STRENGTH']
+            if len(observed) == 1 and len(group) > 1 and len(result['layouts']) < MAX_PLANS:
+                expanded = dict(result, layouts=result['layouts'] + observed)
+                if len(json.dumps(expanded, ensure_ascii=False, allow_nan=False).encode()) <= MAX_BYTES:
+                    result = expanded
         return result
     except (KeyError,TypeError,ValueError,ArithmeticError,OverflowError):
         return unavailable

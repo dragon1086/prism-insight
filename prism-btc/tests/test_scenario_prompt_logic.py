@@ -15,8 +15,8 @@ from live.scenario_analysis_frames import analysis_model_view
 def test_reviewed_core_policy_versions_are_pinned():
     import hashlib
     from live import scenario_llm, scenario_calculated_review
-    # 2026-11-15: one scoped policy; numerical/authorization contracts unchanged.
-    expected = {'SYSTEM_PROMPT': '9df7f82f5511d151edc9ac7e5e46bf92760d0d7ebe275a8a2df3e481be257e67', 'MA_STRUCTURE_PROMPT': '3f266c7a478442ee15e2de5d3f187751ad749292e4868e51881d3c9cc16869e9', 'FLAT_ENTRY_PROMPT': 'c9d0e63711837fa2bda665870581eb1aa1fc9bb6ceed5c90adede9f2632301ca', 'ENTRY_CONTRACT_PROMPT': 'f39ac4ce3692c8738e8380b675c82bc2a6c6dc5112071068361329a2efc601cf', 'HOLDING_MANAGEMENT_PROMPT': 'afec8adece83e91f4f3784372b7ab0f1139a78fa65c9ea615ac9dfac7ff12f87', 'PENDING_WAIT_PROMPT': 'e33d342b20482b59ce52ddec0b09969e2dc9439b8b1cf576e39001e4596022a5', 'DRAFT_PROMPT': 'c7c571bf4bd7cdaa5d9c463e1dab8273a85e0f66700937b2e13c2cf22592b3f3', 'SELECT_PROMPT': '4d62f5fcf2b34c5b34eb3bab984541594ca8735d07f73d3584eeae14a1651826'}
+    # 2026-12-12: mirror the continuation example for the verified holding side.
+    expected = {'SYSTEM_PROMPT': '9df7f82f5511d151edc9ac7e5e46bf92760d0d7ebe275a8a2df3e481be257e67', 'MA_STRUCTURE_PROMPT': '3f266c7a478442ee15e2de5d3f187751ad749292e4868e51881d3c9cc16869e9', 'FLAT_ENTRY_PROMPT': 'c9d0e63711837fa2bda665870581eb1aa1fc9bb6ceed5c90adede9f2632301ca', 'ENTRY_CONTRACT_PROMPT': 'f39ac4ce3692c8738e8380b675c82bc2a6c6dc5112071068361329a2efc601cf', 'HOLDING_MANAGEMENT_PROMPT': 'fd80e71cb5e9c3a2d31850eb914fd74b13b75ffdcb84d870fab0ed6b6f6ff22f', 'PENDING_WAIT_PROMPT': 'e33d342b20482b59ce52ddec0b09969e2dc9439b8b1cf576e39001e4596022a5', 'DRAFT_PROMPT': 'c7c571bf4bd7cdaa5d9c463e1dab8273a85e0f66700937b2e13c2cf22592b3f3', 'SELECT_PROMPT': '4d62f5fcf2b34c5b34eb3bab984541594ca8735d07f73d3584eeae14a1651826'}
     for name, digest in expected.items():
         module = scenario_calculated_review if name in ('DRAFT_PROMPT','SELECT_PROMPT') else scenario_llm
         assert hashlib.sha256(getattr(module,name).encode()).hexdigest() == digest
@@ -58,7 +58,7 @@ def test_system_policy_stays_below_12kb_in_all_lifecycle_phases(state,phase):
     text=policy.system_instructions(ctx)+ALLOCATION_SINGLE_PROMPT+(DRAFT_PROMPT if phase=='draft'else SELECT_PROMPT)
     assert len(text.encode())<=12_000
     assert text.count(policy.MA_STRUCTURE_PROMPT)==1
-    assert text.count(policy.HOLDING_MANAGEMENT_PROMPT)==(1 if state=='holding'else 0)
+    assert text.count('SUSTAINED DIRECTION:')==(1 if state=='holding'else 0)
 
 
 
@@ -704,3 +704,15 @@ def test_infeasible_profit_lock_does_not_remove_legal_loss_reduction(side):
     proposal['hard_stop'] = 60000+sign*100
     with pytest.raises(ValueError):
         validate_scenario(validate_wire_proposal(proposal, ctx), ctx)
+
+
+def test_holding_guidance_mirrors_only_the_verified_side():
+    from live.scenario_llm import system_instructions
+
+    ctx = dict(context(True), accounting_status='confirmed', protection_ok=True, pending_entries=[])
+    long = system_instructions(dict(ctx, side='LONG'))
+    short = system_instructions(dict(ctx, side='SHORT'))
+    assert 'a strong rise can support a LONG runner' in long
+    assert 'a strong decline can support a SHORT runner' in short
+    assert short.replace('a strong decline can support a SHORT runner',
+                         'a strong rise can support a LONG runner') == long
