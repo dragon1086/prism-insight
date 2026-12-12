@@ -169,7 +169,7 @@ class ScenarioRuntime:
                  calculated_review_enabled=False, calculated_review_propose=None,
                  research_review_mode="legacy", entry_contract_enabled=False, pending_renewal_enabled=False,
                  entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False,
-                 opposed_entry_room_ratio=None, pre_target_protection=None):
+                 opposed_entry_room_ratio=None, pre_target_protection=None, prepared_reaction_room_enabled=False):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
@@ -201,6 +201,7 @@ class ScenarioRuntime:
         if research_review_mode != "legacy" and not calculated_review_enabled:
             raise ValueError("allocation_review_requires_explicit_enable")
         self.research_review_mode = research_review_mode
+        self.prepared_reaction_room_enabled = prepared_reaction_room_enabled is True
         if type(calculated_review_enabled) is not bool:
             raise ValueError("calculated_review_flag_must_be_bool")
         if calculated_review_enabled and not callable(calculated_review_propose):
@@ -1022,7 +1023,8 @@ class ScenarioRuntime:
                     from live.scenario_preview import response_contract
                     from live.scenario_review_guard import guard_rejected_review
                     rejected = guard_rejected_review(snap, ctx, response_contract(ctx), review_envelope,
-                        bindings=review_bindings, research_mode=self.research_review_mode)
+                        bindings=review_bindings, research_mode=self.research_review_mode,
+                        prepared_reaction_room_enabled=self.prepared_reaction_room_enabled)
                     # No selected payload, recovery assessment, review, permit,
                     # intent or cancellation authority is created on this path.
                     return dict(status="rejected_no_action", reason="economic_rejection",
@@ -1093,7 +1095,8 @@ class ScenarioRuntime:
                     if review_policy_binding(research_mode=self.research_review_mode) != review_bindings:
                         raise ValueError("review_policy_changed")
                     guarded = guard_review(snap, ctx, response_contract(ctx), review_envelope,
-                                           fresh, bindings=review_bindings, research_mode=self.research_review_mode)
+                                           fresh, bindings=review_bindings, research_mode=self.research_review_mode,
+                                           prepared_reaction_room_enabled=self.prepared_reaction_room_enabled)
                     payload, validated = guarded["payload"], guarded["validated"]
                     self._record_calculated_review(slot, dict(kind="FRESH_REVIEW_RECEIPT",
                                                              receipt=guarded["receipt"]))
@@ -1161,7 +1164,8 @@ class ScenarioRuntime:
                     # post-validation deadline check below bounds this capture.
                     final_guard = guard_review(snap,ctx,response_contract(ctx),review_envelope,
                                                commit_context,bindings=review_bindings,
-                                               research_mode=self.research_review_mode)
+                                               research_mode=self.research_review_mode,
+                                               prepared_reaction_room_enabled=self.prepared_reaction_room_enabled)
                     self._assert_calculated_review_time(review_envelope,ctx,commit_context,payload,
                                                         observed_at=commit_at)
                     # Pure verification has real latency too. Advance once after

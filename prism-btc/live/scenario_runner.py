@@ -22,7 +22,7 @@ from live.scenario_provenance import run_capture
 from live.scenario_protection_cycle import run_protection_cycle
 from live.scenario_ledger import forward_run
 
-from live.scenario_demo_policy import (CALCULATED_REVIEW_MODE, broker_flags,
+from live.scenario_demo_policy import (CALCULATED_REVIEW_MODE, PREPARED_REACTION_ROOM_ENABLED, broker_flags,
                                        decision_protection_options, runtime_flags)
 
 def operational_propose(*args, **kwargs):
@@ -38,7 +38,7 @@ def operational_calculated_propose(snapshot, context, *, record):
     from live.scenario_review_adapter import make_calculated_review_proposer
     return make_calculated_review_proposer(generate=generate_scenario, clock=time.time,
         research_mode=CALCULATED_REVIEW_MODE,
-        prepared_reaction_room_enabled=True)(snapshot, context, record=record)
+        prepared_reaction_room_enabled=PREPARED_REACTION_ROOM_ENABLED)(snapshot, context, record=record)
 
 
 _FAILURE_STAGES = {"database_init", "control", "broker_init", "activation", "run", "model_input_preparation"}
@@ -125,6 +125,7 @@ def _run_once(conn, broker, *, execute=False, protect_only=False,
         **runtime_flags(calculated_review=calculated_review, entry_contract_enabled=entry_contract_enabled,
                         convergence_entry_enabled=convergence_entry_enabled),
         calculated_review_enabled=calculated_review,
+        prepared_reaction_room_enabled=calculated_review and PREPARED_REACTION_ROOM_ENABLED,
         opposed_entry_room_ratio=opposed_entry_room_ratio,
         pre_target_protection=pre_target_protection,
         calculated_review_propose=operational_calculated_propose if calculated_review else None,
