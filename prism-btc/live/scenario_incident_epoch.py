@@ -14,7 +14,7 @@ from contextlib import suppress
 from time import perf_counter_ns as _phase_clock_ns
 from pathlib import Path
 
-from live.scenario_management_quarantine import digest, _append, _events, _iter_event_bodies, ENDPOINT
+from live.scenario_management_quarantine import digest, _append, _events, ENDPOINT
 from live.shared_entry_coordinator import mutation_lock
 
 KIND = 'incident_epoch_v1'
@@ -262,9 +262,15 @@ _STORED_CURSOR = re.compile(
 )
 
 
-def _verified_latest_cursors(raw_bodies, approved_epochs):
+def _cursor_rows(conn):
+    # The covering index includes rowid. Avoid sorting the entire history on disk.
+    return conn.execute('SELECT rowid, body FROM llm_scenario_broker_evidence WHERE kind=?',
+                        (FINANCE_CURSOR,))
+
+
+def _verified_latest_cursors(rows, approved_epochs):
     latest = {}
-    for raw in raw_bodies:
+    for rowid, raw in rows:
         # The stored layout uses sorted keys and only unescaped ASCII scalar values.
         # Removing separator spaces produces the exact bytes used by digest().
         matched = _STORED_CURSOR.fullmatch(raw) if isinstance(raw, str) else None
@@ -277,8 +283,10 @@ def _verified_latest_cursors(raw_bodies, approved_epochs):
             require(cursor.get('sha256') == digest(cursor.get('body'))
                     and cursor['body']['epoch_id'] in approved_epochs, 'finance_cursor_corrupt')
             epoch_id = cursor['body']['epoch_id']
-        latest[epoch_id] = raw
-    return {epoch_id: json.loads(raw) for epoch_id, raw in latest.items()}
+        # Validate even superseded rows. Insertion order, not timestamp, defines the latest.
+        if epoch_id not in latest or rowid > latest[epoch_id][0]:
+            latest[epoch_id] = (rowid, raw)
+    return {epoch_id: json.loads(raw) for epoch_id, (_, raw) in latest.items()}
 
 
 def monitor(broker, *, refresh=False):
@@ -315,7 +323,7 @@ def monitor(broker, *, refresh=False):
     token = _MONITOR_CALL_TIMING.set(timing)
     try:
         observed_bodies = []
-        all_cursors = _iter_event_bodies(broker.conn, FINANCE_CURSOR)
+        all_cursors = _cursor_rows(broker.conn)
         mark('cursor_load')
         values = receipts(broker.conn)
         mark('receipt_load')

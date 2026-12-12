@@ -74,7 +74,7 @@ def test_fast_cursor_requires_canonical_bytes_and_keeps_legacy_validation():
     assert not epoch._STORED_CURSOR.fullmatch(legacy_wire)
     newer = _stored_cursor('epoch-current', end=103)
     assert epoch._verified_latest_cursors(
-        [stored, legacy_wire.encode(), json.dumps(newer, sort_keys=True)], {'epoch-current','epoch old'}
+        enumerate([stored, legacy_wire.encode(), json.dumps(newer, sort_keys=True)]), {'epoch-current','epoch old'}
     ) == {'epoch-current':newer,'epoch old':legacy}
 
 
@@ -87,4 +87,28 @@ def test_fast_cursor_still_rejects_damage_in_a_superseded_row(damage):
     good = _stored_cursor('epoch-current')
     with pytest.raises(ValueError, match='finance_cursor_corrupt'):
         epoch._verified_latest_cursors(
-            [json.dumps(damage(good),sort_keys=True),json.dumps(good,sort_keys=True)], {'epoch-current'})
+            [(2, json.dumps(good, sort_keys=True)), (1, json.dumps(damage(good), sort_keys=True))], {'epoch-current'})
+
+
+def test_monitor_reads_every_cursor_without_sort_and_uses_last_insert_per_epoch(live):
+    broker, _ = live
+    conn = broker.conn
+    # Deliberately reverse end times and mix noncanonical bytes with stored JSON.
+    old = _stored_cursor('first', end=500)
+    other = _stored_cursor('second', end=200)
+    last = _stored_cursor('first', end=110)
+    for row in (json.dumps(old, sort_keys=True), json.dumps(other).encode(), json.dumps(last, sort_keys=True)):
+        conn.execute('INSERT INTO llm_scenario_broker_evidence VALUES(?,?,?)', (epoch.FINANCE_CURSOR, 1000, row))
+    queries = []
+    conn.set_trace_callback(queries.append)
+    try:
+        rows = list(epoch._cursor_rows(conn))
+    finally:
+        conn.set_trace_callback(None)
+    assert len(rows) == 3
+    sql, = [q for q in queries if 'FROM llm_scenario_broker_evidence' in q]
+    plan = ' '.join(r[-1] for r in conn.execute('EXPLAIN QUERY PLAN ' + sql))
+    assert 'TEMP B-TREE' not in plan
+    assert 'COVERING INDEX llm_scenario_broker_cursor_cover' in plan
+    for order in (sorted(rows), sorted(rows, reverse=True)):
+        assert epoch._verified_latest_cursors(order, {'first', 'second'}) == {'first': last, 'second': other}
