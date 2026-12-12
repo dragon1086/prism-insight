@@ -2,7 +2,8 @@
 
 Pure functions for two regular-first-buy pauses (user-approved LIVE 2026-12-06):
 - KR narrow bull: bull label and market breadth (prism_core.market_breadth) below the limit;
-- US extended bull: bull label and the S&P 500 price return over the last 120 sessions above the limit.
+- US extended bull: bull label and the S&P 500 far above its 200-session average (since 2026-12-12; before that,
+  and with BUY_GATE_EXTENDED_BULL_MEASURE=return120, its price return over the last 120 sessions above the limit).
 The label is the production regime of that session, from the same builders as
 prism_core.sideways_from_bull. ``None`` means unknown: the buy gate records it and does not block.
 
@@ -26,6 +27,7 @@ from prism_core.sideways_from_bull import BULL
 NARROW_BULL_MAX_BREADTH = 0.54     # default of BUY_GATE_NARROW_BULL_MAX_BREADTH
 EXTENDED_BULL_MIN_RETURN = 0.07    # default of BUY_GATE_EXTENDED_BULL_MIN_RETURN
 EXTENDED_BULL_SESSIONS = 120
+EXTENDED_BULL_MIN_MA200_GAP = 0.088   # default of BUY_GATE_EXTENDED_BULL_MIN_MA200_GAP (user-approved 2026-12-12)
 LONG_BEAR_SWITCH, LONG_BEAR_DEFAULT_MARKETS = "LONG_BEAR_FIRST_BUY_HALF_MARKETS", "US"
 LONG_BEAR_FACTOR = 0.5             # default of LONG_BEAR_FIRST_BUY_FACTOR
 LONG_BEAR_MA_SESSIONS = 200        # simple average of the S&P 500 price index closes
@@ -56,6 +58,15 @@ def extended_bull_min_return():
     return _env_float("BUY_GATE_EXTENDED_BULL_MIN_RETURN", EXTENDED_BULL_MIN_RETURN)
 
 
+def extended_bull_measure():
+    """"ma200" (close over its 200-session average) unless BUY_GATE_EXTENDED_BULL_MEASURE=return120 (rollback)."""
+    return "return120" if os.getenv("BUY_GATE_EXTENDED_BULL_MEASURE", "").strip().lower() == "return120" else "ma200"
+
+
+def extended_bull_min_ma200_gap():
+    return _env_float("BUY_GATE_EXTENDED_BULL_MIN_MA200_GAP", EXTENDED_BULL_MIN_MA200_GAP)
+
+
 def index_return(closes, sessions=EXTENDED_BULL_SESSIONS):
     """Last close over the close ``sessions`` sessions earlier, minus 1; None when the history is short."""
     if closes is None or len(closes) <= sessions or not closes[-1 - sessions]:
@@ -76,6 +87,22 @@ def extended_bull(prev_label, closes, sessions=EXTENDED_BULL_SESSIONS, min_retur
     if prev_label is None or gain is None:
         return None
     return prev_label in BULL and gain > min_return
+
+
+def index_ma200_gap(closes, ma_sessions=200):
+    """Last close over the average of the last ``ma_sessions`` closes, minus 1; None when the history is short."""
+    if closes is None or len(closes) < ma_sessions:
+        return None
+    average = sum(closes[-ma_sessions:]) / ma_sessions
+    return closes[-1] / average - 1 if average > 0 else None
+
+
+def extended_bull_ma200(prev_label, closes, min_gap=EXTENDED_BULL_MIN_MA200_GAP):
+    """True/False; None when the label or the average is unknown."""
+    gap = index_ma200_gap(closes)
+    if prev_label is None or gap is None:
+        return None
+    return prev_label in BULL and gap > min_gap
 
 
 def long_bear_markets():

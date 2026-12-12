@@ -171,6 +171,7 @@ def evaluate_production_buy_gate(
     market_breadth: float | None = None,
     extended_bull: bool | None = None,
     index_return_120d: float | None = None,
+    index_vs_ma200: float | None = None,
     bear_rally: bool | None = None,
     index_ma200_change_20: float | None = None,
     sustained_bear: bool | None = None,
@@ -393,7 +394,8 @@ def evaluate_production_buy_gate(
             and str(market or "").upper() in extended_bull_markets()):
         findings.append(_finding(
             "extended_bull_first_buy",
-            f"previous session is a bull label with the index 120-session return {index_return_120d} above the limit",
+            f"previous session is a bull label with the index already extended "
+            f"(vs 200-session average {index_vs_ma200}, 120-session return {index_return_120d})",
         ))
 
     if (bear_rally is True and not is_add and not score_exempt
@@ -436,6 +438,7 @@ def evaluate_production_buy_gate(
         "market_breadth": market_breadth,
         "extended_bull": extended_bull,
         "index_return_120d": index_return_120d,
+        "index_vs_ma200": index_vs_ma200,
         "bear_rally": bear_rally,
         "index_ma200_change_20": index_ma200_change_20,
         "sustained_bear": sustained_bear,

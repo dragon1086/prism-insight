@@ -330,3 +330,20 @@ def test_sustained_bear_rejected_and_retained_examples():
     assert not _gate(market="US", sustained_bear=D.sustained_bear(slide))["allowed"]
     assert _gate(market="US", sustained_bear=D.sustained_bear(crash))["allowed"]
 
+
+# ---------------------------------------------------------------- extended bull on the 200-session average (2026-12-12)
+
+def test_extended_bull_ma200_measure_and_rollback_switch(monkeypatch):
+    closes = [100.0] * 199 + [110.0]
+    assert D.index_ma200_gap(closes) == pytest.approx(110 / 100.05 - 1)
+    assert D.index_ma200_gap(closes[1:]) is None                                   # 199 closes: no average
+    assert D.extended_bull_ma200("moderate_bull", closes) is True
+    assert D.extended_bull_ma200("moderate_bull", [100.0] * 199 + [108.5]) is False
+    assert D.extended_bull_ma200("sideways", closes) is False
+    assert D.extended_bull_ma200(None, closes) is None and D.extended_bull_ma200("strong_bull", None) is None
+    for name in ("BUY_GATE_EXTENDED_BULL_MEASURE", "BUY_GATE_EXTENDED_BULL_MIN_MA200_GAP"):
+        monkeypatch.delenv(name, raising=False)
+    assert (D.extended_bull_measure(), D.extended_bull_min_ma200_gap()) == ("ma200", 0.088)
+    monkeypatch.setenv("BUY_GATE_EXTENDED_BULL_MEASURE", "return120")
+    assert D.extended_bull_measure() == "return120"
+

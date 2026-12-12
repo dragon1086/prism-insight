@@ -425,7 +425,7 @@ FEATURES = [
     ("position_pending_kr", "KR 주문 선기록(PENDING ENTRY/EXIT)", _decide_position_pending_kr),
     ("narrow_bull_first_buy", "좁은 강세 정규 첫 매수 쉼 (KR 참여 폭)",
      _decide_first_buy_pause("BUY_GATE_NARROW_BULL_MARKETS", "KR", "run_market_breadth.py")),
-    ("extended_bull_first_buy", "늦은 강세 정규 첫 매수 쉼 (US 지수 120일 수익률)",
+    ("extended_bull_first_buy", "늦은 강세 정규 첫 매수 쉼 (US 지수 200일선 대비 8.8% 초과)",
      _decide_first_buy_pause("BUY_GATE_EXTENDED_BULL_MARKETS", "US")),
     ("bear_rally_first_buy", "약세장 속 반등 정규 첫 매수 쉼 (US, 200일선 하락 중 강세 라벨)",
      _decide_first_buy_pause("BUY_GATE_BEAR_RALLY_MARKETS", "US")),

@@ -45,6 +45,7 @@ def gate_numbers(gate):
            "sideways_from_bull": gate.get("sideways_from_bull"),
            "narrow_bull": gate.get("narrow_bull"), "market_breadth": gate.get("market_breadth"),
            "extended_bull": gate.get("extended_bull"), "index_return_120d": gate.get("index_return_120d"),
+           "index_vs_ma200": gate.get("index_vs_ma200"),
            "bear_rally": gate.get("bear_rally"), "index_ma200_change_20": gate.get("index_ma200_change_20"),
            "sustained_bear": gate.get("sustained_bear")}
     try:
