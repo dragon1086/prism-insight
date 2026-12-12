@@ -981,3 +981,41 @@ def test_profit_protection_respects_selected_management_action(tmp_path, monkeyp
     else:
         assert result["status"]=="wait" and result["reason"]=="pre_target_protection_confirmed"
         assert applied==[("existing",(1,2,3))] and not broker.executed
+
+
+def test_first_close_anchor_bound_to_approved_open(tmp_path):
+    from tests.test_scenario_profit_protection import _snapshot
+    r, broker, _ = runtime(tmp_path)
+    r.first_close_slots = 2
+    r.pre_target_protection = ("fixture", "fixture")
+    r.snapshot = lambda: _snapshot(1, int(r.test_clock[0]*1000), (3,0,2))
+    result = r.tick()
+    assert result["status"] == "intent_pending", result
+    active = r.state()["active"]
+    assert active["first_close_anchor"]["action_id"] == active["stop_policy"]["initial_action_id"]
+    assert active["first_close_anchor"]["revision"] == active["revision"]
+    assert len(broker.executed) == 1
+
+
+@pytest.mark.parametrize("exit_selected", [False, True])
+def test_first_close_only_dispatches_for_wait(tmp_path, monkeypatch, exit_selected):
+    from live import scenario_profit_protection as protection
+    from tests.test_scenario_profit_protection import _snapshot
+    r, broker, _ = runtime(tmp_path, candidate_action="EXIT", empty=not exit_selected)
+    r.pre_target_protection = ("fixture", "fixture")
+    r.first_close_slots = 2
+    at = int(r.test_clock[0]*1000)
+    state = r.state()
+    state["active"].update(stop_policy=dict(initial_action_id="open"), first_close_anchor=dict(
+        edge="105", start_ms=at-1800000, side="LONG", action_id="open", revision=0))
+    r._save(state)
+    r.snapshot = lambda: _snapshot(1, at, (0,2,6))
+    seen = []
+    monkeypatch.setattr(protection, "completed_mark_bar", lambda *_: (at, 200, 1))
+    monkeypatch.setattr(protection, "apply", lambda rt, st, ctx, bar, policy: seen.append(bar))
+    result = r.tick()
+    if exit_selected:
+        assert not seen and broker.executed[0]["action"] == "EXIT"
+    else:
+        assert result["status"] == "wait" and not broker.executed
+        assert seen == [protection.FirstClose(at, 106)]

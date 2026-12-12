@@ -1,6 +1,8 @@
 """Optional one-shot native protection for untouched positions before the first TP."""
-from decimal import ROUND_CEILING, ROUND_FLOOR
+from dataclasses import dataclass
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 
+from core.scenario_opposed_entry import _confirmed
 from live.scenario_execution import decimal
 from live.scenario_fee_projection import verified_taker_rate
 
@@ -16,6 +18,67 @@ def settings(values):
     if not trigger.is_finite() or not slippage.is_finite() or trigger <= 0 or not 0 <= slippage < 1:
         raise ValueError("invalid_pre_target_protection_setting")
     return trigger, slippage
+
+
+@dataclass(frozen=True)
+class FirstClose:
+    close_ms: int
+    price: Decimal
+
+
+def _turned(points):
+    a, b, c = (decimal(point["close"]) for point in points)
+    return (b-a)*(c-b) < 0
+
+
+def first_close_anchor(snapshot, plan):
+    """Bind a fresh ordinary entry to its last confirmed range, never the forming bar."""
+    try:
+        if (snapshot.get("valid") is not True or plan["action"] != "OPEN"
+                or len(plan["entries"]) != 1 or plan["entries"][0].get("trigger_price") is not None
+                or plan.get("partial_stops")):
+            return None
+        hour = _confirmed(snapshot, "1h", 2*HALF_HOUR_MS, 3)
+        half = _confirmed(snapshot, "30m", HALF_HOUR_MS, 3)
+        side = {"LONG": 1, "SHORT": -1}[plan["side"]]
+        prev, last = hour[-2:]
+        if (not _turned(hour) or not _turned(half)
+                or max(decimal(p["low"]) for p in hour[-2:]) > min(decimal(p["high"]) for p in hour[-2:])
+                or side*(decimal(last["close"])-decimal(last["ma10"])) <= 0
+                or side*(decimal(last["ma10"])-decimal(prev["ma10"])) <= 0):
+            return None
+        edge = decimal(half[-1]["high" if side == 1 else "low"])
+        if edge > 0:
+            return dict(edge=str(edge), start_ms=half[-1]["close_time_ms"], side=plan["side"],
+                        action_id=plan["action_id"], revision=plan["revision"])
+        return None
+    except (KeyError, TypeError, ValueError, ArithmeticError, IndexError):
+        return None
+
+
+def first_close_bar(active, snapshot, slots, slot):
+    """Use only a post-fill close. A later WAIT cannot extend the evidence window."""
+    try:
+        anchor = active.get("first_close_anchor")
+        if (not slots or not anchor or active.get("pre_target_protection")
+                or snapshot.get("valid") is not True or active["side"] != anchor["side"]
+                or active["revision"] != anchor["revision"]
+                or active["stop_policy"]["initial_action_id"] != anchor["action_id"]):
+            return None
+        close_ms = anchor["start_ms"] + HALF_HOUR_MS
+        if (snapshot["as_of_ms"] // 300000 != slot
+                or not close_ms <= slot*300000 < close_ms + slots*300000):
+            return None
+        hour = _confirmed(snapshot, "1h", 2*HALF_HOUR_MS, 2)
+        half = _confirmed(snapshot, "30m", HALF_HOUR_MS, 2)
+        sign = {"LONG": 1, "SHORT": -1}[active["side"]]
+        price = decimal(half[-1]["close"])
+        if (half[-1]["close_time_ms"] == close_ms and sign*(price-decimal(anchor["edge"])) > 0
+                and all(sign*(decimal(b["close"])-decimal(a["close"])) > 0 for a, b in (hour, half))):
+            return FirstClose(close_ms, price)
+        return None
+    except (KeyError, TypeError, ValueError, ArithmeticError, IndexError):
+        return None
 
 
 def completed_mark_bar(broker, snapshot):
@@ -59,9 +122,17 @@ def _plan(active, children, context, bar, threshold, slippage, now):
             or any(t["status"] != "LIVE" or t["intent_id"] != entry["intent_id"] for t in targets)):
         return None
     fill, = entry["evidence"]["executions"]
-    close_ms, high, low = bar
+    early = isinstance(bar, FirstClose)
+    if early:
+        close_ms = bar.close_ms
+        if not close_ms-HALF_HOUR_MS <= int(fill["execTime"]) < close_ms:
+            return None
+    else:
+        close_ms, high, low = bar
+        if int(fill["execTime"]) > close_ms-HALF_HOUR_MS:
+            return None
     if (fill["execType"] != "Trade" or fill["orderId"] != entry["order_id"]
-            or fill["symbol"] != "BTCUSDT" or int(fill["execTime"]) > close_ms-HALF_HOUR_MS
+            or fill["symbol"] != "BTCUSDT"
             or not close_ms <= int(now*1000) < close_ms+HALF_HOUR_MS):
         return None
     pos, = context["positions"]
@@ -73,8 +144,12 @@ def _plan(active, children, context, bar, threshold, slippage, now):
         return None
     risk = side * (price-stop)
     room = min(side * (decimal(t["evidence"]["order"]["price"])-price) for t in targets)
-    progress = side * ((high if side == 1 else low)-price)
-    if risk <= 0 or room <= risk or progress < risk*threshold:
+    if risk <= 0 or room <= risk:
+        return None
+    if early:
+        if side*(bar.price-price) <= 0:
+            return None
+    elif side*((high if side == 1 else low)-price) < risk*threshold:
         return None
     taker = verified_taker_rate(context["observed_execution_fee_evidence"], now)
     recorded = decimal(context["recorded_scenario_net"])
@@ -111,7 +186,10 @@ def apply(runtime, state, context, bar, policy):
     except (BrokerNotReady, KeyError, ValueError, TypeError, ArithmeticError):
         return None
 
-    audit = dict(close_ms=bar[0], requested_stop=str(stop), status="ATTEMPTED")
+    audit = dict(close_ms=bar.close_ms if isinstance(bar, FirstClose) else bar[0],
+                 requested_stop=str(stop), status="ATTEMPTED")
+    if isinstance(bar, FirstClose):
+        audit["basis"] = "confirmed_entry_close"
     active["pre_target_protection"] = audit
     state["version"] += 1
     runtime._save(state)  # Do not retry an ambiguous native update.
