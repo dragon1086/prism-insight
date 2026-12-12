@@ -30,7 +30,7 @@ from backtest.scenario_tape import DecisionTape,TapeMismatch,digest
 from backtest.intrabar_broker import Config
 from live.scenario_broker import ScenarioDemoBroker
 from live.scenario_demo_policy import (
-    OPERATIONAL_REPLAY_PROFILE, broker_flags, decision_protection_options, runtime_flags,
+    OPERATIONAL_REPLAY_PROFILE, PREPARED_REACTION_ROOM_ENABLED, broker_flags, decision_protection_options, runtime_flags,
     validate_replay_settings,
 )
 from live.scenario_control import _write as write_control
@@ -402,7 +402,7 @@ def contract_for(bundle,path,cost_multiplier,initial_equity,origin="luna",policy
         contract["broker_flags"] = broker_flags(calculated_review=True, demo_fee_reference=True,
                                                 prepared_entry_plans=True)
         contract["model_evidence_scope"] = "EXACT_RECORDED_OR_FRESH;SIMULATED_VENUE_AND_INITIAL_ACCOUNT"
-    if prepared_reaction_room or policy_profile == OPERATIONAL_REPLAY_PROFILE:
+    if prepared_reaction_room or (policy_profile == OPERATIONAL_REPLAY_PROFILE and PREPARED_REACTION_ROOM_ENABLED):
         contract["prepared_reaction_room"] = True
     if decision_slots_ms is not None:
         contract['sampled_model_decision_slots_ms']=decision_slots_ms.copy()
@@ -743,6 +743,7 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
     runtime=ScenarioRuntime(conn,broker,provider,snapshot,
                             clock=clock,**contract["runtime_flags"],**protection_options,
                             calculated_review_enabled=policy_profile in REVIEW_PROFILES,
+                            prepared_reaction_room_enabled=contract.get("prepared_reaction_room", False),
                             calculated_review_propose=provider.calculated if policy_profile in REVIEW_PROFILES else None,
                             **({"research_review_mode": RESEARCH_PROFILES[policy_profile]}
                                if policy_profile in RESEARCH_PROFILES else {}))
