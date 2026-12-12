@@ -105,6 +105,10 @@ def test_deceptive_bull_gates_20261206(monkeypatch):
     assert (buy_gate.narrow_bull_markets(), buy_gate.extended_bull_markets()) == ({"KR"}, {"US"}), WHY
     assert (deceptive_bull.narrow_bull_max_breadth(), deceptive_bull.extended_bull_min_return()) == (0.54, 0.07), WHY
     assert deceptive_bull.EXTENDED_BULL_SESSIONS == 120, WHY
+    # 2026-12-12: the US measure is the close over its 200-session average (engine twin: MKT132="m200>0.088").
+    monkeypatch.delenv("BUY_GATE_EXTENDED_BULL_MEASURE", raising=False)
+    monkeypatch.delenv("BUY_GATE_EXTENDED_BULL_MIN_MA200_GAP", raising=False)
+    assert (deceptive_bull.extended_bull_measure(), deceptive_bull.extended_bull_min_ma200_gap()) == ("ma200", 0.088), WHY
     assert deceptive_bull.BULL == {"strong_bull", "moderate_bull"}, WHY
     # breadth = share of screening-universe stocks (cap >= 5000억) closing above their 200-session average
     assert (market_breadth.MA_SESSIONS, market_breadth.MIN_SESSIONS, market_breadth.MIN_COVERAGE) == (200, 150, 0.9), WHY
@@ -122,6 +126,20 @@ def test_bear_rally_first_buy_20261209(monkeypatch):
     assert (deceptive_bull.LONG_BEAR_MA_SESSIONS, deceptive_bull.LONG_BEAR_SLOPE_SESSIONS) == (200, 20), WHY
     assert deceptive_bull.BULL == {"strong_bull", "moderate_bull"}, WHY
     assert '"bear_rally_first_buy"' in (ROOT / "cores" / "buy_gate.py").read_text(encoding="utf-8"), WHY
+
+
+def test_sustained_bear_buy_20261212(monkeypatch):
+    """US regular first buys and re-entry buys refused while the S&P 500 has been below its falling 200-session
+    average for 40 sessions with a 252-session closing low in the last 40 (engine twin: full-ops
+    BEAR151="f:40:40r" on the US baseline)."""
+    from cores import buy_gate
+    from prism_core import deceptive_bull
+    monkeypatch.delenv("BUY_GATE_SUSTAINED_BEAR_MARKETS", raising=False)
+    assert buy_gate.sustained_bear_markets() == {"US"}, WHY
+    assert (deceptive_bull.SUSTAINED_BEAR_SESSIONS, deceptive_bull.SUSTAINED_BEAR_LOW_SESSIONS,
+            deceptive_bull.SUSTAINED_BEAR_LOW_WITHIN) == (40, 252, 40), WHY
+    assert (deceptive_bull.LONG_BEAR_MA_SESSIONS, deceptive_bull.LONG_BEAR_SLOPE_SESSIONS) == (200, 20), WHY
+    assert '"sustained_bear_buy"' in (ROOT / "cores" / "buy_gate.py").read_text(encoding="utf-8"), WHY
 
 
 def test_us_reentry_nh52_add_20261209(monkeypatch):
