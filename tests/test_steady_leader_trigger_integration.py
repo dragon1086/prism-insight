@@ -186,7 +186,7 @@ with patch.object(socket.socket, "connect", no_network), \
 
 TB_KEY = {"KR": "꾸준 상승 주도주 눌림", "US": "Steady Leader Pullback"}
 TB_TICKERS = {"KR": {"100001", "100002", "100003"}, "US": {"DDD", "HHH", "KKK"}}
-_VOLATILE_ROW = {"id", "created_at", "updated_at"}
+_VOLATILE_ROW = {"id", "created_at", "updated_at", "run_id"}   # run_id = the batch start time
 
 
 def _run(tmp_path, market, mode, shape="flat", detect_fail=False, pilot=False, session_open=False,
