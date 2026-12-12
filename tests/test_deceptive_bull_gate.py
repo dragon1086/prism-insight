@@ -271,3 +271,62 @@ def test_bear_rally_rejected_and_retained_examples():
                  index_ma200_change_20=D.long_bear_measures(rising)[1])
     assert not refused["allowed"] and _codes(refused) == {BEAR_RALLY}
     assert kept["allowed"] and kept["bear_rally"] is False
+
+
+# ---------------------------------------------------------------- sustained bear (gate, 2026-12-12)
+
+SUSTAINED = "sustained_bear_buy"
+
+
+def _engine_sustained_bear(closes):
+    """The research engine's own expression (full-ops BEAR151="f:40:40r"), per session."""
+    import pandas as pd
+    index = pd.Series(closes, dtype=float)
+    average = index.rolling(200).mean()
+    state = (index < average) & (average < average.shift(20))
+    held = state.astype(int).groupby((~state).cumsum()).cumsum() >= 40
+    return held & ((index <= index.rolling(252).min()).astype(float).rolling(40).max() == 1)
+
+
+def test_sustained_bear_matches_the_engine_expression_on_every_session():
+    import random
+    rng = random.Random(7)
+    closes, level = [], 100.0
+    for day in range(1500):                     # alternating drift so long bears, short dips and rallies all occur
+        level *= 1 + (0.002 if (day // 250) % 2 else -0.002) + rng.gauss(0, 0.01)
+        closes.append(level)
+    engine = _engine_sustained_bear(closes)
+    seen = set()
+    for end in range(300, len(closes) + 1):
+        ours = D.sustained_bear(closes[:end])
+        assert ours is bool(engine.iloc[end - 1]), end
+        seen.add(ours)
+    assert seen == {True, False}
+    assert D.sustained_bear(closes[:250]) is None and D.sustained_bear(None) is None      # too short to decide
+
+
+def test_sustained_bear_gate_rests_first_buys_and_reentries_but_not_adds(monkeypatch):
+    plain = _gate(market="US")
+    blocked = _gate(market="US", sustained_bear=True)
+    assert plain["allowed"] and plain["sustained_bear"] is None
+    assert not blocked["allowed"] and _codes(blocked) == {SUSTAINED} and blocked["sustained_bear"] is True
+    assert not _gate(market="US", sustained_bear=True, score_exempt=True, t1_exempt=True)["allowed"]   # re-entry
+    assert _gate(market="US", sustained_bear=True, is_add=True)["allowed"]                             # add
+    assert _gate(market="KR", sustained_bear=True)["allowed"]                                          # US only
+    for unknown in (False, None):
+        assert _gate(market="US", sustained_bear=unknown)["allowed"]
+    assert SR.gate_numbers(blocked)["sustained_bear"] is True
+    monkeypatch.setenv("BUY_GATE_SUSTAINED_BEAR_MARKETS", "")
+    off = _gate(market="US", sustained_bear=True)
+    assert off["allowed"] and off["sustained_bear"] is True              # switched off: recorded, never a block
+
+
+def test_sustained_bear_rejected_and_retained_examples():
+    """A 2008-like slide (months below a falling average, fresh lows) is rested; a 2020-like crash (six weeks
+    of falling) keeps its buys, which is where the bottom entries of short drops come from."""
+    slide = [300.0 - 0.4 * day for day in range(400)]
+    crash = [100.0 + 0.1 * day for day in range(380)] + [138.0 - 2.5 * day for day in range(1, 31)]
+    assert D.long_bear(crash) is True and D.sustained_bear(crash) is False
+    assert not _gate(market="US", sustained_bear=D.sustained_bear(slide))["allowed"]
+    assert _gate(market="US", sustained_bear=D.sustained_bear(crash))["allowed"]
+

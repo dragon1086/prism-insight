@@ -137,6 +137,11 @@ def bear_rally_markets() -> set[str]:
     return {m.strip().upper() for m in os.getenv("BUY_GATE_BEAR_RALLY_MARKETS", "US").split(",") if m.strip()}
 
 
+def sustained_bear_markets() -> set[str]:
+    # User-approved LIVE 2026-12-12. Rollback = empty BUY_GATE_SUSTAINED_BEAR_MARKETS.
+    return {m.strip().upper() for m in os.getenv("BUY_GATE_SUSTAINED_BEAR_MARKETS", "US").split(",") if m.strip()}
+
+
 def effective_buy_regime(regime: Any, distribution_days: int | None) -> tuple[str | None, bool]:
     """Return the computed regime after the deterministic distribution caution."""
     base = normalize_regime(regime)
@@ -168,6 +173,7 @@ def evaluate_production_buy_gate(
     index_return_120d: float | None = None,
     bear_rally: bool | None = None,
     index_ma200_change_20: float | None = None,
+    sustained_bear: bool | None = None,
 ) -> dict[str, Any]:
     """Evaluate one candidate immediately before the simulator buy call.
 
@@ -397,6 +403,13 @@ def evaluate_production_buy_gate(
             f"previous session is a bull label while the index 200-session average is falling ({index_ma200_change_20})",
         ))
 
+    # Unlike the first-buy pauses above this one also rests re-entry buys (no score_exempt carve-out).
+    if sustained_bear is True and not is_add and str(market or "").upper() in sustained_bear_markets():
+        findings.append(_finding(
+            "sustained_bear_buy",
+            "index below its falling 200-session average for 40 sessions with a 252-session low in the last 40",
+        ))
+
     if distribution_caution:
         findings.append(_finding(
             "distribution_day_caution",
@@ -425,6 +438,7 @@ def evaluate_production_buy_gate(
         "index_return_120d": index_return_120d,
         "bear_rally": bear_rally,
         "index_ma200_change_20": index_ma200_change_20,
+        "sustained_bear": sustained_bear,
         "findings": findings,
         "hard_findings": hard_findings,
         "shadow_findings": shadow_findings,

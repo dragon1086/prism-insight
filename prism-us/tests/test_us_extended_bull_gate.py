@@ -213,3 +213,20 @@ def test_us_long_bear_reading_failure_is_unknown_and_off_reads_nothing(monkeypat
     monkeypatch.setenv("MICRO_SPLIT_LIVE_ENABLED", "true")
     monkeypatch.setenv("LONG_BEAR_FIRST_BUY_HALF_MARKETS", "KR")    # the switch does not list US
     assert _agent(monkeypatch, down)._long_bear_first_buy_input() is None and calls == [1]
+
+
+def test_us_wrapper_sustained_bear_rests_reentries_too(monkeypatch):
+    slide = [300 - 0.4 * i for i in range(400)]             # months below a falling average, fresh lows
+
+    def labels():
+        out = D.SessionLabels(["moderate_bear", "moderate_bear"])
+        out.last_session, out.index_closes = DAYS[-2].date(), slide
+        return out
+    agent = _agent(monkeypatch, labels)
+    blocked = agent._evaluate_production_buy_gate(SCENARIO, 100, score_override=8)
+    assert not blocked["allowed"] and {f["code"] for f in blocked["hard_findings"]} == {"sustained_bear_buy"}
+    assert blocked["sustained_bear"] is True and blocked["bear_rally"] is False
+    assert agent._evaluate_production_buy_gate(SCENARIO, 100, score_override=8, is_add=True)["allowed"]
+    monkeypatch.setenv("BUY_GATE_SUSTAINED_BEAR_MARKETS", "")
+    assert agent._evaluate_production_buy_gate(SCENARIO, 100, score_override=8)["allowed"]
+

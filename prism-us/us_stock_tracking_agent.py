@@ -2921,10 +2921,14 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                 closes = getattr(labels, "index_closes", None)
                 state = {"bear_rally": bear_rally(labels[-1] if labels else None, closes),
                          "index_ma200_change_20": long_bear_measures(closes)[1]}
+            if "US" in gate_module.sustained_bear_markets():   # its own switch, same index closes
+                from prism_core.deceptive_bull import sustained_bear
+                state["sustained_bear"] = sustained_bear(
+                    getattr(self._regime_labels_before(), "index_closes", None))
         except Exception as exc:  # noqa: BLE001 - unknown stays unknown and does not block
             logger.warning("[BUY_GATE][US] bear-rally inputs unavailable: %s", type(exc).__name__)
-        logger.info("[BUY_GATE][US] bear_rally=%s index_ma200_change_20=%s",
-                    state["bear_rally"], state["index_ma200_change_20"])
+        logger.info("[BUY_GATE][US] bear_rally=%s index_ma200_change_20=%s sustained_bear=%s",
+                    state["bear_rally"], state["index_ma200_change_20"], state.get("sustained_bear"))
         self._bear_rally_cache = state
         return state
 
@@ -4819,6 +4823,7 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                         "index_return_120d": _buy_gate.get("index_return_120d"),
                         "bear_rally": _buy_gate.get("bear_rally"),
                         "index_ma200_change_20": _buy_gate.get("index_ma200_change_20"),
+                        "sustained_bear": _buy_gate.get("sustained_bear"),
                         "cooldown_blocked": bool(_cd_block),
                         "sector_diverse": bool(sector_diverse),
                         "rebound_pilot": bool(rebound_pilot),

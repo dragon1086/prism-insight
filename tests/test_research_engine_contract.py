@@ -124,6 +124,20 @@ def test_bear_rally_first_buy_20261209(monkeypatch):
     assert '"bear_rally_first_buy"' in (ROOT / "cores" / "buy_gate.py").read_text(encoding="utf-8"), WHY
 
 
+def test_sustained_bear_buy_20261212(monkeypatch):
+    """US regular first buys and re-entry buys refused while the S&P 500 has been below its falling 200-session
+    average for 40 sessions with a 252-session closing low in the last 40 (engine twin: full-ops
+    BEAR151="f:40:40r" on the US baseline)."""
+    from cores import buy_gate
+    from prism_core import deceptive_bull
+    monkeypatch.delenv("BUY_GATE_SUSTAINED_BEAR_MARKETS", raising=False)
+    assert buy_gate.sustained_bear_markets() == {"US"}, WHY
+    assert (deceptive_bull.SUSTAINED_BEAR_SESSIONS, deceptive_bull.SUSTAINED_BEAR_LOW_SESSIONS,
+            deceptive_bull.SUSTAINED_BEAR_LOW_WITHIN) == (40, 252, 40), WHY
+    assert (deceptive_bull.LONG_BEAR_MA_SESSIONS, deceptive_bull.LONG_BEAR_SLOPE_SESSIONS) == (200, 20), WHY
+    assert '"sustained_bear_buy"' in (ROOT / "cores" / "buy_gate.py").read_text(encoding="utf-8"), WHY
+
+
 def test_us_reentry_nh52_add_20261209(monkeypatch):
     """US stop exits keep MA20R and add a watch pinned to the 52-week new-high rule (bull session before, 120 sessions,
     3 tries, stop 7 %, half first size, no early-bull rest); on one ticker and session MA20R goes first (engine twin:

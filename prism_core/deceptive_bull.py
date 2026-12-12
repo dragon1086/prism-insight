@@ -14,6 +14,10 @@ the regular first buy at the factor; unknown never resizes. Rollback: empty LONG
 And the US bear-rally first-buy pause (user-approved LIVE 2026-12-09; the research record is kept privately):
 the previous session is a bull label while the same 200-session average is lower than 20 sessions earlier,
 i.e. a rally inside a falling long-term trend. cores.buy_gate refuses the regular first buy (BUY_GATE_BEAR_RALLY_MARKETS).
+
+And the US sustained-bear pause (user-approved LIVE 2026-12-12): the long-bear state above has held for 40
+sessions in a row and the index closed at a 252-session low within the last 40 sessions. cores.buy_gate refuses
+regular first buys and re-entry buys (BUY_GATE_SUSTAINED_BEAR_MARKETS); adds are not touched.
 """
 import os
 
@@ -26,6 +30,9 @@ LONG_BEAR_SWITCH, LONG_BEAR_DEFAULT_MARKETS = "LONG_BEAR_FIRST_BUY_HALF_MARKETS"
 LONG_BEAR_FACTOR = 0.5             # default of LONG_BEAR_FIRST_BUY_FACTOR
 LONG_BEAR_MA_SESSIONS = 200        # simple average of the S&P 500 price index closes
 LONG_BEAR_SLOPE_SESSIONS = 20      # the average is compared with itself this many sessions earlier
+SUSTAINED_BEAR_SESSIONS = 40       # the long-bear state has held this many sessions in a row
+SUSTAINED_BEAR_LOW_SESSIONS = 252  # a closing low of this many sessions ...
+SUSTAINED_BEAR_LOW_WITHIN = 40     # ... was set within this many sessions
 
 
 class SessionLabels(list):
@@ -110,3 +117,21 @@ def bear_rally(prev_label, closes, ma_sessions=LONG_BEAR_MA_SESSIONS, slope_sess
     if prev_label is None or slope is None:
         return None
     return prev_label in BULL and slope < 0
+
+
+def sustained_bear(closes, run=SUSTAINED_BEAR_SESSIONS, low_sessions=SUSTAINED_BEAR_LOW_SESSIONS,
+                   low_within=SUSTAINED_BEAR_LOW_WITHIN):
+    """True when long_bear held on each of the last ``run`` sessions and one of the last ``low_within`` closes
+    was the lowest of its own ``low_sessions`` closes; None when the history cannot decide it."""
+    if closes is None:
+        return None
+    for back in range(run):
+        state = long_bear(closes[:len(closes) - back])
+        if state is None:
+            return None
+        if not state:
+            return False
+    if len(closes) < low_sessions + low_within - 1:
+        return None
+    return any(closes[end - 1] <= min(closes[end - low_sessions:end])
+               for end in range(len(closes) - low_within + 1, len(closes) + 1))
