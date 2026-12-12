@@ -117,7 +117,7 @@ FULL = {
         " (tests/test_research_engine_contract.py, 하네스 Required sequence 8).",
         "- 정의·대상 종목·시간축·성공 기준처럼 방향이 갈리는 것은 사용자에게 먼저 묻는다. '비교'는 지금 일회성으로.",
         "- 헌장의 '넘지 않는 선'(docs/HARNESS_CORE_ko.md): 자동 SHADOW/LIVE 금지, MISSING은 모름,"
-        " 한 계층만 변경, LLM 승인 규칙은 LLM 재생으로. 매매 규칙은 KR·US 같은 방향으로 바꾼다.",
+        " 한 계층만 변경, LLM 승인 규칙은 LLM 재생으로. 매매 규칙은 시장별로 설계·판정하고, 한쪽만 바꾸면 다른 쪽을 그대로 두는 이유를 남긴다.",
     ],
     "prompt": [
         "[PRISM 하네스] 매매 프롬프트 파일입니다. 하네스의 'Prompt framing and logical-consistency review' 1~11번:",
