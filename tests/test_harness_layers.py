@@ -187,3 +187,12 @@ def test_reset_after_compaction_restores_full_reminder(tmp_path, monkeypatch):
     assert "(재알림)" in hook.run("prompt", prompt)["hookSpecificOutput"]["additionalContext"]
     assert hook.run("reset", {"session_id": "s2", "source": "compact"}) is None
     assert "(재알림)" not in hook.run("prompt", prompt)["hookSpecificOutput"]["additionalContext"]
+
+
+def test_btc_profitability_review_preserves_winners_and_checks_direction():
+    title = "수익 거래 보존과 신규 손실 개선"
+    for path in ("docs/HARNESS_CORE_ko.md", "docs/BTC_RESEARCH_WORKFLOW_ko.md",
+                 "skills/prism-btc-change-review/SKILL.md"):
+        assert title in (ROOT / path).read_text()
+    for reminder in (" ".join(hook.FULL["btc"]), hook.SHORT["btc"]):
+        assert title in reminder and "롱·숏 대칭성" in reminder
