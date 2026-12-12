@@ -509,3 +509,30 @@ def test_save_screening_inputs_round_trip_and_switch(tmp_path, monkeypatch):
     assert ledger.save_screening_inputs(frames, market="KR", trade_date="20261211",
                                         mode="morning", root=tmp_path / "off") is None
     assert not (tmp_path / "off").exists()
+
+
+def test_run_id_tells_a_rerun_and_an_interrupted_run_apart(tmp_path, monkeypatch):
+    """First run picks A and B, the re-run only A: the ledger keeps B, and only the run_id shows it is stale.
+    A run that stops right after saving its inputs leaves a file whose run_id no ledger row carries."""
+    monkeypatch.setenv("CANDIDATE_LEDGER_ENABLED", "true")
+    db, frame = tmp_path / "ledger.sqlite", {"snapshot": pd.DataFrame({"Close": [1.0]}, index=["A"])}
+
+    def row(ticker):
+        return {"trigger_type": "T", "ticker": ticker, "name": ticker}
+
+    def run(run_id, tickers):
+        path = ledger.save_screening_inputs(frame, market="KR", trade_date="20261211", mode="morning",
+                                            run_id=run_id, root=tmp_path)
+        if tickers:
+            ledger.record([row(t) for t in tickers], market="KR", trade_date="20261211", mode="morning",
+                          db_path=db, run_id=run_id)
+        return set(pd.read_csv(path)["run_id"])
+
+    def replayable(file_ids):
+        return {r["ticker"] for r in _rows(db) if r["run_id"] in file_ids}
+
+    assert replayable(run("r1", ["A", "B"])) == {"A", "B"}
+    assert replayable(run("r2", ["A"])) == {"A"}                        # B stays in the ledger with run_id r1
+    assert {r["ticker"]: r["run_id"] for r in _rows(db)} == {"A": "r2", "B": "r1"}
+    assert replayable(run("r3", [])) == set()                           # interrupted: nothing to replay against
+

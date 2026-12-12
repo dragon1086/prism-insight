@@ -1938,7 +1938,8 @@ def run_batch(trigger_time: str, log_level: str = "INFO", output_file: str = Non
     logger.info('US snapshot coverage: %s', coverage)
     from observability import candidate_ledger as _ledger
     _ledger.save_screening_inputs({"snapshot": snapshot, "prev_snapshot": prev_snapshot},
-                                  market="US", trade_date=trade_date, mode=trigger_time, log=logger)
+                                  market="US", trade_date=trade_date, mode=trigger_time, log=logger,
+                                  run_id=(_run_id := datetime.datetime.now().isoformat(timespec="seconds")))
     from prism_core.market_intelligence import optional_participation
     market_participation = (universe_diagnostic['market_participation'] if universe_diagnostic else
                             optional_participation(snapshot, prev_snapshot, "US", trade_date, len(tickers)))
@@ -2141,7 +2142,7 @@ def run_batch(trigger_time: str, log_level: str = "INFO", output_file: str = Non
         from observability import candidate_ledger
         candidate_ledger.record(selection_diagnostics.get("candidate_ledger"), market="US",
                                 trade_date=trade_date, mode=trigger_time, log=logger,
-                                market_regime=(macro_context or {}).get("market_regime"))
+                                market_regime=(macro_context or {}).get("market_regime"), run_id=_run_id)
     except Exception as exc:  # noqa: BLE001 - observation must not stop screening
         logger.warning("Candidate ledger unavailable: %s", type(exc).__name__)
     if steady_block:

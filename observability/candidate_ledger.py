@@ -54,6 +54,8 @@ _CAPTURE_COLUMNS = (
     ("volume", "REAL"), ("amount", "REAL"), ("change_rate", "REAL"),
     ("selected", "INTEGER"), ("selection_channel", "TEXT"), ("selected_trigger", "TEXT"),
     ("market_regime", "TEXT"), ("features_json", "TEXT"),
+    # Stamp of the batch run that last captured the row; the same stamp is in that run's screening-inputs file.
+    ("run_id", "TEXT"),
 )
 _DESCRIPTOR_COLUMNS = (
     ("above_ma50", "INTEGER"), ("ma50_rising", "INTEGER"), ("ma20_gt_ma50", "INTEGER"),
@@ -95,17 +97,19 @@ def enabled() -> bool:
 
 
 def save_screening_inputs(frames: Mapping[str, Any], *, market: str, trade_date, mode: str,
-                          root=None, log: logging.Logger | None = None):
+                          run_id: str | None = None, root=None, log: logging.Logger | None = None):
     """Keep the batch-time market frames the triggers scored, so the day's screening can be replayed.
 
     One gzip CSV per batch (``frame`` column names the source frame, index = ticker), overwritten on a
-    re-run. Observation only and fail-open; off together with the ledger (``CANDIDATE_LEDGER_ENABLED``).
+    re-run. ``run_id`` goes into every line and into the ledger rows the same run records: a replay check uses
+    only ledger rows that carry the file's ``run_id`` (a re-run leaves the earlier run's vanished candidates in
+    the ledger, and a run that stops early leaves a file without rows). Observation only and fail-open; off together with the ledger (``CANDIDATE_LEDGER_ENABLED``).
     """
     log = log or logger
     try:
         if not enabled():
             return None
-        parts = [frame.assign(frame=name) for name, frame in frames.items()
+        parts = [frame.assign(frame=name, run_id=run_id) for name, frame in frames.items()
                  if isinstance(frame, pd.DataFrame) and not frame.empty]
         if not parts:
             return None
@@ -219,7 +223,7 @@ def build_rows(trigger_candidates: Mapping[str, pd.DataFrame], final_result: Map
 
 def record(rows: Iterable[Mapping[str, Any]] | None, *, market: str, trade_date, mode: str,
            market_regime: str | None = None, db_path=None, log: logging.Logger | None = None,
-           keep_existing: bool = False) -> int:
+           keep_existing: bool = False, run_id: str | None = None) -> int:
     """Upsert capture rows; a re-run replaces capture fields and resets outcomes. Fail-open.
 
     ``keep_existing``: insert new keys only and leave existing rows (and their outcomes) untouched.
@@ -244,7 +248,7 @@ def record(rows: Iterable[Mapping[str, Any]] | None, *, market: str, trade_date,
         values = []
         for row in rows:
             merged = {**row, "market": str(market).upper(), "trade_date": day, "mode": str(mode),
-                      "market_regime": market_regime, "anchor_date": day, "outcome_status": "PENDING",
+                      "market_regime": market_regime, "run_id": run_id, "anchor_date": day, "outcome_status": "PENDING",
                       "created_at": now, "updated_at": now}
             values.append([merged.get(c) for c in columns])
         path = _db_path(db_path)

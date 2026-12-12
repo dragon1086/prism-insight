@@ -90,7 +90,7 @@ loop watched that frozen price for two sessions) compares each configured accoun
 
 Each KR/US trigger batch saves the market frames its triggers scored (`snapshot`, `prev_snapshot`, KR
 market cap) to `screening_inputs/<MARKET>_<date>_<mode>.csv.gz` beside the candidate ledger file (`runtime/`),
-so that day's screening can be replayed from the same inputs. Observation only, fail-open, switched with
+so that day's screening can be replayed from the same inputs. Each line carries the run's `run_id`, also written to the ledger rows that run recorded; a replay check uses only rows with the file's `run_id` (a re-run or an interrupted run otherwise mixes two runs). Observation only, fail-open, switched with
 `CANDIDATE_LEDGER_ENABLED`. Files are not pruned; one batch is well under 1 MB.
 
 ## Order book snapshots (not scheduled)
