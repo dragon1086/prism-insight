@@ -492,3 +492,20 @@ def test_real_batch_records_every_candidate_without_changing_output(tmp_path, ma
     for trigger in {r["trigger_type"] for r in rows}:
         ranks = sorted(r["rank_in_trigger"] for r in rows if r["trigger_type"] == trigger)
         assert ranks == list(range(1, len(ranks) + 1))
+
+
+
+def test_save_screening_inputs_round_trip_and_switch(tmp_path, monkeypatch):
+    frames = {"snapshot": pd.DataFrame({"Close": [10.0, 20.0]}, index=["A", "B"]),
+              "cap": pd.DataFrame({"시가총액": [5.0]}, index=["A"]), "prev_snapshot": None}
+    monkeypatch.setenv("CANDIDATE_LEDGER_ENABLED", "true")
+    path = ledger.save_screening_inputs(frames, market="KR", trade_date="20261211",
+                                        mode="morning", root=tmp_path)
+    assert path.name == "KR_2026-12-11_morning.csv.gz"
+    saved = pd.read_csv(path, dtype={"ticker": str})
+    assert list(saved["frame"]) == ["snapshot", "snapshot", "cap"]
+    assert saved.loc[saved["frame"] == "cap", "시가총액"].tolist() == [5.0]
+    monkeypatch.setenv("CANDIDATE_LEDGER_ENABLED", "false")
+    assert ledger.save_screening_inputs(frames, market="KR", trade_date="20261211",
+                                        mode="morning", root=tmp_path / "off") is None
+    assert not (tmp_path / "off").exists()

@@ -86,6 +86,13 @@ loop watched that frozen price for two sessions) compares each configured accoun
   snapshot: `runtime/holdings_reconcile_state.json`. Rollback: `HOLDINGS_RECONCILE_ENABLED=false` or
   remove the cron lines. Tests: `tests/test_holdings_reconcile.py`.
 
+## Screening inputs
+
+Each KR/US trigger batch saves the market frames its triggers scored (`snapshot`, `prev_snapshot`, KR
+market cap) to `screening_inputs/<MARKET>_<date>_<mode>.csv.gz` beside the candidate ledger file (`runtime/`),
+so that day's screening can be replayed from the same inputs. Observation only, fail-open, switched with
+`CANDIDATE_LEDGER_ENABLED`. Files are not pruned; one batch is well under 1 MB.
+
 ## Order book snapshots (not scheduled)
 
 `tools/record_orderbook_snapshot.py --market kr|us` saves the resting quote sizes around the price, as

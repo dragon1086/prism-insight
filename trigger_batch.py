@@ -1947,6 +1947,9 @@ def run_batch(trigger_time: str, log_level: str = "INFO", output_file: str = Non
     prev_snapshot = market_data.prev_snapshot
     prev_date = market_data.prev_date
     cap_df = market_data.cap_df
+    from observability import candidate_ledger as _ledger
+    _ledger.save_screening_inputs({"snapshot": snapshot, "prev_snapshot": prev_snapshot, "cap": cap_df},
+                                  market="KR", trade_date=trade_date, mode=trigger_time, log=logger)
     from prism_core.market_intelligence import optional_participation
     market_participation = optional_participation(snapshot, prev_snapshot, "KR", trade_date)
     # Observation for the alert's theme brief; never feeds candidate selection.
