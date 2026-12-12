@@ -94,6 +94,32 @@ def enabled() -> bool:
     return os.getenv("CANDIDATE_LEDGER_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
 
 
+def save_screening_inputs(frames: Mapping[str, Any], *, market: str, trade_date, mode: str,
+                          root=None, log: logging.Logger | None = None):
+    """Keep the batch-time market frames the triggers scored, so the day's screening can be replayed.
+
+    One gzip CSV per batch (``frame`` column names the source frame, index = ticker), overwritten on a
+    re-run. Observation only and fail-open; off together with the ledger (``CANDIDATE_LEDGER_ENABLED``).
+    """
+    log = log or logger
+    try:
+        if not enabled():
+            return None
+        parts = [frame.assign(frame=name) for name, frame in frames.items()
+                 if isinstance(frame, pd.DataFrame) and not frame.empty]
+        if not parts:
+            return None
+        folder = Path(root) if root else _db_path(None).parent / "screening_inputs"  # beside the ledger file
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / f"{market}_{_iso_day(trade_date)}_{mode}.csv.gz"
+        pd.concat(parts).to_csv(path, index_label="ticker", compression="gzip")
+        log.info("Screening inputs saved: %s (%d rows)", path.name, sum(len(part) for part in parts))
+        return path
+    except Exception as exc:  # noqa: BLE001 - observation must not stop screening
+        log.warning("Screening inputs not saved: %s", type(exc).__name__)
+        return None
+
+
 def _db_path(db_path) -> Path:
     if db_path:
         return Path(db_path)

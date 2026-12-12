@@ -1936,6 +1936,9 @@ def run_batch(trigger_time: str, log_level: str = "INFO", output_file: str = Non
     if universe_diagnostic and universe_diagnostic['metadata_status'] != 'COMPLETE':
         trigger_errors.append({'trigger': 'Universe Eligibility', 'error_type': 'IncompleteMetadata'})
     logger.info('US snapshot coverage: %s', coverage)
+    from observability import candidate_ledger as _ledger
+    _ledger.save_screening_inputs({"snapshot": snapshot, "prev_snapshot": prev_snapshot},
+                                  market="US", trade_date=trade_date, mode=trigger_time, log=logger)
     from prism_core.market_intelligence import optional_participation
     market_participation = (universe_diagnostic['market_participation'] if universe_diagnostic else
                             optional_participation(snapshot, prev_snapshot, "US", trade_date, len(tickers)))
