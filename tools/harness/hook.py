@@ -130,6 +130,7 @@ FULL = {
         "- `prism-btc-change-review` 스킬 절차: docs/BTC_ROADMAP_ko.md에서 마일스톤 ID·선행 조건을 먼저 확인한다.",
         "- 실행·보호 결함이 파라미터 최적화보다 먼저다. 안전 수정과 전략 실험은 분리한다. 실자금은 별도 승인.",
         "- 수익 주장은 docs/BTC_PROOF_GATES_20261010_ko.md와 profitability_gate로만. 테스트 통과·백테스트 수익은 입증이 아니다.",
+        "- 기존 수익 거래 보존과 신규 손실 개선을 건별로 확인하고 롱·숏 대칭성, 승률·손익비, 비용 후 손익과 낙폭을 독립 구간에서 대조한다.",
         "- 로드맵 갱신 시 구현·테스트·CI·배포·관측·수익 입증을 구분한다.",
     ],
     "deploy": [
@@ -176,7 +177,7 @@ FULL = {
 SHORT = {
     "stock": "[PRISM 하네스] (재알림) 매매 변경 → prism-trading-change-review 절차·헌장 '넘지 않는 선' 적용. 스크리닝↔매수 판단은 쌍으로 검토, 연구 엔진도 같이 수정.",
     "prompt": "[PRISM 하네스] (재알림) 프롬프트 변경 → 형제 프롬프트·코드 대조, 방향 갈리는 모순은 사용자와.",
-    "btc": "[PRISM 하네스] (재알림) BTC → 로드맵 마일스톤 ID 확인, 안전 수정과 전략 실험 분리, 운영 변경은 같은 작업에서 연구 재생 동기화, 수익은 입증 계약으로만.",
+    "btc": "[PRISM 하네스] (재알림) BTC → 로드맵 마일스톤 ID 확인, 안전 수정과 전략 실험 분리, 운영과 연구 재생 동기화, 롱·숏 대칭성, 기존 수익 거래 보존과 신규 손실 개선, 승률·손익비·낙폭과 수익 입증 계약 확인.",
     "deploy": "[PRISM 하네스] (재알림) 머지·배포 → SERVER_GIT_OPERATIONS 게이트, 모든 상태 검사 SUCCESS, 배포·첫 정기 실행 따로 보고.",
     "review": "[PRISM 하네스] (재알림) 복기 → tools/clickstack_query.py ticker·trace로 원장부터, 없으면 MISSING.",
     "analysis": "[PRISM 하네스] (재알림) 분석 → Evidence Packet·MISSING 보존·LLM 재생·중복 제거.",

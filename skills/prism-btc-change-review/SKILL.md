@@ -31,6 +31,10 @@ extra resident harness or LLM trading batch is added.
 
 ## 3. Evidence rules
 
+- Apply “수익 거래 보존과 신규 손실 개선” in `docs/BTC_RESEARCH_WORKFLOW_ko.md` for every profitability change.
+  Check mirrored long/short decisions, individual winners retained, new losses avoided, reduced or reversed,
+  and both win rate and payoff ratio under matched conditions including subsequent entries.
+
 - When BTC operational behavior changes, synchronize native research replay in the same task.
   Follow “운영과 연구 재생 동기화” in `docs/BTC_RESEARCH_WORKFLOW_ko.md` and verify the affected path before reporting parity.
 

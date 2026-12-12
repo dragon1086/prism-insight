@@ -4,6 +4,7 @@ from core.scenario_opposed_entry import configured_room_ratio
 from live.scenario_profit_protection import settings
 
 CALCULATED_REVIEW_MODE = "economic-reject-calculated-v1"
+PREPARED_REACTION_ROOM_ENABLED = True
 OPERATIONAL_REPLAY_PROFILE = "operational-demo-v1"
 SETTING_KEYS = (
     "BTC_OPPOSED_ENTRY_ROOM_R",

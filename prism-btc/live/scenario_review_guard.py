@@ -52,12 +52,14 @@ def _meaningful(plan):
             if key not in {"risk", "execution_pricing", "rationale"}}
 
 
-def guard_rejected_review(snapshot, context, response_contract, envelope, *, bindings, research_mode):
+def guard_rejected_review(snapshot, context, response_contract, envelope, *, bindings, research_mode,
+                          prepared_reaction_room_enabled=False):
     """Verify the full rejection tape. This path never exposes an executable wire."""
     if research_mode not in ECONOMIC_REJECT_MODES:
         raise ValueError("review_rejection_mode")
-    outcome = replay_review(envelope, partial(research_review, research_mode=research_mode),
-                            snapshot, context, response_contract, bindings=bindings)
+    review = partial(research_review, research_mode=research_mode,
+                     prepared_reaction_room_enabled=prepared_reaction_room_enabled)
+    outcome = replay_review(envelope, review, snapshot, context, response_contract, bindings=bindings)
     result = outcome.get("result", {})
     if outcome.get("status") != "COMPLETE" or result.get("disposition") != "REJECTED_NO_ACTION":
         raise ValueError("review_rejection_incomplete")
@@ -119,7 +121,7 @@ def _replay_guard_evidence(envelope, review, snapshot, context, contract, bindin
 
 
 def guard_review(snapshot, original_context, response_contract, envelope, fresh_context,
-                 *, bindings=None, research_mode="legacy"):
+                 *, bindings=None, research_mode="legacy", prepared_reaction_room_enabled=False):
     """Replay exact evidence, then reprice the original wire once on fresh facts.
 
     The caller still owns locking, recovery authorization and broker preflight.
@@ -128,9 +130,10 @@ def guard_review(snapshot, original_context, response_contract, envelope, fresh_
     if research_mode not in {"legacy", "allocation-single", "allocation-calculated",
                              "action-allocation-single-v1", "action-allocation-calculated-v1"} | ECONOMIC_REJECT_MODES:
         raise ValueError("research_review_mode")
-    review = research_review if research_mode == "legacy" else partial(research_review, research_mode=research_mode)
+    review = partial(research_review, research_mode=research_mode,
+                     prepared_reaction_room_enabled=prepared_reaction_room_enabled)
     outcome = _replay_guard_evidence(envelope, review, snapshot, original_context,
-                                     response_contract, bindings, research_mode)
+                                     response_contract, bindings, (research_mode, prepared_reaction_room_enabled))
     if outcome.get("status") != "COMPLETE":
         model_failure = failed_model_call(outcome)
         if model_failure is not None:
