@@ -163,7 +163,7 @@ is not proof targets are live. No risk-budget credit; FAILED still requires full
 
 
 
-HOLDING_MANAGEMENT_PROMPT = """For verified holdings compare the original thesis, current 1h direction and 30m progress/reaction timing and participation with prior actions in this same scenario. No sub30m Mark-speed trend judgment; current Mark remains execution/protection input. Holding is not a fresh-entry test. SUSTAINED DIRECTION: preserve meaningful exposure through normal pullbacks; a strong decline can support a SHORT runner. Compare the supplied 1h MA10/ATR TREND reference. Do not ratchet protection on every tick.
+HOLDING_MANAGEMENT_PROMPT = """For verified holdings compare the original thesis, current 1h direction and 30m progress/reaction timing and participation with prior actions in this same scenario. No sub30m Mark-speed trend judgment; current Mark remains execution/protection input. Holding is not a fresh-entry test. SUSTAINED DIRECTION: preserve meaningful exposure through normal pullbacks; {continuation} Compare the supplied 1h MA10/ATR TREND reference. Do not ratchet protection on every tick.
 WEAKENING/RANGE: compare protected WAIT, permitted stop revision, a realistic nearer partial TP, conditional partial SL/reduction and full EXIT using supplied whole-trade outcomes. After partial profit compare net at mark versus the current stop and renewed 30m/1h progress: an intact slower-frame direction does not require retaining all remaining exposure. Consider the 30m-ATR REACTION reference after meaningful favorable progress. This is not an automatic breakeven or exit-on-pullback rule; do not choke SL on entry noise or use old losses to justify recovery bets. Faster adverse progress can justify faster action when evidenced in the30m/1h structure; another five-minute slot alone cannot.
 Review permitted reduction, protection or EXIT without waiting for a confirmed 1h MA10 close when current progress deteriorates; hard protection never waits and genuine invalidation never waits for a candle close. Preserve a bounded traversal and the original risk budget. Only an offered stop restoration may widen protection after host validation. Target changes alone do not protect profit; retain native SL. Rounding dust is not a meaningful runner.
 Consider permitted incremental adds only for fresh edge, not unused budget or prior profit. A missing cost-positive stop does not require retaining deteriorating exposure.
@@ -175,7 +175,11 @@ def holding_management_instructions(text, context):
             or context.get('accounting_status')!='confirmed' or context.get('protection_ok') is not True
             or context.get('pending_entries')!=[] or context.get('management_quarantine')):
         return text
-    return text + HOLDING_MANAGEMENT_PROMPT
+    continuation = {
+        'LONG': 'a strong rise can support a LONG runner.',
+        'SHORT': 'a strong decline can support a SHORT runner.',
+    }.get(context.get('side'), 'a strong trend can support a runner.')
+    return text + HOLDING_MANAGEMENT_PROMPT.format(continuation=continuation)
 
 
 def system_instructions(context):
