@@ -16,6 +16,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 import zlib
 
@@ -115,8 +116,13 @@ def _compress_in_place(path, raw_bytes, progress):
         os.fsync(stream.fileno())
 
 
+def _device(path):
+    return path.stat().st_dev
+
+
 def backup_database(source, destination, *, timeout=180, reserve_bytes=4 * 1024**3,
-                    capture_references=False, retention_cursor=None, capture_review_event_proof=False):
+                    capture_references=False, retention_cursor=None, capture_review_event_proof=False,
+                    scratch_dir=None):
     source, destination = Path(source), Path(destination)
     if not source.is_file() or source.is_symlink() or destination.suffix != ".gz":
         raise ValueError("invalid_snapshot_paths")
@@ -130,6 +136,14 @@ def backup_database(source, destination, *, timeout=180, reserve_bytes=4 * 1024*
     destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if destination.parent.is_symlink():
         raise ValueError("snapshot_directory_symlink")
+    # Random-read stages (integrity, reference scan) run in scratch_dir; keep it on a local disk.
+    work_dir = destination.parent
+    if scratch_dir is not None:
+        work_dir = Path(scratch_dir)
+        work_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if work_dir.is_symlink() or not work_dir.is_dir():
+            raise ValueError("snapshot_directory_symlink")
+    separate_work = _device(work_dir) != _device(destination.parent)
     receipt = destination.with_name(destination.name + ".manifest.json")
     if receipt.exists():
         raise ValueError("snapshot_receipt_exists")
@@ -140,7 +154,9 @@ def backup_database(source, destination, *, timeout=180, reserve_bytes=4 * 1024*
     # Compression reuses only the disposable snapshot and never touches the source.
     wal = Path(str(source) + "-wal")
     wal_bytes = wal.stat().st_size if wal.is_file() else 0
-    if shutil.disk_usage(destination.parent).free < source_bytes + wal_bytes + reserve_bytes:
+    if shutil.disk_usage(work_dir).free < source_bytes + wal_bytes + reserve_bytes:
+        raise OSError("insufficient_snapshot_space")
+    if separate_work and shutil.disk_usage(destination.parent).free < source_bytes + reserve_bytes:
         raise OSError("insufficient_snapshot_space")
     lock = destination.with_name(destination.name + ".lock")
     lock_fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -151,18 +167,18 @@ def backup_database(source, destination, *, timeout=180, reserve_bytes=4 * 1024*
     deadline = time.monotonic() + timeout
     started = time.time()
     try:
-        def temp(suffix):
-            fd, name = tempfile.mkstemp(prefix=".sqlite-snapshot-", suffix=suffix, dir=destination.parent)
+        def temp(suffix, where=destination.parent):
+            fd, name = tempfile.mkstemp(prefix=".sqlite-snapshot-", suffix=suffix, dir=where)
             os.close(fd)
             path = Path(name)
             temporary.append(path)
             return path
 
-        raw = temp(".sqlite")
+        raw = temp(".sqlite", work_dir)
         def progress(_status, _remaining, _total):
             if time.monotonic() > deadline:
                 raise TimeoutError("snapshot_deadline")
-            if shutil.disk_usage(destination.parent).free < reserve_bytes:
+            if shutil.disk_usage(work_dir).free < reserve_bytes:
                 raise OSError("snapshot_space_reserve_lost")
 
         logging.getLogger(__name__).info('snapshot_stage=copy')
@@ -182,7 +198,18 @@ def backup_database(source, destination, *, timeout=180, reserve_bytes=4 * 1024*
                 logging.getLogger(__name__).info('snapshot_stage=integrity')
                 dst.execute("PRAGMA journal_mode=DELETE")
                 dst.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
-                if dst.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                # quick_check is one VDBE step, so the progress handler alone cannot stop it.
+                watchdog = threading.Timer(max(0.0, deadline - time.monotonic()), dst.interrupt)
+                watchdog.start()
+                try:
+                    ok = dst.execute("PRAGMA quick_check").fetchall() == [("ok",)]
+                except sqlite3.OperationalError:
+                    if time.monotonic() > deadline:
+                        raise TimeoutError("snapshot_deadline")
+                    raise
+                finally:
+                    watchdog.cancel()
+                if not ok:
                     raise ValueError("snapshot_integrity_failed")
                 progress(None, None, None)
                 dst.commit()
@@ -237,6 +264,17 @@ def backup_database(source, destination, *, timeout=180, reserve_bytes=4 * 1024*
         logging.getLogger(__name__).info('snapshot_stage=compress')
         _compress_in_place(raw, raw_bytes, progress)
         compressed = raw
+        if separate_work:
+            logging.getLogger(__name__).info('snapshot_stage=transfer')
+            compressed = temp(".gz")
+            with raw.open("rb") as stream, compressed.open("wb") as out:
+                while chunk := stream.read(1024 * 1024):
+                    if time.monotonic() > deadline:
+                        raise TimeoutError("snapshot_deadline")
+                    out.write(chunk)
+                out.flush()
+                os.fsync(out.fileno())
+            raw.unlink()
         logging.getLogger(__name__).info('snapshot_stage=verify')
         with gzip.open(compressed, "rb") as stream:
             restored_hash, restored_bytes = _hash_stream(stream, deadline)
@@ -297,10 +335,12 @@ def main():
     parser.add_argument("--capture-references", action="store_true")
     parser.add_argument("--retention-cursor", type=Path)
     parser.add_argument("--capture-review-event-proof", action="store_true")
+    parser.add_argument("--scratch-dir", type=Path)
     args = parser.parse_args()
     result = backup_database(args.source, args.destination, timeout=args.timeout,
                              capture_references=args.capture_references, retention_cursor=args.retention_cursor,
-                             capture_review_event_proof=args.capture_review_event_proof)
+                             capture_review_event_proof=args.capture_review_event_proof,
+                             scratch_dir=args.scratch_dir)
     print(json.dumps(dict(status="ok", destination=str(args.destination), **result)))
 
 
