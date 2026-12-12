@@ -362,36 +362,8 @@ def test_failed_snapshot_logs_failure_and_preserves_old_backup(tmp_path):
     log = (home/'prism_backups'/'backup.log').read_text()
     assert 'CRITICAL: SQLite 스냅샷 실패' in log
     assert 'snapshot_integrity_failed' in log
-    assert '원격 전송과 7일 정리 중단' in log
+    assert '7일 정리 중단' in log
     assert not list((home/'prism_backups').glob('*/offsite_ack.json'))
-
-
-def test_inactive_retention_timer_preserves_successful_backup(tmp_path):
-    import subprocess
-    home=tmp_path/'home';project=home/'prism-insight';project.mkdir(parents=True)
-    (project/'stock_tracking_db.sqlite').write_bytes(b'fixture')
-    tools=tmp_path/'bin';tools.mkdir();fake=tools/'python3'
-    fake.write_text('''#!/bin/sh
-case "$1" in
-  */sqlite_snapshot.py)
-    while [ "$#" -gt 0 ]; do if [ "$1" = "--destination" ]; then shift; target="$1"; fi; shift; done
-    printf fixture > "$target"; printf '{}' > "$target.manifest.json" ;;
-  */btc_offsite_archive.py) printf '{"status":"VERIFIED"}\\n' ;;
-  */remove_uploaded_btc_backup.py) printf '{"status":"REMOVED"}\\n' ;;
-  *) exit 1 ;;
-esac
-''')
-    fake.chmod(0o755);systemctl=tools/'systemctl'
-    systemctl.write_text('#!/bin/sh\nexit 1\n');systemctl.chmod(0o755)
-    marker=tmp_path/'scheduled';env={**os.environ,'HOME':str(home),'PATH':str(tools)+':'+os.environ['PATH'],
-                                  'SCHEDULE_LOG':str(marker),'PRISM_BTC_EVENT_RETENTION':'1'}
-    script=Path(__file__).resolve().parents[1]/'utils/backup_configs.sh'
-    result=subprocess.run(['bash',str(script)],env=env,capture_output=True,text=True,timeout=10)
-    assert result.returncode==0 and not marker.exists()
-    assert 'BTC 정리 타이머 비활성' in (home/'prism_backups'/'backup.log').read_text()
-    ack,=(home/'prism_backups').glob('*/offsite_ack.json')
-    assert json.loads(ack.read_text())['status']=='VERIFIED'
-    assert (ack.parent/'.btc-retention-mode').read_text().strip()=='1'
 
 
 def test_local_only_backup_keeps_settings_without_db_snapshot(tmp_path):
@@ -435,18 +407,17 @@ def test_backup_script_is_tracked_as_executable():
     assert result.startswith('100755 ')
 
 
-@pytest.mark.parametrize('archive_success', [True, False])
-@pytest.mark.parametrize('event_retention', ['unset', '0', '1', 'invalid'])
-def test_backup_records_archive_ack_and_preserves_old_on_failure(tmp_path, archive_success, event_retention):
+def test_successful_backup_stays_local_and_prunes_expired(tmp_path):
     import subprocess
+    import time
     home = tmp_path / 'home'
     project = home / 'prism-insight'
     project.mkdir(parents=True)
     (project / 'stock_tracking_db.sqlite').write_bytes(b'fixture')
-    old = home / 'prism_backups' / 'old'
-    old.mkdir(parents=True)
-    (old / 'evidence').write_bytes(b'keep')
-    os.utime(old, (1, 1))
+    expired = home / 'prism_backups' / 'expired'
+    expired.mkdir(parents=True)
+    ten_days = time.time() - 10 * 86400
+    os.utime(expired, (ten_days, ten_days))
     tools = tmp_path / 'bin'
     tools.mkdir()
     fake = tools / 'python3'
@@ -461,53 +432,23 @@ case "$1" in
     printf fixture > "$target"
     printf '{}' > "$target.manifest.json"
     ;;
-  */btc_offsite_archive.py)
-    if [ "$ARCHIVE_SUCCESS" = 1 ]; then
-      printf '{"status":"VERIFIED","retention_index_verified":true}\\n'
-    else
-      printf '{"status":"ERROR"}\\n'
-      exit 1
-    fi
-    ;;
-  */remove_uploaded_btc_backup.py)
-    printf called > "$REMOVE_LOG"
-    printf '{"status":"REMOVED"}\\n'
-    ;;
-  *) exit 1 ;;
+  *) printf '%s\n' "$1" >> "$OTHER_LOG"; exit 1 ;;
 esac
 ''')
     fake.chmod(0o755)
-    scheduler = tools / 'systemd-run'
-    scheduler.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$SCHEDULE_LOG"\n')
-    scheduler.chmod(0o755)
-    systemctl = tools/'systemctl'
-    systemctl.write_text('#!/bin/sh\nexit 0\n')
-    systemctl.chmod(0o755)
     script = Path(__file__).resolve().parents[1] / 'utils/backup_configs.sh'
     env = {**os.environ, 'HOME': str(home), 'PATH': str(tools) + ':' + os.environ['PATH'],
-           'ARCHIVE_SUCCESS': '1' if archive_success else '0', 'SCHEDULE_LOG': str(tmp_path / 'scheduled'),
-           'REMOVE_LOG': str(tmp_path / 'removed'), 'SNAPSHOT_LOG': str(tmp_path / 'snapshot_args')}
-    if event_retention == 'unset':
-        env.pop('PRISM_BTC_EVENT_RETENTION', None)
-    else:
-        env['PRISM_BTC_EVENT_RETENTION'] = event_retention
+           'SNAPSHOT_LOG': str(tmp_path / 'snapshot_args'), 'OTHER_LOG': str(tmp_path / 'other_python')}
     run = subprocess.run(['bash', str(script)], env=env, capture_output=True, text=True, timeout=30)
-    assert (run.returncode == 0) is archive_success
-    ack, = (home / 'prism_backups').glob('*/offsite_ack.json')
-    assert json.loads(ack.read_text())['status'] == ('VERIFIED' if archive_success else 'ERROR')
-    assert ack.stat().st_mode & 0o077 == 0
-    schedule = tmp_path / 'scheduled'
-    assert not schedule.exists()
-    assert (tmp_path / 'removed').exists() is archive_success
-    assert ('--capture-review-event-proof' in (tmp_path / 'snapshot_args').read_text().splitlines()) == (event_retention in ('unset', '1'))
-    if archive_success and event_retention != 'invalid':
-        marker=ack.parent/'.btc-retention-mode'
-        assert marker.read_text().strip()==('0' if event_retention=='0' else '1')
-        assert marker.stat().st_mode & 0o077 == 0
-    else:
-        assert not (ack.parent/'.btc-retention-mode').exists()
-    if not archive_success:
-        assert (old / 'evidence').read_bytes() == b'keep'
+    assert run.returncode == 0, run.stderr
+    assert not (tmp_path / 'other_python').exists()
+    args = (tmp_path / 'snapshot_args').read_text().splitlines()
+    assert '--scratch-dir' in args and '--capture-references' not in args
+    base = home / 'prism_backups'
+    assert not expired.exists()
+    snapshot, = base.glob('*/stock_tracking_db.sqlite.gz')
+    assert not list(base.glob('*/offsite_ack.json')) and not list(base.glob('*/.btc-retention-mode'))
+    assert 'CRITICAL' not in (base / 'backup.log').read_text()
 
 
 def test_event_proof_reuses_snapshot_inventory_and_receiver_recomputes(tmp_path, monkeypatch):

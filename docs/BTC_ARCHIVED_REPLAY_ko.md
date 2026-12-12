@@ -5,6 +5,8 @@
 
 db 서버의 백업 디렉터리에 있는 `offsite_ack.json`에서 `archive` 값을 확인한 뒤 실행한다.
 
+2026-12-12부터 정기 백업은 db 서버 블록 스토리지에만 남고 백엔드로 보내지 않는다(사용자 결정). 백엔드에 남은 보관본은 2026-11-24 것이 마지막이며, 그 뒤의 복기 원문은 운영 DB나 db 서버 백업에서 찾는다.
+
 ```bash
 cd /root/prism-insight
 PYTHONPATH=prism-btc:. python3 tools/restore_btc_replay_archive.py archive-여기에_영수증_ID

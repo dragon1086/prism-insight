@@ -738,15 +738,15 @@ def test_receiver_recomputes_coverage_and_rejects_symlink_lock(payload, monkeypa
         archive.receive(transfer(path), root, needed)
 
 
-def test_cli_disabled_is_not_success_and_retention_follows_ack(tmp_path):
+def test_cli_disabled_is_not_success_and_nightly_backup_no_longer_uploads(tmp_path):
     result = subprocess.run([os.sys.executable, str(Path(archive.__file__)), '--repo', str(tmp_path),
                              '--snapshot', str(tmp_path / 'missing.gz'), '--config', str(tmp_path / 'absent')],
                             text=True, capture_output=True, timeout=10)
     assert result.returncode == 2
     assert json.loads(result.stdout)['status'] == 'DISABLED'
     script = Path(archive.__file__).with_name('backup_configs.sh').read_text()
-    assert script.index('btc_offsite_archive.py') < script.index('-mtime +7')
-    assert '기존 백업 보존, 보존기간 삭제 중단' in script
+    # The backend offsite copy was retired on 2026-12-12; backups stay on db-server block storage.
+    assert 'btc_offsite_archive.py' not in script and 'remove_uploaded_btc_backup.py' not in script
 
 
 def test_local_preparation_upload_and_ack_binding_without_network(payload, monkeypatch):
