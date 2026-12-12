@@ -1251,9 +1251,10 @@ class ScenarioRuntime:
                         "stop_policy": {"version": 1, "initial_hard_stop": validated["hard_stop"],
                                         "initial_action_id": validated["action_id"]}}
                     if self.first_close_slots and not handoff and not probe:
-                        from live.scenario_profit_protection import first_close_anchor
+                        from live.scenario_profit_protection import bind_entry_fees, first_close_anchor
                         anchor = first_close_anchor(snap, validated)
                         if anchor:
+                            bind_entry_fees(anchor, self.broker, ctx, fresh, commit_at)
                             state["active"]["first_close_anchor"] = anchor
                     if fresh.get("entry_contract_version") in (1, 2):
                         from live.scenario_entry_goal import plan_goal

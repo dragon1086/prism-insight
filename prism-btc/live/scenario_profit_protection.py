@@ -5,6 +5,7 @@ from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 from core.scenario_opposed_entry import _confirmed
 from live.scenario_execution import decimal
 from live.scenario_fee_projection import verified_taker_rate
+from live.scenario_entry_goal import digest
 
 HALF_HOUR_MS = 1800000
 
@@ -81,6 +82,40 @@ def first_close_bar(active, snapshot, slots, slot):
         return None
 
 
+def bind_entry_fees(anchor, broker, reviewed, fresh, now):
+    """Keep only the identity of the fee evidence seen at both OPEN checks."""
+    prior = reviewed.get("observed_execution_fee_evidence")
+    if prior is None or prior != fresh.get("observed_execution_fee_evidence"):
+        return
+    try:
+        verified_taker_rate(prior, now)
+        anchor["entry_fee_digest"] = digest([broker.expected_main_uid, prior])
+    except (AttributeError, ValueError, TypeError, ArithmeticError):
+        return  # Missing optional evidence cannot block an entry.
+
+
+def retained_fees(active, broker, context, bar, now):
+    """Never substitute a maker rate or refresh the original execution times."""
+    if not isinstance(bar, FirstClose) or context.get("accounting_status") != "confirmed":
+        return None
+    binding = active.get("first_close_anchor", {}).get("entry_fee_digest")
+    held = context.get("observed_execution_fee_evidence") or {}
+    if (not binding or not isinstance(held, dict) or held.get("status") != "AVAILABLE"
+            or held.get("basis") != "HISTORICAL_VERIFIED_EXECUTIONS"
+            or not isinstance(held.get("rates"), dict) or set(held["rates"]) != {"MAKER"}):
+        return None
+    maker = held["rates"]["MAKER"]
+    if (not isinstance(maker, dict) or maker.get("count") != 1
+            or not 0 < decimal(maker["minimum"]) == decimal(maker["maximum"]) < 1):
+        return None
+    # Same demo account, control record, symbol, endpoint and original age checks as OPEN.
+    cached = broker._flat_fee_evidence(now)
+    if digest([broker.expected_main_uid, cached]) != binding:
+        return None
+    verified_taker_rate(cached, now)
+    return cached
+
+
 def completed_mark_bar(broker, snapshot):
     close_ms = snapshot["as_of_ms"] // HALF_HOUR_MS * HALF_HOUR_MS
     bars = broker._call("get_mark_price_kline", category="linear", symbol="BTCUSDT",
@@ -96,7 +131,7 @@ def completed_mark_bar(broker, snapshot):
     return close_ms, high, low
 
 
-def _plan(active, children, context, bar, threshold, slippage, now):
+def _plan(active, children, context, bar, threshold, slippage, now, *, entry_fees=None):
     if (active.get("pre_target_protection") or context.get("scenario_id") != active["scenario_id"]
             or context.get("pending_entries") != [] or context.get("unknown_intents") is not False
             or context.get("legacy_fenced") is not False or context.get("protection_ok") is not True
@@ -144,14 +179,19 @@ def _plan(active, children, context, bar, threshold, slippage, now):
         return None
     risk = side * (price-stop)
     room = min(side * (decimal(t["evidence"]["order"]["price"])-price) for t in targets)
-    if risk <= 0 or room <= risk:
+    if risk <= 0 or room < risk or (room == risk and not early):
         return None
     if early:
         if side*(bar.price-price) <= 0:
             return None
     elif side*((high if side == 1 else low)-price) < risk*threshold:
         return None
-    taker = verified_taker_rate(context["observed_execution_fee_evidence"], now)
+    fees = context["observed_execution_fee_evidence"]
+    if entry_fees is not None:
+        if not early or fill.get("isMaker") is not True or set(fees["rates"]) != {"MAKER"}:
+            return None
+        fees = entry_fees
+    taker = verified_taker_rate(fees, now)
     recorded = decimal(context["recorded_scenario_net"])
     tick = decimal(context["price_tick"])
     raw = (price-side*recorded/qty)/((1-side*slippage)*(1-side*taker))
@@ -170,7 +210,9 @@ def apply(runtime, state, context, bar, policy):
     try:
         if not 0 <= current - context["account_captured_at"] <= 10:
             return None
-        wanted = _plan(active, broker.children(active["scenario_id"]), context, bar, *policy, current)
+        entry_fees = retained_fees(active, broker, context, bar, current)
+        wanted = _plan(active, broker.children(active["scenario_id"]), context, bar, *policy, current,
+                       entry_fees=entry_fees)
         if wanted is None:
             return None
         stop, qty = wanted
@@ -183,13 +225,17 @@ def apply(runtime, state, context, bar, policy):
                 or sign*(decimal(observed["mark_price"])-stop) <= 0
                 or not broker._verify_protection(observed, active["hard_stop"], active["side"])):
             return None
-    except (BrokerNotReady, KeyError, ValueError, TypeError, ArithmeticError):
+        if entry_fees is not None:
+            verified_taker_rate(entry_fees, runtime.clock())
+    except (BrokerNotReady, KeyError, ValueError, TypeError, ArithmeticError, AttributeError):
         return None
 
     audit = dict(close_ms=bar.close_ms if isinstance(bar, FirstClose) else bar[0],
                  requested_stop=str(stop), status="ATTEMPTED")
     if isinstance(bar, FirstClose):
         audit["basis"] = "confirmed_entry_close"
+        if entry_fees is not None:
+            audit["fee_basis"] = "verified_at_open_and_hold"
     active["pre_target_protection"] = audit
     state["version"] += 1
     runtime._save(state)  # Do not retry an ambiguous native update.

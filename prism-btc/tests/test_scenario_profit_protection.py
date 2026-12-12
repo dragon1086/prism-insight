@@ -151,3 +151,97 @@ def test_first_close_setting_is_explicit():
     assert decision_protection_options({})["first_close_slots"]==0
     with pytest.raises(ValueError):
         decision_protection_options({"BTC_PRE_TARGET_FIRST_CLOSE_SLOTS":"invalid"})
+
+
+@pytest.mark.parametrize("side", ["LONG", "SHORT"])
+def test_exact_target_room_only_for_confirmed_entry_close(side):
+    from live.scenario_profit_protection import FirstClose
+
+    active, kids, ctx = fixture(side)
+    sign = 1 if side == "LONG" else -1
+    target = kids[1]["evidence"]["order"]
+    target["price"] = str(100+sign*10)
+    assert _plan(active, kids, ctx, BAR, *POLICY, NOW) is None
+    kids[0]["evidence"]["executions"][0]["execTime"] = NOW*1000-1000
+    bar = FirstClose(NOW*1000, Decimal(100+sign*6))
+    assert _plan(active, kids, ctx, bar, *POLICY, NOW)
+    target["price"] = str(100+sign*9)
+    assert _plan(active, kids, ctx, bar, *POLICY, NOW) is None
+
+
+def test_retained_rate_binds_to_original_verified_demo_source(tmp_path):
+    from live.scenario_profit_protection import FirstClose, bind_entry_fees, retained_fees
+    from tests.test_scenario_flat_fee_evidence import seeded, account
+
+    broker, _, observed, children = seeded(tmp_path)
+    account(broker, observed, children)
+    prior = broker._flat_fee_evidence(.2)
+    reviewed = dict(observed_execution_fee_evidence=prior)
+    anchor = {}
+    bind_entry_fees(anchor, broker, reviewed, {}, .2)
+    assert not anchor
+    bind_entry_fees(anchor, broker, reviewed, deepcopy(reviewed), .2)
+    assert set(anchor) == {"entry_fee_digest"}
+    active = dict(first_close_anchor=anchor)
+    bar = FirstClose(0, Decimal(105))
+    maker = dict(prior, rates={"MAKER":dict(count=1, minimum=.0002, maximum=.0002)})
+    held = dict(accounting_status="confirmed", observed_execution_fee_evidence=maker)
+    original = deepcopy(held)
+    assert retained_fees(active, broker, held, bar, .3) == prior
+    assert held == original
+    assert retained_fees(active, broker, held, BAR, .3) is None
+    assert retained_fees(active, broker, held, bar, 86401) is None
+    assert retained_fees(active, broker, dict(held, accounting_status="pending"), bar, .3) is None
+    assert retained_fees(active, broker, dict(held, observed_execution_fee_evidence=prior), bar, .3) is None
+    assert retained_fees({}, broker, held, bar, .3) is None
+    broker.expected_main_uid = "other"
+    assert retained_fees(active, broker, held, bar, .3) is None
+
+
+@pytest.mark.parametrize("change", ["none", "rate", "hash", "stale", "not_maker", "empty", "mixed"])
+def test_first_close_uses_verified_held_fee_or_original_only(change):
+    from live.scenario_profit_protection import FirstClose, bind_entry_fees
+
+    active, kids, ctx = fixture()
+    fees = ctx["observed_execution_fee_evidence"]
+    prior = deepcopy(fees)
+    snapshot = dict(account_version="capture", legacy_fenced=False, mark_price=105,
+                    position=dict(size="1",stopLoss="90"))
+    posts = []
+
+    def move(_, stop, side):
+        posts.append(stop)
+        return dict(snapshot, position=dict(size="1", stopLoss=str(stop)))
+
+    broker = SimpleNamespace(expected_main_uid="account", _flat_fee_evidence=lambda now: prior,
+        children=lambda _: kids, capture_account=lambda:snapshot, _ensure_protection=move,
+        _verify_protection=lambda *_:True)
+    anchor = {}
+    bind_entry_fees(anchor, broker, ctx, ctx, NOW)
+    active["first_close_anchor"] = anchor
+    fill = kids[0]["evidence"]["executions"][0]
+    fill.update(isMaker=change!="not_maker", execTime=NOW*1000-1000)
+    kids[1]["evidence"]["order"]["price"] = "110"
+    maker = dict(count=1, minimum=.0002, maximum=.0002)
+    ctx["observed_execution_fee_evidence"] = dict(fees, rates={"MAKER":maker})
+    if change == "rate":
+        prior["rates"]["TAKER"]["maximum"] = .001
+    if change == "hash":
+        prior["source_sha256"] = "b"*64
+    if change == "stale":
+        prior["rates"]["TAKER"]["earliest_at"] = NOW-86401
+    if change == "empty":
+        ctx["observed_execution_fee_evidence"] = {}
+    if change == "mixed":
+        ctx["observed_execution_fee_evidence"]["rates"]["TAKER"] = {}
+    runtime = SimpleNamespace(broker=broker, clock=lambda: NOW, _save=lambda _: None)
+    state = dict(active=active, version=0)
+    bar = FirstClose(NOW*1000, Decimal(106))
+    result = apply(runtime, state, ctx, bar, POLICY)
+    if change == "none":
+        assert result == "pre_target_protection_confirmed"
+        assert active["pre_target_protection"]["fee_basis"] == "verified_at_open_and_hold"
+        assert apply(runtime, state, ctx, bar, POLICY) is None
+        assert posts == [Decimal("100.3")]
+    else:
+        assert result is None and not posts and "pre_target_protection" not in active
