@@ -169,7 +169,7 @@ class ScenarioRuntime:
                  calculated_review_enabled=False, calculated_review_propose=None,
                  research_review_mode="legacy", entry_contract_enabled=False, pending_renewal_enabled=False,
                  entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False,
-                 opposed_entry_room_ratio=None, pre_target_protection=None, prepared_reaction_room_enabled=False):
+                 opposed_entry_room_ratio=None, pre_target_protection=None, prepared_reaction_room_enabled=False, first_close_slots=0):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
@@ -177,6 +177,7 @@ class ScenarioRuntime:
         self.approved_rearm_enabled = approved_rearm_enabled is True
         self.opposed_entry_room_ratio = opposed_entry_room_ratio
         self.pre_target_protection = pre_target_protection
+        self.first_close_slots = first_close_slots if pre_target_protection is not None and calculated_review_enabled else 0
         if type(convergence_entry_enabled) is not bool:
             raise ValueError('convergence_entry_flag_must_be_bool')
         self.convergence_entry_enabled = convergence_entry_enabled
@@ -1215,6 +1216,9 @@ class ScenarioRuntime:
                                                  observed_at=commit_at if self.calculated_review_enabled else None,
                                                  persisted_proposal_json=persisted_proposal_json)
                     profit_reason = None
+                    if self.first_close_slots and state["active"]:
+                        from live.scenario_profit_protection import first_close_bar
+                        profit_bar = first_close_bar(state["active"], snap, self.first_close_slots, slot) or profit_bar
                     if profit_bar is not None and state["active"]:
                         from live.scenario_profit_protection import apply
                         profit_reason = apply(self, state, fresh, profit_bar, self.pre_target_protection)
@@ -1246,6 +1250,11 @@ class ScenarioRuntime:
                         "created_at": commit_at if self.calculated_review_enabled else self.clock(), "expires_at": validated["expires_at"],
                         "stop_policy": {"version": 1, "initial_hard_stop": validated["hard_stop"],
                                         "initial_action_id": validated["action_id"]}}
+                    if self.first_close_slots and not handoff and not probe:
+                        from live.scenario_profit_protection import first_close_anchor
+                        anchor = first_close_anchor(snap, validated)
+                        if anchor:
+                            state["active"]["first_close_anchor"] = anchor
                     if fresh.get("entry_contract_version") in (1, 2):
                         from live.scenario_entry_goal import plan_goal
                         state["active"]["entry_contract"] = bind_contract(payload["entry_contract"], validated,

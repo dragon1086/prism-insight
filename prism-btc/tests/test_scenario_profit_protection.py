@@ -99,3 +99,55 @@ def test_new_account_observation_must_match_the_approved_wait():
         _ensure_protection=lambda *_:pytest.fail("native stop changed on a different capture"))
     runtime=SimpleNamespace(clock=lambda:NOW,broker=broker,_save=lambda _:pytest.fail("attempt stored"))
     assert apply(runtime,state,ctx,BAR,POLICY) is None
+
+
+def _snapshot(sign, at, closes):
+    frames = {}
+    for name, period in (("1h", 3600000), ("30m", 1800000)):
+        end = at//period*period
+        points = [dict(close_time_ms=end-offset*period, is_confirmed=True,
+                       close=100+sign*move, ma10=100-sign*offset, high=105, low=95)
+                  for offset, move in zip((2,1,0), closes)]
+        points[-1].update(high=max(105, points[-1]["close"]), low=min(95, points[-1]["close"]))
+        frames[name] = dict(ma_path=dict(confirmed_points=points))
+    return dict(valid=True, as_of_ms=at, timeframes=frames)
+
+
+@pytest.mark.parametrize("side,sign", [("LONG",1),("SHORT",-1)])
+def test_first_close_guard_uses_only_confirmed_post_fill_progress(side, sign):
+    from live.scenario_profit_protection import first_close_anchor, first_close_bar
+    active, kids, ctx = fixture(side)
+    entry = dict(side=side, action="OPEN", entries=[{}], action_id="open", revision=1)
+    initial = _snapshot(sign, NOW*1000-1800000, (3, 0, 2))
+    anchor = first_close_anchor(initial, entry)
+    assert anchor and not first_close_anchor(initial,dict(entry,entries=[dict(trigger_price=100)]))
+    assert not first_close_anchor(_snapshot(sign, NOW*1000-1800000,(0,1,2)),entry)
+    active.update(first_close_anchor=anchor, revision=1)
+    current = _snapshot(sign, NOW*1000, (0,2,6))
+    slot = NOW//300
+    bar = first_close_bar(active,current,2,slot)
+    fill = kids[0]["evidence"]["executions"][0]
+    fill["execTime"] = NOW*1000-15000
+    assert _plan(active,kids,ctx,BAR,*POLICY,NOW) is None
+    assert _plan(active,kids,ctx,bar,*POLICY,NOW)
+    assert not first_close_bar(active,current,0,slot)
+    assert not first_close_bar(dict(active,revision=2),current,2,slot)
+    assert not first_close_bar(dict(active,pre_target_protection={"status":"ATTEMPTED"}),current,2,slot)
+    assert not first_close_bar(active,_snapshot(sign,NOW*1000,(0,2,5)),2,slot)
+    assert not first_close_bar(active,_snapshot(sign,NOW*1000,(0,7,6)),2,slot)
+    assert first_close_bar(active,dict(current,as_of_ms=NOW*1000+300000),2,slot+1)
+    assert not first_close_bar(active,dict(current,as_of_ms=NOW*1000+600000),2,slot+2)
+    current["timeframes"]["1h"]["ma_path"]["confirmed_points"][-1]["is_confirmed"]=False
+    assert not first_close_bar(active,current,2,slot)
+    assert _plan(active,kids,dict(ctx,unknown_intents=True),bar,*POLICY,NOW) is None
+    with pytest.raises(ValueError):
+        _plan(active,kids,dict(ctx,observed_execution_fee_evidence={}),bar,*POLICY,NOW)
+    fill["execTime"]=NOW*1000
+    assert _plan(active,kids,ctx,bar,*POLICY,NOW) is None
+
+
+def test_first_close_setting_is_explicit():
+    from live.scenario_demo_policy import decision_protection_options
+    assert decision_protection_options({})["first_close_slots"]==0
+    with pytest.raises(ValueError):
+        decision_protection_options({"BTC_PRE_TARGET_FIRST_CLOSE_SLOTS":"invalid"})
