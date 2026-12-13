@@ -583,3 +583,84 @@ def test_integrity_check_is_bounded_by_interrupt_watchdog(tmp_path, monkeypatch)
     backup_database(source, tmp_path/'s.gz', reserve_bytes=0, timeout=60)
     assert len(timers) == 1 and 0 < timers[0].interval <= 60 and timers[0].cancelled
     assert getattr(timers[0].function, '__name__', '') == 'interrupt'
+
+
+def test_backup_hashes_both_streams_without_extra_file_passes(tmp_path, monkeypatch):
+    import hashlib
+    from utils import sqlite_snapshot
+
+    source = tmp_path / 'input.sqlite'
+    with sqlite3.connect(source) as db:
+        db.execute('CREATE TABLE data (body BLOB)')
+        db.execute('INSERT INTO data VALUES (zeroblob(2200000))')
+        db.execute('INSERT INTO data VALUES (randomblob(1200000))')
+    target = tmp_path / 'output.gz'
+    original_hash = sqlite_snapshot._hash_stream
+    passes = []
+
+    def tracked(stream, deadline):
+        passes.append(isinstance(stream, gzip.GzipFile))
+        return original_hash(stream, deadline)
+
+    monkeypatch.setattr(sqlite_snapshot, '_hash_stream', tracked)
+    result = backup_database(source, target, reserve_bytes=0)
+    compressed = target.read_bytes()
+    restored = gzip.decompress(compressed)
+    assert result['raw_bytes'] == len(restored)
+    assert result['raw_sha256'] == hashlib.sha256(restored).hexdigest()
+    assert result['compressed_bytes'] == len(compressed)
+    assert result['compressed_sha256'] == hashlib.sha256(compressed).hexdigest()
+    assert passes == [True]
+
+
+def test_compressed_header_change_cannot_pass_roundtrip(tmp_path, monkeypatch):
+    from utils import sqlite_snapshot
+
+    source = tmp_path / 'input.sqlite'
+    with sqlite3.connect(source) as db:
+        db.execute('CREATE TABLE data (body TEXT)')
+    original = sqlite_snapshot._compress_in_place
+
+    def corrupt(path, *args, **kwargs):
+        result = original(path, *args, **kwargs)
+        # Change the gzip timestamp without changing any decompressed bytes.
+        with path.open('r+b') as stream:
+            stream.seek(4)
+            stream.write(b'\x01')
+        return result
+
+    monkeypatch.setattr(sqlite_snapshot, '_compress_in_place', corrupt)
+    target = tmp_path / 'bad.gz'
+    with pytest.raises(ValueError, match='snapshot_roundtrip_failed'):
+        backup_database(source, target, reserve_bytes=0)
+    assert not target.exists()
+    assert not list(tmp_path.glob('bad.gz*'))
+    assert not list(tmp_path.glob('.sqlite-snapshot-*'))
+
+
+@pytest.mark.parametrize('supported', [True, False])
+def test_only_snapshot_yields_resources_without_retry(tmp_path, supported):
+    import subprocess
+
+    project = tmp_path / 'prism-insight'
+    project.mkdir()
+    (project / 'stock_tracking_db.sqlite').write_bytes(b'fixture')
+    tools = tmp_path / 'bin'
+    tools.mkdir()
+    for name, body in {
+        'ionice': ('shift 2; export IDLE=yes; exec "$@"' if supported else 'exit 1'),
+        'nice': 'export NICE=yes; exec "$@"',
+        'python3': 'echo "$1 ${IDLE:-no} $NICE" >> "$CALLS"; exit 1',
+    }.items():
+        target = tools / name
+        target.write_text('#!/bin/sh\n' + body + '\n')
+        target.chmod(0o755)
+    calls = tmp_path / 'calls'
+    env = dict(os.environ, HOME=str(tmp_path), PATH=f'{tools}:{os.environ["PATH"]}',
+               CALLS=str(calls), PRISM_BACKUP_LOCAL_ONLY='0', IDLE='no', NICE='no')
+    script = Path(__file__).resolve().parents[1] / 'utils/backup_configs.sh'
+    run = subprocess.run(['bash', str(script)], env=env, capture_output=True, timeout=10)
+    assert run.returncode != 0
+    assert calls.read_text().splitlines() == [
+        f"{project}/utils/sqlite_snapshot.py {'yes' if supported else 'no'} yes"]
+    assert not list((tmp_path / 'prism_backups').glob('*/stock_tracking_db.sqlite.gz'))

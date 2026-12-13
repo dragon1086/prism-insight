@@ -53,7 +53,15 @@ if [ "$LOCAL_ONLY" = 1 ]; then
     # The copy can be torn mid-write; the verified backup is made from the original on db-server.
     log "이 서버 DB는 사본이라 백업하지 않습니다; 검증된 DB 백업은 db-server에서 만듭니다"
 elif [ -f stock_tracking_db.sqlite ]; then
-    if python3 "$PROJECT_DIR/utils/sqlite_snapshot.py" \
+    # Yield CPU and disk to the trading loops. Never retry a failed snapshot.
+    priority=()
+    if command -v ionice >/dev/null && ionice -c 3 true 2>/dev/null; then
+        priority+=(ionice -c 3)
+    fi
+    if command -v nice >/dev/null; then
+        priority+=(nice)
+    fi
+    if "${priority[@]}" python3 "$PROJECT_DIR/utils/sqlite_snapshot.py" \
         --source "$PROJECT_DIR/stock_tracking_db.sqlite" \
         --destination "$BACKUP_DIR/stock_tracking_db.sqlite.gz" --timeout 7200 \
         --scratch-dir "$HOME/.prism-snapshot-scratch" 2>>"$LOG_FILE"; then
