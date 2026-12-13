@@ -78,6 +78,21 @@ def _hash_stream(stream, deadline):
     return digest.hexdigest(), size
 
 
+class _HashingReader:
+    """Digest the actual published gzip bytes as the restore check reads them."""
+
+    def __init__(self, stream):
+        self.stream = stream
+        self.digest = hashlib.sha256()
+        self.size = 0
+
+    def read(self, size=-1):
+        data = self.stream.read(size)
+        self.digest.update(data)
+        self.size += len(data)
+        return data
+
+
 def _unlink_owned(path, identity):
     try:
         stat = path.lstat()
@@ -89,6 +104,8 @@ def _unlink_owned(path, identity):
 
 def _compress_in_place(path, raw_bytes, progress):
     """Compress a disposable snapshot without overwriting unread input."""
+    raw_digest = hashlib.sha256()
+    compressed_digest = hashlib.sha256()
     consumed = written = 0
     compressor = zlib.compressobj(level=3, wbits=31)
     with path.open('r+b', buffering=0) as stream:
@@ -96,6 +113,7 @@ def _compress_in_place(path, raw_bytes, progress):
             nonlocal written
             if consumed < raw_bytes and written + len(data) > consumed:
                 raise OSError('snapshot_compression_overtook_input')
+            compressed_digest.update(data)
             while data:
                 count = os.pwrite(stream.fileno(), data, written)
                 if count <= 0:
@@ -108,12 +126,14 @@ def _compress_in_place(path, raw_bytes, progress):
             chunk = os.pread(stream.fileno(), min(1024 * 1024, raw_bytes - consumed), consumed)
             if not chunk:
                 raise OSError('snapshot_compression_short_read')
+            raw_digest.update(chunk)
             consumed += len(chunk)
             write(compressor.compress(chunk))
         write(compressor.flush())
         progress(None, None, None)
         os.ftruncate(stream.fileno(), written)
         os.fsync(stream.fileno())
+    return raw_digest.hexdigest(), compressed_digest.hexdigest(), written
 
 
 def _device(path):
@@ -213,13 +233,14 @@ def backup_database(source, destination, *, timeout=180, reserve_bytes=4 * 1024*
                     raise ValueError("snapshot_integrity_failed")
                 progress(None, None, None)
                 dst.commit()
-        logging.getLogger(__name__).info('snapshot_stage=hash')
-        with raw.open("rb") as stream:
-            raw_hash, raw_bytes = _hash_stream(stream, deadline)
+        raw_bytes = raw.stat().st_size
         reference_scan = None
         event_proof_index = None
         event_proof_status = None
         if capture_references:
+            # Pin the input before the optional reference readers run.
+            with raw.open("rb") as stream:
+                reference_hash, raw_bytes = _hash_stream(stream, deadline)
             logging.getLogger(__name__).info('snapshot_stage=reference_scan')
             if __package__:
                 from .btc_offsite_archive import referenced_commits
@@ -262,7 +283,10 @@ def backup_database(source, destination, *, timeout=180, reserve_bytes=4 * 1024*
             progress(None, None, None)
             reference_scan = {'commits': commits, 'coverage': coverage}
         logging.getLogger(__name__).info('snapshot_stage=compress')
-        _compress_in_place(raw, raw_bytes, progress)
+        logging.getLogger(__name__).info('snapshot_stage=hash during=compression')
+        raw_hash, compressed_hash, compressed_bytes = _compress_in_place(raw, raw_bytes, progress)
+        if capture_references and raw_hash != reference_hash:
+            raise ValueError("snapshot_roundtrip_failed")
         compressed = raw
         if separate_work:
             logging.getLogger(__name__).info('snapshot_stage=transfer')
@@ -276,12 +300,13 @@ def backup_database(source, destination, *, timeout=180, reserve_bytes=4 * 1024*
                 os.fsync(out.fileno())
             raw.unlink()
         logging.getLogger(__name__).info('snapshot_stage=verify')
-        with gzip.open(compressed, "rb") as stream:
-            restored_hash, restored_bytes = _hash_stream(stream, deadline)
-        if (raw_hash, raw_bytes) != (restored_hash, restored_bytes):
-            raise ValueError("snapshot_roundtrip_failed")
         with compressed.open("rb") as stream:
-            compressed_hash, compressed_bytes = _hash_stream(stream, deadline)
+            reader = _HashingReader(stream)
+            with gzip.GzipFile(fileobj=reader, mode="rb") as restored:
+                restored_hash, restored_bytes = _hash_stream(restored, deadline)
+        if ((raw_hash, raw_bytes) != (restored_hash, restored_bytes)
+                or (compressed_hash, compressed_bytes) != (reader.digest.hexdigest(), reader.size)):
+            raise ValueError("snapshot_roundtrip_failed")
         result = dict(schema_version=1, started_at=started, completed_at=time.time(),
                       sqlite_quick_check="ok", compression="gzip", source_opened_readonly=True,
                       source_basename=source.name, raw_sha256=raw_hash, raw_bytes=raw_bytes,
