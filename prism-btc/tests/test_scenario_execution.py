@@ -2106,3 +2106,100 @@ def test_legacy_exit_basis_upgrade_keeps_rows_and_is_idempotent(live):
         ScenarioDemoBroker(b.conn,session=e,expected_main_uid='123',clock=b.clock,execution_enabled=True)
         assert tuple(b.conn.execute('SELECT * FROM llm_scenario_exit_basis').fetchone())==('old','.149','.149',0)
     assert e.writes==[]
+
+
+@pytest.mark.parametrize("expired", [True, False])
+def test_unchanged_protected_open_avoids_redundant_captures(live, monkeypatch, expired):
+    broker, session = live
+    plan = persist(broker, chase=dict(max_bps=0, max_reprices=0),
+                   take_profits=[dict(id="first", price=105, fraction=.3),
+                                 dict(id="last", price=110, fraction=.7)])
+    broker.execute(plan, "a1")
+    session.fill(next(iter(session.orders)), .1)
+    broker.reconcile()
+    if expired:
+        broker.conn.execute("UPDATE llm_scenario_state SET body=json_set(body,'$.active.expires_at',?)",
+                            (session.now-1,))
+        broker.conn.commit()
+    calls = []
+    original = broker._call
+
+    def track(method, **kwargs):
+        calls.append((method, kwargs))
+        return original(method, **kwargs)
+
+    before = list(session.writes)
+    monkeypatch.setattr(broker, "_call", track)
+    assert broker.reconcile()["protection_confirmed"]
+    assert session.writes == before
+    assert sum(method == "get_positions" for method, _ in calls) == 4
+    targets = [c for c in broker.children() if c["kind"] == "tp"]
+    assert len(targets) == 2
+    for child in targets:
+        assert sum(method == "get_executions" and kw.get("orderId") == child["order_id"]
+                   for method, kw in calls) == 2
+
+
+@pytest.mark.parametrize("change", ["stale", "future", "fenced", "partial", "missing", "stop",
+                                    "incomplete", "adjust", "wrong_revision", "filled_target", "price", "link"])
+def test_exit_sync_refreshes_on_any_uncertain_observation(live, monkeypatch, change):
+    b, exchange = live
+    plan = persist(b, take_profits=[dict(id="near", price=105, fraction=.5)])
+    b.execute(plan, "a1")
+    exchange.fill(next(iter(exchange.orders)), .1)
+    b.reconcile()
+    observed = copy.deepcopy(b.capture_account())
+    assert b._unchanged_open(plan, "a1", observed)
+    target = next(o for o in observed["open_orders"] if o.get("orderType") == "Limit")
+    if change == "stale":
+        observed["captured_at"] -= 11
+    elif change == "future":
+        observed["captured_at"] += 1
+    elif change == "fenced":
+        observed["legacy_fenced"] = True
+    elif change == "partial":
+        target["leavesQty"] = "0.01"
+    elif change == "missing":
+        observed["open_orders"].remove(target)
+    elif change == "stop":
+        observed["position"]["stopLoss"] = "0"
+    elif change == "incomplete":
+        target.pop("leavesQty")
+    elif change == "adjust":
+        plan = dict(plan, action="ADJUST")
+    elif change == "wrong_revision":
+        plan = dict(plan, take_profits=[dict(id="far", price=110, fraction=.5)])
+    elif change == "filled_target":
+        target["orderStatus"] = "PartiallyFilled"
+    elif change == "price":
+        target["price"] = "106"
+    elif change == "link":
+        target["orderLinkId"] = "unrelated"
+
+    class CaptureRequired(Exception):
+        pass
+    def must_refresh():
+        raise CaptureRequired
+    monkeypatch.setattr(b, "capture_account", must_refresh)
+    with pytest.raises(CaptureRequired):
+        b._sync_exits(plan, "a1", reconciled=observed)
+
+
+def test_eligible_exit_sync_still_sees_racing_fill(live, monkeypatch):
+    b, exchange = live
+    plan = persist(b, take_profits=[dict(id="near", price=105, fraction=.5)])
+    b.execute(plan, "a1")
+    exchange.fill(next(iter(exchange.orders)), .1)
+    b.reconcile()
+    observed = b.capture_account()
+    assert b._unchanged_open(plan, "a1", observed)
+    target = next(c for c in b.children() if c["kind"] == "tp")
+    writes = len(exchange.writes)
+    capture = b.capture_account
+    def racing_fill():
+        exchange.fill(target["link_id"], .05)
+        return capture()
+    monkeypatch.setattr(b, "capture_account", racing_fill)
+    b._sync_exits(plan, "a1", reconciled=observed)
+    assert len(exchange.writes) == writes
+    assert next(c for c in b.children() if c["kind"] == "tp")["status"] == "TERMINAL"

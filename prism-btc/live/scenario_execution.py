@@ -1269,9 +1269,59 @@ class ScenarioExecution:
             return decimal(entry['request']['qty'])
         return None
 
-    def _sync_exits(self,payload,intent_id):
+    @staticmethod
+    def _exit_generation(intent_id, entered):
+        return hashlib.sha256(encoded([intent_id, str(entered)]).encode()).hexdigest()[:16]
+
+    def _unchanged_open(self, payload, intent_id, observed):
+        """Recognize a filled, protected OPEN with all original targets still resting."""
+        if (payload["action"] != "OPEN" or payload.get("partial_stops")
+                or len(payload["entries"]) != 1 or not payload.get("take_profits")
+                or observed.get("legacy_fenced") is not False
+                or not 0 <= self.clock()-observed["captured_at"] <= 10
+                or not self._verify_protection(observed, payload["hard_stop"], payload["side"])):
+            return False
+        children = self.children(payload["scenario_id"])
+        if any(c["intent_id"] != intent_id or c["kind"] not in {"entry", "native_sl", "tp"}
+               or not c["evidence"] or c["status"] == "UNKNOWN" for c in children):
+            return False
+        entries = [c for c in children if c["kind"] == "entry"]
+        if len(entries) != 1 or entries[0]["status"] != "TERMINAL":
+            return False
+        evidence = entries[0]["evidence"]
+        if evidence["order"]["orderStatus"] != "Filled":
+            return False
+        entered = sum((decimal(e["execQty"]) for e in evidence["executions"]), Decimal(0))
+        if entered <= 0 or entered != decimal(observed["position"]["size"]):
+            return False
+        prefix = self._exit_generation(intent_id, entered) + ":"
+        targets = [c for c in children if c["kind"] == "tp"]
+        expected = {prefix + t["id"] for t in payload["take_profits"]}
+        if (len(targets) != len(expected) or len(expected) != len(payload["take_profits"])
+                or {c["local_id"] for c in targets} != expected):
+            return False
+        live = {o["orderId"]: o for o in observed["open_orders"]}
+        if len(live) != len(observed["open_orders"]):
+            return False
+        for child in targets:
+            order = live.get(child["order_id"])
+            if (child["status"] != "LIVE" or child["evidence"]["executions"] or not order
+                    or order.get("orderStatus") != "New" or order.get("reduceOnly") is not True
+                    or order.get("orderLinkId") != child["link_id"]
+                    or order.get("side") != child["request"]["side"]
+                    or decimal(order["price"]) != decimal(child["request"]["price"])
+                    or decimal(order["leavesQty"]) != decimal(child["request"]["qty"])):
+                return False
+        return True
+
+    def _sync_exits(self,payload,intent_id,*,reconciled=None):
         """Rebuild partial exits against confirmed current size; Full SL stays."""
-        observed=self._ensure_protection(self.capture_account(),payload["hard_stop"],payload["side"])
+        try:
+            reusable = reconciled is not None and self._unchanged_open(payload, intent_id, reconciled)
+        except (KeyError, TypeError, ValueError, ArithmeticError):
+            reusable = False
+        observed = reconciled if reusable else self.capture_account()
+        observed = self._ensure_protection(observed, payload["hard_stop"], payload["side"])
         size=decimal(observed["position"]["size"])
         if not size:
             return
@@ -1292,7 +1342,7 @@ class ScenarioExecution:
         allocation=decimal(basis[0])+entered-decimal(basis[1])
         if allocation<0:
             self._fail("exit_allocation_basis_conflict")
-        generation=hashlib.sha256(encoded([intent_id,str(entered)]).encode()).hexdigest()[:16]
+        generation=self._exit_generation(intent_id, entered)
         context=targets=None
         if payload["action"] == "ADJUST":
             decision_table=self.conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='llm_scenario_decisions'").fetchone()
@@ -1491,7 +1541,7 @@ class ScenarioExecution:
                 request.pop(key,None)
             return self._submit(payload,intent_id,"entry",replacement["id"],request)
 
-    def _autochase(self,active,observed):
+    def _autochase(self,active,observed=None):
         """The plan's positive chase allowance authorizes <= one reprice/minute."""
         from decimal import ROUND_UP
         row=self.conn.execute("SELECT id,payload FROM llm_scenario_intents WHERE scenario_id=? ORDER BY rowid DESC LIMIT 1",(active["scenario_id"],)).fetchone()
@@ -1501,6 +1551,10 @@ class ScenarioExecution:
         plan=json.loads(raw)
         if plan["action"] not in {"OPEN","ADJUST"} or not plan.get("chase",{}).get("max_reprices") or self.clock()>=plan["expires_at"]:
             return
+        if observed is None:
+            observed = self.capture_account()
+            if self.clock() >= plan["expires_at"]:
+                return
         instrument=self._instrument()
         quote=observed["ticker"].get("ask1Price" if active["side"]=="LONG" else "bid1Price")
         if quote in (None,"") or decimal(quote)<=0:
