@@ -928,7 +928,7 @@ class ScenarioDemoBroker(ScenarioExecution):
                 unknown = True
         if self.execution_enabled and not exiting and not reducing and not (halted or expired or not protection or stop_hit or unknown):
             try:
-                self._autochase(active,self.capture_account())
+                self._autochase(active)
             except Exception:
                 unknown=True
         observed=self.capture_account()
@@ -1014,7 +1014,11 @@ class ScenarioDemoBroker(ScenarioExecution):
                     if plan.get("stop_revision") and not self._stop_revision_evidence("stop_revision_confirmed", ident):
                         break
                     try:
-                        self._sync_exits(plan,ident)
+                        # Only the preliminary check may use this in-lock observation.
+                        # The final fresh protection check and exact order reads still run.
+                        checked = observed if (not unknown and batch and batch[0] == "COMPLETE"
+                                               and plan["action"] == "OPEN") else None
+                        self._sync_exits(plan, ident, reconciled=checked)
                     except Exception:
                         unknown=True
                     break
