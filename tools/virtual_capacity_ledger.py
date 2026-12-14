@@ -38,6 +38,7 @@ logger = logging.getLogger("virtual_capacity_ledger")
 DISCLAIMER = ("SIMULATED: hypothetical fills of real trade decisions at a virtual book size, from daily bars "
               "and an assumed impact model. Not broker fills, not realised profit; never combine with real results.")
 SLOTS = 10                        # MAX_SLOTS in the KR/US tracking agents: one slot = virtual book / 10
+SLOT_STAMP = "_account_slots"     # prism_core.account_slots.STAMP: slot count a row was sized under (KR_ACCOUNT_SLOTS)
 IMPACT_Y = (1.0, 0.5)             # square-root impact coefficient: an assumption, so both are recorded
 SIGMA_WINDOW = 20                 # sessions of daily returns behind the volatility in the impact term
 SELL_MAX_SESSIONS = 20            # what is still unsold on the 20th session is sold there regardless of the cap
@@ -72,10 +73,13 @@ def _trade(market, source, row):
     trade = {"source": source, "row_id": row_id, "ticker": str(ticker).strip().upper(),
              "real_buy_date": buy_date, "real_buy_price": buy_price, "real_sell_date": sell_date,
              "real_sell_price": sell_price, "real_ledger_profit_rate_pct": profit_rate,
-             "legs": [], "sell_session": None, "missing": None}
+             "legs": [], "sell_session": None, "missing": None, "slots": SLOTS}
     upper = market.upper()
     try:
         loaded = runner_hold.load_scenario(scenario)
+        stamped = loaded.get(SLOT_STAMP) if isinstance(loaded, dict) else None
+        if isinstance(stamped, int) and not isinstance(stamped, bool) and stamped > 0:
+            trade["slots"] = stamped   # a row bought while KR_ACCOUNT_SLOTS was on: one slot = virtual book / that count
         block = micro_split_live.record(loaded)
         if block:   # micro-split row: every leg keeps its slot fraction, price and time
             # extra_allocation: bought on top of the first leg by a leader first buy (prism_core.leader_first_buy)
@@ -256,7 +260,7 @@ def _fills(pairs):
 
 def ledger_line(market, trade, table, aum, args, books, ask10):
     """One JSONL line: one trade at one virtual book size, base and stress participation."""
-    slot = aum / SLOTS
+    slot = aum / trade.get("slots", SLOTS)
     notional = slot * sum(fraction for _, fraction, _ in trade["legs"]) if trade["legs"] else None
     line = {"simulated": True, "market": market, "ticker": trade["ticker"], "source": trade["source"],
             "row_id": trade["row_id"], "status": None, "missing": trade["missing"],

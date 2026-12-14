@@ -43,7 +43,13 @@ def lineage(agent, market, ticker):
             "origin_trace_id": traces[0] if traces else None, "parent_trace_ids": traces}
 
 
-def slot_context(rows, max_slots):
+def _slots(agent):
+    """(row limit, account_slots or None) of the agent: the count base while KR_ACCOUNT_SLOTS is on."""
+    slots = getattr(agent, "account_slots", None)
+    return (slots.count if slots else getattr(agent, "max_slots", 10)), slots
+
+
+def slot_context(rows, max_slots, slots=None):
     """Rows held, distinct tickers, pyramid rows (rows beyond a ticker's first), free rows, reserve."""
     if rows is None:
         return {"rows_held": None, "distinct_tickers": None, "pyramid_rows_held": None, "free_rows": None,
@@ -52,8 +58,11 @@ def slot_context(rows, max_slots):
                                              _setting)
     names = len({r[1] for r in rows})
     try:
-        reserve = _setting("PYRAMID_RESERVE_SLOTS", PYRAMID_RESERVE_DEFAULT)
-        below = _setting("PYRAMID_RESERVE_BELOW_TICKERS", PYRAMID_RESERVE_BELOW_DEFAULT)
+        if slots is None:
+            reserve = _setting("PYRAMID_RESERVE_SLOTS", PYRAMID_RESERVE_DEFAULT)
+            below = _setting("PYRAMID_RESERVE_BELOW_TICKERS", PYRAMID_RESERVE_BELOW_DEFAULT)
+        else:
+            reserve, below = slots.pyramid_reserve
         applied = reserve if names < below else 0
     except (TypeError, ValueError):
         applied = None
@@ -104,7 +113,7 @@ def emit_gate(agent, *, market, ticker, stage, allowed, reason, existing=None, c
                       "profit_pct": profit, "ticker_rows": (existing or {}).get("row_count", len(mine) if rows else None),
                       "ownership": (existing or {}).get("pyramid_ownership"),
                       "planned_allocation": planned_allocation, "candidate_decision_id": decision_id,
-                      **slot_context(rows, getattr(agent, "max_slots", 10))}
+                      **slot_context(rows, *_slots(agent))}
         return emit_event("pyramid.gate_evaluated", service=f"prism-{market.lower()}-pyramid", market=market,
                           ticker=ticker, trace_id=origin, decision_id=decision_id, attributes=attributes)
     except Exception as error:  # noqa: BLE001 - observability never affects trading
@@ -155,7 +164,7 @@ def emit_slot_blocked(agent, *, market, ticker, score, price, decision_id, limit
         market = str(market).upper()
         attributes = {"limit": limit, "buy_score": score, "decision_price": price or None,
                       "slots_max": getattr(agent, "max_slots", None),
-                      **slot_context(_account_rows(agent, market), getattr(agent, "max_slots", 10))}
+                      **slot_context(_account_rows(agent, market), *_slots(agent))}
         return emit_event("entry.slot_blocked", service=f"prism-{market.lower()}-pyramid", market=market,
                           ticker=ticker, decision_id=decision_id,
                           trace_id=trade_trace(market, decision_id=decision_id, ticker=ticker),

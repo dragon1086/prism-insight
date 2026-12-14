@@ -396,7 +396,8 @@ def collect(agent, ticker, *, market, language, regime, trend_facts, sector, hol
             sector_part = sector_facts(sector, holding_scenarios, same_sector=same_sector,
                                        max_same=agent.MAX_SAME_SECTOR, ratio=agent.SECTOR_CONCENTRATION_RATIO,
                                        min_for_ratio=ratio_min_holdings, allowed=sector_allowed,
-                                       used_slots=used_slots(holding_scenarios), slot_cap=agent.max_slots)
+                                       used_slots=used_slots(holding_scenarios, agent.max_slots if getattr(agent, "account_slots", None) else None),
+                                       slot_cap=agent.max_slots)
         except Exception:  # noqa: BLE001
             sector_part = None
         facts = build(market=market, regime=regime, trend_facts=trend_facts, inputs=inputs,

@@ -188,6 +188,21 @@ def _normalize_buy_amount(value: Any) -> float | None:
         return None
 
 
+def _kr_slot_amount(configured: float | None) -> float | None:
+    """Configured KR unit amount (operating amount / 10) as one money slot of KR_ACCOUNT_SLOTS."""
+    if not os.getenv("KR_ACCOUNT_SLOTS", "").strip():
+        return configured
+    try:
+        from prism_core import account_slots
+    except ImportError:  # loaded by file path without the repository root on sys.path (US tools)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "prism_core_account_slots", Path(__file__).resolve().parent.parent / "prism_core" / "account_slots.py")
+        account_slots = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(account_slots)
+    return account_slots.unit_amount(configured)
+
+
 def _build_normalized_account(
     index: int,
     item: dict[str, Any],
@@ -215,7 +230,9 @@ def _build_normalized_account(
         "account": str(account_number),
         "market": market,
         "primary": _to_bool(item.get("primary"), default=primary_default),
-        "buy_amount_krw": _normalize_buy_amount(item.get("buy_amount_krw") or item.get("buy_amount")),
+        # The one place the KR slot amount is rescaled (KR_ACCOUNT_SLOTS; unchanged while it is off).
+        "buy_amount_krw": _kr_slot_amount(
+            _normalize_buy_amount(item.get("buy_amount_krw") or item.get("buy_amount"))),
         "buy_amount_usd": _normalize_buy_amount(item.get("buy_amount_usd")),
         # Per-account API credentials (optional; fall back to global my_app/my_sec if absent)
         "app_key": item.get("app_key") or item.get("appkey") or None,

@@ -107,9 +107,11 @@ def run_live_lane(market: str, day: date, trades, store, events):
     from prism_inverse.ports import Unavailable, Unsupported
 
     if market == "KR":
+        from prism_core.account_slots import kr_slots
         k = pool_slots("KR")
         if k:   # shared pool (H-1129): stock-account slots, one position per product
-            return run_live("KR", day, trades, kr_product_map(), KR_POOL_LANE, brokers_for("KR"), store, events, pool=Pool(k))
+            return run_live("KR", day, trades, kr_product_map(), KR_POOL_LANE, brokers_for("KR"), store, events,
+                            pool=Pool(k, float(kr_slots().money)))
         return run_live("KR", day, trades, kr_product_map(), KR_LANE, brokers_for("KR"), store, events)
 
     def last_close(product):

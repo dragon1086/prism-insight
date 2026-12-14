@@ -154,7 +154,8 @@ class DomesticStockTrading:
         self.account_key = self.account_config["account_key"]
         self.account_index = account_index
         self.product_code = self.account_config["product"]
-        default_buy_amount = int(self.account_config.get("buy_amount_krw") or self.DEFAULT_BUY_AMOUNT)
+        # buy_amount_krw is already one money slot (kis_auth); the config-wide fallback is rescaled here.
+        default_buy_amount = int(self.account_config.get("buy_amount_krw") or ka._kr_slot_amount(self.DEFAULT_BUY_AMOUNT))
         self.buy_amount = buy_amount if buy_amount is not None else default_buy_amount
 
         # Authentication with improved error handling

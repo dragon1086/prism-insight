@@ -1023,7 +1023,8 @@ class EnhancedStockTrackingAgent(StockTrackingAgent):
         if effects is not None:
             if is_add or await self._is_ticker_in_holdings(ticker):
                 raise EffectsFailure("Existing strategy campaign requires explicit lifecycle transition")
-            if await self._get_current_slots_count() >= self.max_slots:
+            from stock_tracking_agent import _row_limit
+            if await self._get_current_slots_count() >= _row_limit(self):
                 raise EffectsFailure("Strategy slot capacity changed at entry boundary")
             applied = effects.record_entry(ticker=ticker, company_name=company_name,
                 price=current_price, scenario=scenario, is_add=False)
