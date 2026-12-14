@@ -169,7 +169,8 @@ class ScenarioRuntime:
                  calculated_review_enabled=False, calculated_review_propose=None,
                  research_review_mode="legacy", entry_contract_enabled=False, pending_renewal_enabled=False,
                  entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False,
-                 opposed_entry_room_ratio=None, pre_target_protection=None, prepared_reaction_room_enabled=False, first_close_slots=0):
+                 opposed_entry_room_ratio=None, pre_target_protection=None, prepared_reaction_room_enabled=False, first_close_slots=0,
+                 holding_comparison_fraction=None):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
@@ -177,6 +178,7 @@ class ScenarioRuntime:
         self.approved_rearm_enabled = approved_rearm_enabled is True
         self.opposed_entry_room_ratio = opposed_entry_room_ratio
         self.pre_target_protection = pre_target_protection
+        self.holding_comparison_fraction = holding_comparison_fraction
         self.first_close_slots = first_close_slots if pre_target_protection is not None and calculated_review_enabled else 0
         if type(convergence_entry_enabled) is not bool:
             raise ValueError('convergence_entry_flag_must_be_bool')
@@ -496,7 +498,7 @@ class ScenarioRuntime:
                     'entry_contract_version', 'registered_entry_contract', 'entry_contract_status',
                     'entry_contract_failure_rule', 'entry_contract_observation', 'previous_thesis_assessment',
                     'entry_convergence', 'entry_goal_source', 'entry_goal_untrusted', 'entry_goal_decision_slot', 'immediate_reduce_version',
-                    'explanation_contract_version', 'explanation_source'):
+                    'explanation_contract_version', 'explanation_source', 'holding_comparison_fraction'):
             ctx.pop(key, None)
         if ('immediate_reduce_v1' in self.broker.capabilities
                 and callable(getattr(self.broker, 'prepare_reduce', None))):
@@ -938,6 +940,8 @@ class ScenarioRuntime:
                 if (self.calculated_review_enabled and 'single' not in self.research_review_mode
                         and ctx.get('scenario_id') is not None and ctx.get('positions')):
                     from live.scenario_explanation import prepare_source
+                    if self.holding_comparison_fraction is not None:
+                        ctx['holding_comparison_fraction'] = self.holding_comparison_fraction
                     ctx['explanation_contract_version'] = 1
                     prepare_source(snap, ctx)
                 if ctx.get('entry_contract_version') == 2 and ctx.get('scenario_id') is None:
