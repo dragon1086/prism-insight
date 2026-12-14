@@ -11,6 +11,7 @@ SETTING_KEYS = (
     "BTC_PRE_TARGET_PROTECTION_TRIGGER_R",
     "BTC_PRE_TARGET_PROTECTION_EXIT_SLIPPAGE_BPS",
     "BTC_PRE_TARGET_FIRST_CLOSE_SLOTS",
+    "BTC_HOLDING_COMPARISON_FRACTION",
 )
 
 
@@ -18,7 +19,13 @@ def decision_protection_options(environment):
     raw = environment.get("BTC_PRE_TARGET_FIRST_CLOSE_SLOTS") or "0"
     if raw not in {str(n) for n in range(7)}:
         raise ValueError("invalid_pre_target_first_close_slots")
+    # Invalid optional advice must not prevent the normal protection cycle.
+    try:
+        fraction = float(environment.get("BTC_HOLDING_COMPARISON_FRACTION") or 0)
+    except (TypeError, ValueError, OverflowError):
+        fraction = 0
     return dict(
+        holding_comparison_fraction=fraction if 0 < fraction < 1 else None,
         first_close_slots=int(raw),
         opposed_entry_room_ratio=configured_room_ratio(environment.get(SETTING_KEYS[0])),
         pre_target_protection=settings(environment),

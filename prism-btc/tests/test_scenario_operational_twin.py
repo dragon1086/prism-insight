@@ -16,7 +16,7 @@ from tests.test_scenario_replay import inputs
 
 
 def observed_settings():
-    return dict(zip(SETTING_KEYS, ("1", "0.9", "5", "2"), strict=True))
+    return dict(zip(SETTING_KEYS, ("1", "0.9", "5", "2", None), strict=True))
 
 
 def test_twin_contract_uses_live_arguments_and_rejects_implicit_settings():
@@ -27,6 +27,10 @@ def test_twin_contract_uses_live_arguments_and_rejects_implicit_settings():
     with pytest.raises(ValueError, match="explicit_demo_replay_settings"):
         contract_for(*args, policy_profile=OPERATIONAL_REPLAY_PROFILE,
                      demo_settings=dict(observed_settings(), secret="disallowed"))
+    incomplete = observed_settings()
+    incomplete.pop("BTC_HOLDING_COMPARISON_FRACTION")
+    with pytest.raises(ValueError, match="explicit_demo_replay_settings"):
+        contract_for(*args, policy_profile=OPERATIONAL_REPLAY_PROFILE, demo_settings=incomplete)
     contract = contract_for(*args, policy_profile=OPERATIONAL_REPLAY_PROFILE, demo_settings=observed_settings())
     assert contract["runtime_flags"] == runtime_flags(
         calculated_review=True, entry_contract_enabled=True, convergence_entry_enabled=True)

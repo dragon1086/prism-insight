@@ -608,6 +608,7 @@ def _receipt_model_view(receipt):
 def _base_model_payload(snapshot, context, response_contract, *, calculated_candidates=None, prepared_plans=None):
     model_context = deepcopy(context)
     model_context.pop('seen_action_ids', None)
+    model_context.pop('holding_comparison_fraction', None)
     model_context.pop('entry_goal_source', None)
     model_context.pop('entry_goal_decision_slot', None)
     model_context.pop('explanation_source', None)
@@ -1097,6 +1098,14 @@ def research_review(snapshot, context, response_contract, *, generate, record,
                         "The nearby extreme is a possible reaction, and its cost-aware target has limited room. "
                         "Assess current follow-through, an existing passive entry alternative, or WAIT. "
                         "These prices do not change the plan, available actions, or authorization."))
+            if len(_encoded(augmented).encode()) <= 100_000:
+                payload = augmented
+    if (frozen_context.get('holding_comparison_fraction') is not None
+            and draft_schema['properties']['candidates']['maxItems'] > 0 and not wait_only):
+        from live.scenario_holding_choices import holding_choices
+        comparison = holding_choices(frozen_context)
+        if comparison:
+            augmented = dict(payload, holding_choices=comparison)
             if len(_encoded(augmented).encode()) <= 100_000:
                 payload = augmented
     draft = call("candidate", draft_prompt, payload, draft_schema)
