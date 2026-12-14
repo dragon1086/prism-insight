@@ -36,6 +36,7 @@ if str(ROOT) not in sys.path:
 
 from prism_core.micro_split_live import record as micro_split_record  # noqa: E402
 from prism_core.micro_split_live import weighted_entry  # noqa: E402
+from prism_core.account_slots import STAMP as SLOT_STAMP, kr_slots  # noqa: E402
 from prism_core.slot_weight import slot_fraction  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -229,6 +230,9 @@ def _build_trade(market, row, closed, max_slots) -> Trade | None:
     ret = float(row["profit_rate"]) if closed else (last / entry - 1) * 100
     highest = scenario.get("highest_price")
     reentry = scenario.get("reentry")
+    stamped = scenario.get(SLOT_STAMP)   # a row bought while KR_ACCOUNT_SLOTS was on is one slot of that count
+    if isinstance(stamped, int) and not isinstance(stamped, bool) and stamped > 0:
+        max_slots = stamped
     return Trade(
         market=market, ticker=str(row["ticker"]), name=str(row["company_name"] or row["ticker"]),
         buy_date=_day(row["buy_date"]), sell_date=_day(row["sell_date"]) if closed else None,
@@ -341,7 +345,8 @@ def _price_needs(trades, watch, hints, cutoff):
 
 
 def analyze(conn, market, as_of, weeks, fetcher, max_calls) -> Analysis:
-    result = Analysis(market=market, as_of=as_of, weeks=weeks)
+    result = Analysis(market=market, as_of=as_of, weeks=weeks,
+                      max_slots=kr_slots().money if str(market).upper() == "KR" else BOOK_SLOTS)
     if conn.execute(TABLE_EXISTS, (HOLDINGS_TABLE[market],)).fetchone() is None:
         result.notes.append(f"{market} 보유 테이블이 없어 이 시장은 건너뜁니다.")
         return result
@@ -439,7 +444,7 @@ def section_summary(a: Analysis) -> str:
     losses = [t for t in closed if t.ret < 0]
     stops = [t for t in losses if t.exit_kind == "stop"]
     holding = [t for t in a.trades if t.is_open]
-    used = sum(t.fraction for t in holding)
+    used = sum(t.fraction if t.max_slots == a.max_slots else t.fraction * a.max_slots / t.max_slots for t in holding)
     lines = ["1) 이번 주 요약",
              f"- 신규 진입 {len(opened)}건, 청산 {len(closed)}건(손실 청산 {len(losses)}건, 그중 손절 규칙 {len(stops)}건)입니다."]
     if closed:

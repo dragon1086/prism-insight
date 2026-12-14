@@ -453,7 +453,8 @@ def compute_fractional_sell_quantity(total_quantity: int, remaining_rows: int) -
 MIN_HOLDINGS_FOR_RATIO_CHECK = 4
 
 
-def check_sector_diversity(cursor, sector: str, max_same_sector: int, concentration_ratio: float, account_key: str | None = None) -> bool:
+def check_sector_diversity(cursor, sector: str, max_same_sector: int, concentration_ratio: float, account_key: str | None = None,
+                           min_holdings: int = MIN_HOLDINGS_FOR_RATIO_CHECK) -> bool:
     """
     Check for over-concentration in same sector.
 
@@ -509,7 +510,7 @@ def check_sector_diversity(cursor, sector: str, max_same_sector: int, concentrat
             )
             return False
 
-        if len(sectors) >= MIN_HOLDINGS_FOR_RATIO_CHECK and \
+        if len(sectors) >= min_holdings and \
            same_sector_count / len(sectors) >= concentration_ratio:
             logger.warning(
                 f"Sector '{sector}' ratio cap reached: "

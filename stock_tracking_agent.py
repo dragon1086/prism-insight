@@ -322,6 +322,24 @@ def _micro_split_gate_score(scenario):
         return None
 
 
+def _account_slots_of(agent):
+    """prism_core.account_slots.Slots while KR_ACCOUNT_SLOTS is on, else None (also for test doubles)."""
+    return getattr(agent, "account_slots", None)
+
+
+def _row_limit(agent) -> int:
+    """Row limit outside the bull money-slot mode: MAX_SLOTS, or the count base while KR_ACCOUNT_SLOTS is on."""
+    slots = _account_slots_of(agent)
+    return slots.count if slots else agent.max_slots
+
+
+def _sector_ratio_min_holdings(agent) -> int:
+    """Holdings from which the one-sector share cap applies (4, or 4 x count base // 10)."""
+    from tracking.helpers import MIN_HOLDINGS_FOR_RATIO_CHECK
+    slots = _account_slots_of(agent)
+    return slots.sector[1] if slots else MIN_HOLDINGS_FOR_RATIO_CHECK
+
+
 class StockTrackingAgent:
     """Stock Tracking and Trading Agent"""
 
@@ -329,6 +347,7 @@ class StockTrackingAgent:
     MAX_SLOTS = 10  # Maximum number of stocks to hold
     MAX_SAME_SECTOR = 3  # Maximum holdings in same sector
     SECTOR_CONCENTRATION_RATIO = 0.3  # Sector concentration limit ratio
+    account_slots = None  # prism_core.account_slots.Slots while KR_ACCOUNT_SLOTS is on (set in __init__)
 
     # Investment period constants
     PERIOD_SHORT = "short_term"  # Within 1 month
@@ -363,6 +382,10 @@ class StockTrackingAgent:
             if mcp_settings_factory is not None else None
         )
         self.max_slots = self.MAX_SLOTS
+        from prism_core import account_slots as _account_slots
+        _slots = _account_slots.kr_slots()
+        if _slots != _account_slots.DEFAULT:  # KR_ACCOUNT_SLOTS on: money slots, count base and their derived caps
+            self.account_slots, self.max_slots, self.MAX_SAME_SECTOR = _slots, _slots.money, _slots.sector[0]
         self.message_queue = []  # For storing Telegram messages
         self._msg_types = []  # msg_type for each message in queue
         self._msg_effect_ids = []  # durable effect id for each queued message
@@ -737,7 +760,7 @@ class StockTrackingAgent:
         from prism_core.micro_split_live import rows_full
         return rows_full(current_slots, self.max_slots, market="KR",
                          regime=(scenario or {}).get("_deterministic_market_regime"),
-                         scenarios=self._holding_scenarios)
+                         scenarios=self._holding_scenarios, slots=_account_slots_of(self))
 
     def _row_cap_now(self) -> int:
         """Row limit to show in the BUY prompt and portfolio message (16 in money mode, else MAX_SLOTS)."""
@@ -746,6 +769,9 @@ class StockTrackingAgent:
             regime = self._stamp_scenario_market_regime({}).get("_deterministic_market_regime")
         except Exception:  # noqa: BLE001 - display only
             regime = None
+        slots = _account_slots_of(self)
+        if slots:
+            return row_cap("KR", regime, slots.count, slots.row_cap)
         return row_cap("KR", regime, self.max_slots)
 
     def _weighted_slots_if_capped(self, current_slots: int, slot_limit) -> float:
@@ -754,11 +780,13 @@ class StockTrackingAgent:
         Each row weighs at most 1 slot (prism_core.slot_weight), so weighted usage never exceeds the
         row count and a count below the cap needs no read. A failed read keeps the row count (the
         previous, stricter comparison)."""
-        if current_slots < slot_limit:
+        # KR_ACCOUNT_SLOTS on: a row bought under another slot count can weigh more than 1, so always read
+        if current_slots < slot_limit and not getattr(self, "account_slots", None):
             return float(current_slots)
         try:
             from prism_core.micro_split_live import used_slots
-            return float(used_slots(self._holding_scenarios()))
+            return float(used_slots(self._holding_scenarios(),
+                                    self.max_slots if getattr(self, "account_slots", None) else None))
         except Exception as error:  # noqa: BLE001 - fall back to the row count
             logger.warning("[PORTFOLIO_CAP] weighted usage read failed (%s); using row count",
                            type(error).__name__)
@@ -773,14 +801,13 @@ class StockTrackingAgent:
             return ""
         try:
             from prism_core.sector_names import sectors_overlap
-            from tracking.helpers import MIN_HOLDINGS_FOR_RATIO_CHECK
             # The regime the final gate reads: the scenario stamp (trigger-batch regime, then the live one).
             regime = self._stamp_scenario_market_regime({}).get("_deterministic_market_regime")
             allowed = await self._check_sector_diversity(sector) if sector else None
             return buy_risk_facts.collect(
                 self, ticker, market="KR", language=self.language, regime=regime, trend_facts=trend_facts,
                 sector=sector, holding_scenarios=[h.get("scenario") for h in holdings], sector_allowed=allowed,
-                same_sector=sectors_overlap, ratio_min_holdings=MIN_HOLDINGS_FOR_RATIO_CHECK)
+                same_sector=sectors_overlap, ratio_min_holdings=_sector_ratio_min_holdings(self))
         except Exception as error:  # noqa: BLE001 - optional input must never fail a BUY decision
             logger.warning("[BUY_RISK_FACTS][KR] %s unavailable: %s", ticker, type(error).__name__)
             return ""
@@ -806,7 +833,8 @@ class StockTrackingAgent:
         account_key, _ = self._account_scope()
         return check_sector_diversity(
             self.cursor, sector,
-            self.MAX_SAME_SECTOR, self.SECTOR_CONCENTRATION_RATIO, account_key=account_key
+            self.MAX_SAME_SECTOR, self.SECTOR_CONCENTRATION_RATIO, account_key=account_key,
+            **({"min_holdings": _sector_ratio_min_holdings(self)} if _account_slots_of(self) else {})
         )
 
     def _get_db_lock(self) -> asyncio.Lock:
@@ -1256,7 +1284,8 @@ class StockTrackingAgent:
 
             # Portfolio info string (2026-10-19: slot-weighted usage is what max_portfolio_size is compared with)
             from prism_core.micro_split_live import usage_line
-            _usage = usage_line(current_slots, [h.get("scenario") for h in holdings], self.max_slots, self.language)
+            _usage = usage_line(current_slots, [h.get("scenario") for h in holdings], self.max_slots, self.language,
+                                money=self.max_slots if _account_slots_of(self) else None)
             portfolio_info = f"""
             Current holdings: {current_slots}/{self._row_cap_now()}
             {_usage}
@@ -2008,6 +2037,9 @@ class StockTrackingAgent:
         )
         scenario = dict(scenario)
         scenario.setdefault("_decision_id", source_decision_id)
+        if _account_slots_of(self):  # the row remembers the slot count it is sized under
+            from prism_core.account_slots import stamp
+            stamp(scenario, self.max_slots)
         try:
             slots_before = int(
                 self.conn.execute(
@@ -2821,12 +2853,18 @@ class StockTrackingAgent:
 
             # Check market-based maximum portfolio size
             max_portfolio_size = scenario.get('max_portfolio_size', self.max_slots)
+            _ai_answered = 'max_portfolio_size' in scenario
             # Convert to int if stored as string
             if isinstance(max_portfolio_size, str):
                 try:
                     max_portfolio_size = int(max_portfolio_size)
                 except (ValueError, TypeError):
                     max_portfolio_size = self.max_slots
+                    _ai_answered = False
+            if _account_slots_of(self) and _ai_answered:
+                # The AI answers on the 10-slot scale (6~10); the stored answer and the prompt stay as they are.
+                from prism_core.account_slots import ai_cap
+                max_portfolio_size = ai_cap(max_portfolio_size, self.max_slots)
             # 2026-10-19: the AI cap is compared with slot-weighted usage (legacy rows = 1), not row count.
             _weighted = self._weighted_slots_if_capped(current_slots, max_portfolio_size)
             if _weighted >= max_portfolio_size:
@@ -2838,6 +2876,10 @@ class StockTrackingAgent:
                                                      price=current_price, decision_id=scenario.get("_decision_id"),
                                                      limit="AI_CAP")
                 return LegacyPositionWriteResult(False, None)
+
+            if _account_slots_of(self):  # the row remembers the slot count it is sized under
+                from prism_core.account_slots import stamp
+                stamp(scenario, self.max_slots)
 
             # Current time
             now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -4358,7 +4400,8 @@ class StockTrackingAgent:
             # 1. Portfolio summary
             message += f"🔸 현재 보유: {len(holdings) if holdings else 0}/{self._row_cap_now()}개\n"
             from prism_core.micro_split_live import allocation_line, used_slots
-            _used = used_slots([h.get("scenario") for h in holdings or []])
+            _used = used_slots([h.get("scenario") for h in holdings or []],
+                               self.max_slots if _account_slots_of(self) else None)
             from prism_core.runner_hold import local_today as runner_local_today
             from prism_core.runner_hold import message_line as runner_message_line
             from prism_core.reentry_v3_live import holding_tag as reentry_holding_tag
@@ -4771,7 +4814,7 @@ class StockTrackingAgent:
                         if effects is not None:
                             if await self._is_ticker_in_holdings(ticker):
                                 raise EffectsFailure("Unexpected existing strategy slot at entry boundary")
-                            if await self._get_current_slots_count() >= self.max_slots:
+                            if await self._get_current_slots_count() >= _row_limit(self):
                                 raise EffectsFailure("Strategy slot capacity changed at entry boundary")
                             applied = effects.record_entry(ticker=ticker, company_name=company_name,
                                 price=current_price, scenario=scenario, is_add=False)

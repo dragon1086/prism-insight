@@ -28,6 +28,8 @@ def sector_cap_note(agent, table: str, sector: str, *, same_sector=None) -> str:
     try:
         cursor = agent.cursor
         max_same, ratio = agent.MAX_SAME_SECTOR, agent.SECTOR_CONCENTRATION_RATIO
+        slots = getattr(agent, "account_slots", None)  # KR with KR_ACCOUNT_SLOTS on, else None
+        min_holdings = slots.sector[1] if slots else MIN_HOLDINGS_FOR_RATIO_CHECK
         account_key = agent._account_scope()[0]
         if account_key:
             cursor.execute(f"SELECT scenario FROM {table} WHERE account_key = ?", (account_key,))  # nosec B608  # nosemgrep
@@ -48,7 +50,7 @@ def sector_cap_note(agent, table: str, sector: str, *, same_sector=None) -> str:
         return ""
     if same >= max_same:
         return f"{sector} {same}종목 보유, 업종당 {max_same}종목 한도"
-    if total >= MIN_HOLDINGS_FOR_RATIO_CHECK and same / total >= ratio:
+    if total >= min_holdings and same / total >= ratio:
         return f"{sector} {same}/{total}종목({same / total * 100:.0f}%) 보유, 한 업종 {ratio * 100:.0f}% 한도"
     return ""
 
