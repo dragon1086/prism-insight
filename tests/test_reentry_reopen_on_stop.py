@@ -2,7 +2,6 @@
 import json
 import sqlite3
 
-import pytest
 import test_reentry_nh52 as N
 
 from prism_core import reentry_campaign as C
@@ -14,7 +13,7 @@ SCENARIO = json.dumps({"trading_scenarios": {"key_levels": {k: str(v) for k, v i
 
 def _two_stops(tmp_path, monkeypatch, skips=False):
     """N._runtime (stop-out on bar 260) plus a second stop-out of the same ticker on bar 265, inside the first watch."""
-    bars, root, sent, run, quote, executor = N._runtime(tmp_path, monkeypatch, "strong_bull")
+    bars, root, _, run, quote, executor = N._runtime(tmp_path, monkeypatch, "strong_bull")
     conn = sqlite3.connect(tmp_path / "t.sqlite")
     conn.execute("INSERT INTO trading_history VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                  ("acct", "000001", "YC", bars[262]["date"] + " 10:00:00", 112.5, bars[265]["date"] + " 14:00:00",
@@ -80,7 +79,7 @@ def test_a_us_only_value_leaves_kr_unchanged_and_us_rules_never_reopen(tmp_path,
     monkeypatch.setenv("REENTRY_V3_REOPEN_ON_STOP_MARKETS", "KR,US")
     assert C.reopens_on_stop("KR", "STOP_EXIT") and not C.reopens_on_stop("US", "STOP_EXIT")
     monkeypatch.setenv("REENTRY_V3_REOPEN_ON_STOP_MARKETS", "US")
-    bars, root, run, _, _ = _two_stops(tmp_path, monkeypatch)
+    _, root, run, _, _ = _two_stops(tmp_path, monkeypatch)
     run(N.SIGNAL - 1)
     assert len(_watches(root)) == 1
 
