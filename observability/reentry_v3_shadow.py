@@ -237,7 +237,11 @@ def advance(state, rows, frames, completed, market, ctx):
             wid = _watch_id(market, row, pin)
             if wid in watches and row.get("decision_id") and not watches[wid]["row"].get("decision_id"):
                 watches[wid]["row"]["decision_id"] = row["decision_id"]   # trace link only; identity unchanged
-            if wid in watches or V2._blocked({k: w for k, w in watches.items() if w.get("rule") == pin}, row):
+            if wid in watches:
+                continue
+            # REENTRY_V3_REOPEN_ON_STOP_MARKETS: an NH52 stop-exit watch is opened per stop, not per ticker.
+            if not (pin is None and C.reopens_on_stop(market, row["source"])) and \
+                    V2._blocked({k: w for k, w in watches.items() if w.get("rule") == pin}, row):
                 continue
             watches[wid] = {"watch_id": wid, "status": "PENDING_ENROLL", "row": row, "market": market,
                             "source": row["source"], "ticker": row["ticker"], "enrolled_at": completed,
