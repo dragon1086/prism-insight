@@ -18,6 +18,7 @@ from prism_core.isolated_strategy_effects import effects_for, EffectsFailure, ob
 import asyncio
 import logging
 import json
+import re
 import os
 import traceback
 
@@ -30,6 +31,7 @@ from cores.llm.openai_responses_llm import OpenAIResponsesLLM as OpenAIAugmented
 from cores.agents.trading_agents import create_sell_decision_agent
 from cores.utils import parse_llm_json
 from cores.oneil_fallback import entry_regime_of
+from regime_display import regime_label
 from prism_core.sell_regime_context import kr_live_regime_block
 from prism_core.execution_service import ExecutionService, OrderOutcomeUnknown
 from prism_core.order_intents import OrderIntent
@@ -78,6 +80,28 @@ def _resolve_trading_analysis_concurrency() -> int:
 
 TRADING_ANALYSIS_CONCURRENCY = _resolve_trading_analysis_concurrency()
 
+
+
+_GATE_PREFIX = "fresh BUY quote gate:"
+_HIGH52_MSG = re.compile(r"price is ([\d.]+)% of the 52-week high \(< (\d+)%\) in (\w+)")
+
+
+def fresh_quote_block_reason_ko(error: Exception) -> str:
+    """Korean reason for a pre-order block: a gate hit on a good quote reads differently from a failed lookup."""
+    text = str(error)
+    if not text.startswith(_GATE_PREFIX):
+        return "분석 후 최신 가격을 다시 조회하는 과정에서 가격을 받지 못했거나 값이 올바르지 않았습니다."
+    reasons = []
+    for part in text[len(_GATE_PREFIX):].split(";"):
+        part = part.strip()
+        m = _HIGH52_MSG.fullmatch(part)
+        if m:
+            part = (f"현재가가 52주 최고가의 {m.group(1)}%로, {regime_label(m.group(3), code=False)}에서는 "
+                    f"{m.group(2)}% 이상이어야 새로 삽니다")
+        if part:
+            reasons.append(part)
+    return ("최신 가격은 정상으로 받았지만 그 가격으로 다시 확인한 매수 관문에 걸렸습니다: "
+            + ("; ".join(reasons) or "사유 미기록") + ".")
 
 class EnhancedStockTrackingAgent(StockTrackingAgent):
     """Enhanced stock tracking and trading agent"""
@@ -918,8 +942,7 @@ class EnhancedStockTrackingAgent(StockTrackingAgent):
                 f"⚠️ 매수 보류: {company_name}({ticker})\n\n"
                 f"매수 Score: {buy_score}점 (최소 기준: {min_score}점)\n"
                 "최종 결과: 매수 보류 — 주문하지 않았습니다.\n\n"
-                "분석 후 최신 가격을 확인하는 과정에서 가격 조회 또는 "
-                "매수 조건 재검증을 통과하지 못했습니다. "
+                f"{fresh_quote_block_reason_ko(quote_error)} "
                 "분석 의견과 별개로 안전 검증에 따라 진입을 차단했습니다."
             )
             self._msg_types.append("analysis")
