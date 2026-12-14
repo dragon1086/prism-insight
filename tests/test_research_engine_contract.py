@@ -162,6 +162,21 @@ def test_sustained_bear_buy_20261212(monkeypatch):
     assert '"sustained_bear_buy"' in (ROOT / "cores" / "buy_gate.py").read_text(encoding="utf-8"), WHY
 
 
+def test_reentry_reopen_on_stop_switch(monkeypatch):
+    """Production default: one stop-exit watch per ticker at a time (a stop inside a live watch opens none). The
+    switch REENTRY_V3_REOPEN_ON_STOP_MARKETS opens an NH52 watch per stop exit; flipping its default means the
+    engine baseline (a watch per parent stop, 3 tries each) has to move with it."""
+    monkeypatch.delenv("REENTRY_V3_REOPEN_ON_STOP_MARKETS", raising=False)
+    monkeypatch.delenv("REENTRY_V3_NH52_LIVE_MARKETS", raising=False)
+    monkeypatch.delenv("REENTRY_V3_MA20R_LIVE_MARKETS", raising=False)
+    assert reentry_campaign.reopen_on_stop_markets() == set(), WHY
+    assert not reentry_campaign.reopens_on_stop("KR", "STOP_EXIT"), WHY
+    monkeypatch.setenv("REENTRY_V3_REOPEN_ON_STOP_MARKETS", "KR,US")
+    assert reentry_campaign.reopens_on_stop("KR", "STOP_EXIT"), WHY
+    assert not reentry_campaign.reopens_on_stop("KR", "LOCATION_SKIP"), WHY          # held-off watches keep the dedupe
+    assert not reentry_campaign.reopens_on_stop("US", "STOP_EXIT"), WHY              # only where NH52 is the stop-exit rule
+
+
 def test_us_reentry_nh52_add_20261209(monkeypatch):
     """US stop exits keep MA20R and add a watch pinned to the 52-week new-high rule (bull session before, 120 sessions,
     3 tries, stop 7 %, half first size, no early-bull rest); on one ticker and session MA20R goes first (engine twin:

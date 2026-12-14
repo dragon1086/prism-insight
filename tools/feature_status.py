@@ -439,6 +439,8 @@ FEATURES = [
      _decide_reentry_switch("REENTRY_V3_NH52_LIVE_MARKETS", "KR")),
     ("reentry_nh52_add", "손절 종목 52주 신고가 재진입 추가 (US, 20일선 회복과 함께, 강세 다음 날만)",
      _decide_reentry_switch("REENTRY_V3_NH52_ADD_MARKETS", "US")),
+    ("reentry_reopen_on_stop", "손절마다 52주 신고가 재진입 감시 새로 열기 (앞선 감시가 살아 있어도)",
+     _decide_reentry_switch("REENTRY_V3_REOPEN_ON_STOP_MARKETS", "")),
     ("vision_pipeline",  "비전 배관·렌더QA (S1/S2)",                  _decide_vision_pipeline),
     ("vision_buy_qa",    "비전 매수 품질검사 (S3/S3.5)",               _decide_vision_buy_qa),
     ("vision_publish",   "비전 이미지 발행 (S6)",                     _decide_vision_publish),
