@@ -6,7 +6,9 @@ Off unless CORE_HOLD_LIVE_ENABLED=true (one switch, one rollback). User approval
 Stages of a real holding (all on completed daily bars, written after the close by the daily
 observer tools/run_core_hold_observer.py; e1 = the first buy fill, entry session = 1):
 - before proof: today's rules unchanged (trailing stop, runner rule R5, hard stop, AI review);
-- PROVEN: the first close with session >= 20, close >= 1.15 x e1 and close > MA50 > MA200. From the next
+- PROVEN: the first close with session >= 20, close >= 1.15 x e1 and close > MA50 > MA200 (the session count
+  and gain come from prove_point(market): CORE_HOLD_PROVE_BY_MARKET, e.g. "KR=20:0.10,US=30:0.20", overrides
+  them for new proofs only; a holding already PROVEN or CORE is not judged again). From the next
   session the trailing stop, R5 (MA20 / relative weakness), the loss-side MA50 exit, AI discretionary
   sells and AI stop changes are off. Sells: two consecutive closes below MA50 -> sold the next session
   (the trend-exit loop and the batch act on the pending exit), or the price at e1 (stop_loss = e1, the
@@ -72,6 +74,27 @@ def cap(market):
                 _LOG.warning("CORE_HOLD_CAP_BY_MARKET has a non-integer seat count for %s; using %s", market, C.CAP)
                 return C.CAP
     return C.CAP
+
+
+def prove_point(market):
+    """(sessions, gain) a new proof needs in the market: CORE_HOLD_PROVE_BY_MARKET (e.g. "KR=20:0.10,US=30:0.20"),
+    else (PROVE_SESSIONS, PROVE_GAIN).
+
+    An entry that is not sessions >= 1 and 0 < gain < 1 falls back to the default (never a guess)."""
+    default = (PROVE_SESSIONS, PROVE_GAIN)
+    for part in os.getenv("CORE_HOLD_PROVE_BY_MARKET", "").split(","):
+        name, _, value = part.partition("=")
+        if name.strip().upper() == str(market).upper():
+            sessions, _, gain = value.partition(":")
+            try:
+                point = int(sessions), float(gain)
+            except ValueError:
+                point = None
+            if point and point[0] >= 1 and 0 < point[1] < 1:
+                return point
+            _LOG.warning("CORE_HOLD_PROVE_BY_MARKET has an invalid sessions:gain for %s; using %s", market, default)
+            return default
+    return default
 
 
 def _load(scenario):
@@ -145,14 +168,17 @@ def stop_target(bars, first_entry):
     return (max(first, low) if armed else first), facts
 
 
-def proof(bars, index, *, first, entry_session):
-    """The proof conditions on bar ``index``: True/False, None when unknown (never a proof)."""
+def proof(bars, index, *, first, entry_session, market=None):
+    """The proof conditions on bar ``index``: True/False, None when unknown (never a proof).
+
+    ``market`` selects prove_point(market); None uses the defaults."""
     closes = C.closes_of(bars)
     close, m50, m200 = closes[index], C.ma(closes, index, 50), C.ma(closes, index, 200)
     sessions = C.session_number(bars, index, entry_session)
     if None in (close, m50, m200, sessions) or not first:
         return None
-    return sessions >= PROVE_SESSIONS and close >= first * (1 + PROVE_GAIN) and close > m50 > m200
+    need_sessions, need_gain = prove_point(market)
+    return sessions >= need_sessions and close >= first * (1 + need_gain) and close > m50 > m200
 
 
 def two_closes_below_ma50(bars, *, after):
@@ -193,11 +219,14 @@ def _proven_prompt(stock, block, *, market, language):
     first = C._num(block.get("entry_first"))
     last = block.get("last") or {}
     gain = f"{(price / first - 1) * 100:+.1f}%" if price and first else ("unknown" if en else "미확인")
+    met = block.get("prove") or {}                           # a block without it was proven on the defaults
+    need_sessions = met.get("sessions", PROVE_SESSIONS)
+    need_gain = f"{met.get('gain', PROVE_GAIN) * 100:g}"
     if en:
         return (
             "\n\n### Staged-trust rule (takes precedence for this holding)\n"
-            f"This holding proved itself on {block.get('proven_on')}: at least 20 sessions after the entry, a completed "
-            "close 15% or more above the first buy, close above the 50-day MA above the 200-day MA. PRISM now gives it "
+            f"This holding proved itself on {block.get('proven_on')}: at least {need_sessions} sessions after the entry, a completed "
+            f"close {need_gain}% or more above the first buy, close above the 50-day MA above the 200-day MA. PRISM now gives it "
             "room to become a long winner instead of trailing it out on a pullback; at 40+ sessions and +30% it can be "
             "promoted to a core long-term holding.\n"
             f"- Facts: current price {_money(price, market, en)} ({gain} vs the first buy {_money(first, market, en)}), "
@@ -219,8 +248,8 @@ def _proven_prompt(stock, block, *, market, language):
             "unchanged' is replaced by this rule for this holding.\n")
     return (
         "\n\n### 단계적 신뢰 규칙 (이 종목에 우선 적용)\n"
-        f"이 종목은 {block.get('proven_on')}에 검증을 통과했습니다. 매수 후 20거래일 이상, 확정 종가가 최초 매수가 대비 "
-        "+15% 이상, 종가가 200일선 위의 50일선 위에 있는 조건을 모두 충족했습니다. PRISM은 이제 눌림에 trailing stop으로 "
+        f"이 종목은 {block.get('proven_on')}에 검증을 통과했습니다. 매수 후 {need_sessions}거래일 이상, 확정 종가가 최초 매수가 대비 "
+        f"+{need_gain}% 이상, 종가가 200일선 위의 50일선 위에 있는 조건을 모두 충족했습니다. PRISM은 이제 눌림에 trailing stop으로 "
         "털지 않고 크게 갈 여지를 줍니다. 40거래일 이상·+30%가 되면 장기 보유 종목으로 승격될 수 있습니다.\n"
         f"- 현재 사실: 현재가 {_money(price, market, en)}(최초 매수가 {_money(first, market, en)} 대비 {gain}), 직전 확정 "
         f"종가 기준 50일선 {_money(last.get('ma50'), market, en)}({last.get('date') or '미확인'}), 손절가 "
@@ -393,9 +422,11 @@ def apply_live(conn, market, bars_by_key, *, regimes=None, now=None, alert=None)
         row, bars, i = s["row"], s["bars"], s["i"]
         closes = C.closes_of(bars)
         last = {"date": bars[i]["date"], "close": closes[i], "ma50": C.ma(closes, i, 50), "ma200": C.ma(closes, i, 200)}
-        if s["block"] is None and proof(bars, i, first=s["first"], entry_session=s["session"]):
+        if s["block"] is None and proof(bars, i, first=s["first"], entry_session=s["session"], market=market):
+            need_sessions, need_gain = prove_point(market)   # stored: the prompt states what this proof met
             block = {"version": LIVE_VERSION, "status": PROVEN, "proven_on": bars[i]["date"],
-                     "proven_at": now.isoformat(), "entry_first": s["first"], "contract": C.VERSION, "last": last}
+                     "proven_at": now.isoformat(), "entry_first": s["first"], "contract": C.VERSION, "last": last,
+                     "prove": {"sessions": need_sessions, "gain": need_gain}}
             written = _write(conn, market, row["id"], _set_new(block, s["first"]))
             if written:
                 s["block"] = written[1]

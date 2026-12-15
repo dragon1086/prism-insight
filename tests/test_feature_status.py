@@ -339,7 +339,7 @@ def test_json_output_contains_all_features(capsys):
 
     expected_ids = {"oauth_llm", "loop_a", "loop_b", "loop_c", "micro_split_shadow", "oneil_watchlist_shadow", "oneil_watchlist_kr_shadow", "third_slot_shadow", "position_pending_kr",
                     "narrow_bull_first_buy", "extended_bull_first_buy", "bear_rally_first_buy", "sustained_bear_buy", "leader_first_buy", "long_bear_first_buy",
-                    "reentry_nh52", "reentry_nh52_add", "reentry_reopen_on_stop", "vision_pipeline", "vision_buy_qa", "vision_publish"}
+                    "reentry_nh52", "reentry_nh52_add", "reentry_reopen_on_stop", "core_hold_prove", "vision_pipeline", "vision_buy_qa", "vision_publish"}
     assert expected_ids == set(data.keys())
     assert data["oauth_llm"]["state"] == "LIVE"
     assert data["loop_a"]["state"] == "LIVE"
@@ -351,7 +351,7 @@ def test_json_output_contains_all_features(capsys):
 def test_empty_env_and_crontab_does_not_raise():
     """evaluate_all must never raise even with completely empty inputs."""
     results = fs.evaluate_all(env={}, crontab="")
-    assert len(results) == 21  # one entry per feature
+    assert len(results) == 22  # one entry per feature
 
 
 def test_first_buy_pause_switches_default_live_and_empty_is_off():
@@ -370,6 +370,15 @@ def test_first_buy_pause_switches_default_live_and_empty_is_off():
     assert by_id({"BUY_GATE_BEAR_RALLY_MARKETS": ""}, "")["bear_rally_first_buy"] == "OFF"
     assert live["sustained_bear_buy"] == "LIVE"
     assert by_id({"BUY_GATE_SUSTAINED_BEAR_MARKETS": ""}, "")["sustained_bear_buy"] == "OFF"
+
+
+def test_core_hold_prove_line_shows_the_switch_or_the_default():
+    row = lambda env: _results_by_id(fs.evaluate_all(env=env, crontab=""))["core_hold_prove"]  # noqa: E731
+    assert row({})["state"] == "OFF" and "기본 20거래일·+15%" in row({})["evidence"]
+    default = row({"CORE_HOLD_LIVE_ENABLED": "true"})
+    assert default["state"] == "LIVE" and "기본 20거래일·+15%" in default["evidence"]
+    switched = row({"CORE_HOLD_LIVE_ENABLED": "true", "CORE_HOLD_PROVE_BY_MARKET": "KR=20:0.10,US=30:0.20"})
+    assert switched["state"] == "LIVE" and switched["evidence"] == "CORE_HOLD_PROVE_BY_MARKET=KR=20:0.10,US=30:0.20"
 
 
 def test_position_pending_kr_reports_off_by_default_and_live_when_enabled():
