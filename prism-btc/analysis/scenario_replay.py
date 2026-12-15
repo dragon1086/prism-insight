@@ -698,6 +698,12 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
     if protection_options.get("pre_target_protection") is not None:
         mark_history = market.completed_mark_bar
         mark_history(bundle["start_ms"]//1_800_000*1_800_000)
+    # Seed the exchange from exactly the last closed minute. The index may
+    # store milliseconds, microseconds or nanoseconds.
+    previous = pd.Timestamp(bundle["start_ms"] - 60000, unit="ms", tz="UTC")
+    if previous not in market.source.index:
+        raise ValueError("replay_previous_minute_volume_missing")
+    prior = market.source.loc[previous]
     output=Path(output).resolve()
     if output.exists():raise ValueError("never_overwrite_replay")
     if any(p in output.parts for p in ("state","logs","trading")):
@@ -712,7 +718,6 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
     from live import tracking
     tracking.ensure_schema(conn)
     write_control(conn,{"version":1,"state":"active","main_uid":"42"})
-    prior=market.source[market.source.index.view('i8')//1_000_000+60000<=bundle["start_ms"]].iloc[-1]
     cost=contract["costs"]
     session=OfflineBybitSession(initial_equity=initial_equity,start_ms=bundle["start_ms"]-1,price=float(prior.close),
         funding_events=bundle["funding"],config=Config(path=path,**cost),mark_history=mark_history)

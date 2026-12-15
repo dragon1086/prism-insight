@@ -71,6 +71,8 @@ class ExitContext:
         amount = qty * close * funding_rate * sign for the sign-aware path, or
         amount = qty * close * funding_rate for the fallback path.
     funding_sign_aware: selects the funding formula (see above).
+    funding_notional: exposure at settlement, before any fills in this bar.
+        When unavailable, callers retain the legacy quantity/close basis.
     trailing_ma: the TRAILING_TF MA10 value this bar, or None if unavailable
         (insufficient rows / NaN). Injected so core stays pandas-free.
     be_trail_activate_r: BE_TRAIL_ACTIVATE_R constant (passed in, not imported,
@@ -83,6 +85,7 @@ class ExitContext:
     trailing_ma: Optional[float]
     be_trail_activate_r: float
     liq_monitor_frac: float
+    funding_notional: Optional[float] = None
 
 
 # ---------------------------------------------------------------------------
@@ -106,11 +109,9 @@ def evaluate_exits(
 
     # --- 1. Funding every FUNDING_INTERVAL_BARS, attributed to this leg ---
     if ctx.funding_due:
-        if ctx.funding_sign_aware:
-            sign = 1.0 if pos.side == "long" else -1.0
-            amount = pos.qty * bar.close * ctx.funding_rate * sign
-        else:
-            amount = pos.qty * bar.close * ctx.funding_rate
+        basis = ctx.funding_notional if ctx.funding_notional is not None else pos.qty * bar.close
+        sign = -1.0 if ctx.funding_sign_aware and pos.side == "short" else 1.0
+        amount = basis * ctx.funding_rate * sign
         actions.append(ChargeFunding(amount=amount))
 
     # --- 2. Liq-approach: mark breaching 50% of entry→liq gap → forced reduce ---

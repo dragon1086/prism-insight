@@ -410,6 +410,10 @@ jobs:
             prism-btc/tests/test_scenario_boundary_levels.py \
             prism-btc/tests/test_scenario_dataset.py \
             prism-btc/tests/test_scenario_exchange.py \
+            prism-btc/tests/test_scenario_replay_prior_volume.py \
+            prism-btc/tests/test_profitability_gate.py \
+            prism-btc/tests/test_backtest.py \
+            prism-btc/tests/test_core_exits.py \
             prism-btc/tests/test_scenario_replay.py \
             prism-btc/tests/test_scenario_tape.py \
             prism-btc/tests/test_demo.py \
