@@ -1312,6 +1312,48 @@ def row_cap(market, regime, hard_max, cap=MONEY_SLOT_ROW_CAP):
     return cap if money_slot_mode(market, regime) else hard_max
 
 
+def capacity(market, regime, money, count=None, bull_cap=MONEY_SLOT_ROW_CAP):
+    """Display-only account capacity for messages and the dashboard (no gate reads this).
+
+    ``money`` = money slots, ``count`` = row limit outside money mode (None = ``money``), ``bull_cap`` = row
+    limit in money mode; a KR account with KR_ACCOUNT_SLOTS on passes its Slots.count and Slots.row_cap.
+    ``regime`` is None when unknown (an unrecognised label is kept unknown, not guessed)."""
+    from messaging.korean_trading_message import _REGIMES  # labels subscribers already see in trade messages
+    count = money if count is None else count
+    code = str(regime or "").strip().lower()
+    return {"money_slots": money, "max_holdings": row_cap(market, regime, count, bull_cap),
+            "max_holdings_base": count, "max_holdings_bull": row_cap(market, "strong_bull", count, bull_cap),
+            "regime": code if code in _REGIMES else None, "regime_ko": _REGIMES.get(code)}
+
+
+def capacity_message(holding_count, used, cap):
+    """Portfolio-message lines: names held vs the current limit, money slots used, and why the two differ."""
+    now, base, bull, money = cap["max_holdings"], cap["max_holdings_base"], cap["max_holdings_bull"], cap["money_slots"]
+    lines = (f"🔸 현재 보유: {holding_count}종목 (현재 최대 {now}종목)\n"
+             f"🔸 사용 자금: {used:.1f}/{money}칸\n")
+    if base == bull:  # the bull money-slot mode is off for this market: one limit in every regime
+        return lines + f"ℹ️ 자금은 {money}칸으로 나눠 운용하며, 최대 보유 종목 수는 {now}종목입니다.\n"
+    other = f"(강세장에는 {bull}종목)" if now != bull else f"(평소에는 {base}종목)"
+    current = f"현재는 {cap['regime_ko']}이라 최대 {now}종목입니다" if cap["regime_ko"] else f"현재 최대 {now}종목입니다"
+    return lines + (f"ℹ️ 자금은 {money}칸으로 나눠 운용하며, 최대 보유 종목 수는 시장 상황에 따라 달라집니다. "
+                    f"{current}{other}.\n")
+
+
+def dashboard_capacity(market, rows, slots=None):
+    """Capacity fields for the dashboard JSON. ``rows`` = (date, scenario dict) of holdings and analysed
+    candidates; the regime is the newest stamp the buy gate wrote (``_deterministic_market_regime``), with
+    its date, because the dashboard job computes no regime of its own. No stamp = regime unknown.
+    ``slots`` = prism_core.account_slots.kr_slots() for KR; None = the 10-slot default (US)."""
+    from prism_core.account_slots import DEFAULT
+    slots = slots or DEFAULT
+    stamped = [(str(date or ""), s["_deterministic_market_regime"]) for date, s in rows
+               if isinstance(s, dict) and s.get("_deterministic_market_regime")]
+    as_of, regime = max(stamped, default=("", None))
+    cap = capacity(market, regime, slots.money, slots.count, slots.row_cap)
+    cap["regime_as_of"] = as_of[:10] or None
+    return cap
+
+
 def rows_full(rows, hard_max, *, market, regime, scenarios, slots=None):
     """Hard new-entry cap. Below MAX_SLOTS rows nothing changes (each row weighs at most one slot).
     At or above it a new row is allowed only in money mode, under the row cap, with room for one full

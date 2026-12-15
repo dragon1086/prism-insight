@@ -5,8 +5,20 @@ export interface PortfolioSummary {
   total_stocks: number
   total_profit: number
   avg_profit_rate: number
+  /** holdings / current holding-count limit (not money slots) */
   slot_usage: string
   slot_percentage: number
+  /** Money slots the account is split into, and how many are in use */
+  money_slots?: number
+  used_money_slots?: number
+  /** Holding-count limit now, outside a bull market, and in a bull market */
+  max_holdings?: number
+  max_holdings_base?: number
+  max_holdings_bull?: number
+  /** Regime of the newest buy decision (null = unknown) and its date */
+  regime?: string | null
+  regime_ko?: string | null
+  regime_as_of?: string | null
   /** Σ slot allocation (micro-split / pilot rows count by their fraction) */
   allocated_slots?: number
   slot_weighted_profit?: number

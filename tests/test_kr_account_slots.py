@@ -182,3 +182,95 @@ def test_virtual_ledger_sizes_a_stamped_row_by_its_own_slot_count():
     ledger = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ledger)
     assert ledger.SLOT_STAMP == account_slots.STAMP and ledger.SLOTS == account_slots.BASE
+
+
+# Portfolio message / dashboard wording: money slots and the holding-count limit are separate numbers.
+@pytest.mark.parametrize("market, args, regime, expected", [
+    ("KR", (15, ON.count, ON.row_cap), "moderate_bear",
+     "🔸 현재 보유: 0종목 (현재 최대 20종목)\n🔸 사용 자금: 0.0/15칸\n"
+     "ℹ️ 자금은 15칸으로 나눠 운용하며, 최대 보유 종목 수는 시장 상황에 따라 달라집니다. "
+     "현재는 보통 약세장이라 최대 20종목입니다(강세장에는 32종목).\n"),
+    ("KR", (15, ON.count, ON.row_cap), "strong_bull",
+     "🔸 현재 보유: 0종목 (현재 최대 32종목)\n🔸 사용 자금: 0.0/15칸\n"
+     "ℹ️ 자금은 15칸으로 나눠 운용하며, 최대 보유 종목 수는 시장 상황에 따라 달라집니다. "
+     "현재는 강한 강세장이라 최대 32종목입니다(평소에는 20종목).\n"),
+    ("KR", (10,), "sideways",   # switch off = 10 / 10 / 16
+     "🔸 현재 보유: 0종목 (현재 최대 10종목)\n🔸 사용 자금: 0.0/10칸\n"
+     "ℹ️ 자금은 10칸으로 나눠 운용하며, 최대 보유 종목 수는 시장 상황에 따라 달라집니다. "
+     "현재는 횡보장이라 최대 10종목입니다(강세장에는 16종목).\n"),
+    ("US", (10,), "moderate_bull",
+     "🔸 현재 보유: 0종목 (현재 최대 16종목)\n🔸 사용 자금: 0.0/10칸\n"
+     "ℹ️ 자금은 10칸으로 나눠 운용하며, 최대 보유 종목 수는 시장 상황에 따라 달라집니다. "
+     "현재는 보통 강세장이라 최대 16종목입니다(평소에는 10종목).\n"),
+    ("US", (10,), None,         # regime unknown stays unknown
+     "🔸 현재 보유: 0종목 (현재 최대 10종목)\n🔸 사용 자금: 0.0/10칸\n"
+     "ℹ️ 자금은 10칸으로 나눠 운용하며, 최대 보유 종목 수는 시장 상황에 따라 달라집니다. "
+     "현재 최대 10종목입니다(강세장에는 16종목).\n"),
+])
+def test_capacity_message_separates_money_slots_from_the_holding_limit(monkeypatch, market, args, regime, expected):
+    monkeypatch.setenv("BULL_MONEY_SLOT_MARKETS", "KR,US")
+    assert live.capacity_message(0, 0, live.capacity(market, regime, *args)) == expected
+
+
+def test_capacity_message_without_the_bull_mode_states_one_limit(monkeypatch):
+    monkeypatch.delenv("BULL_MONEY_SLOT_MARKETS", raising=False)
+    text = live.capacity_message(3, 2.25, live.capacity("US", "strong_bull", 10))
+    assert text == ("🔸 현재 보유: 3종목 (현재 최대 10종목)\n🔸 사용 자금: 2.2/10칸\n"
+                    "ℹ️ 자금은 10칸으로 나눠 운용하며, 최대 보유 종목 수는 10종목입니다.\n")
+
+
+def test_dashboard_capacity_reads_the_newest_regime_stamp(monkeypatch):
+    monkeypatch.setenv("BULL_MONEY_SLOT_MARKETS", "KR,US")
+    rows = [("2026-12-10 09:30:00", {"_deterministic_market_regime": "strong_bull"}),
+            ("2026-12-14 15:10:00", {"_deterministic_market_regime": "sideways"}), ("2026-12-15 09:30:00", {}), (None, None)]
+    cap = live.dashboard_capacity("KR", rows, ON)
+    assert (cap["money_slots"], cap["max_holdings"], cap["max_holdings_base"], cap["max_holdings_bull"]) == (15, 20, 20, 32)
+    assert (cap["regime"], cap["regime_ko"], cap["regime_as_of"]) == ("sideways", "횡보장", "2026-12-14")
+    cap = live.dashboard_capacity("US", [])
+    assert (cap["money_slots"], cap["max_holdings"], cap["max_holdings_bull"], cap["regime"], cap["regime_as_of"]) == (10, 10, 16, None, None)
+
+
+def test_kr_portfolio_message_reads_slots_and_regime_from_the_agent(monkeypatch):
+    import asyncio
+    from stock_tracking_agent import StockTrackingAgent
+    monkeypatch.setenv("BULL_MONEY_SLOT_MARKETS", "KR")
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE stock_holdings (ticker, company_name, buy_price, current_price, buy_date, scenario,"
+                 " target_price, stop_loss, account_key)")
+    conn.execute("CREATE TABLE trading_history (profit_rate, scenario, account_key)")
+    conn.execute("INSERT INTO stock_holdings VALUES ('005930', '삼성전자', 100, 110, '2026-12-14 10:00:00', ?, 130, 93, 'k')",
+                 (json.dumps({"regime_entry_policy": {"position_fraction": 0.5}, account_slots.STAMP: 15}),))
+    agent = StockTrackingAgent.__new__(StockTrackingAgent)
+    agent.conn, agent.cursor = conn, conn.cursor()
+    agent._account_scope = lambda: ("k", "primary")
+    agent._stamp_scenario_market_regime = lambda scenario: {"_deterministic_market_regime": "sideways"}
+    agent.max_slots, agent.account_slots = ON.money, ON
+    text = asyncio.run(agent.generate_report_summary())
+    assert "🔸 현재 보유: 1종목 (현재 최대 20종목)\n🔸 사용 자금: 0.5/15칸\n" in text
+    assert "현재는 횡보장이라 최대 20종목입니다(강세장에는 32종목)." in text
+    agent.max_slots, agent.account_slots = 10, None      # switch off: 10 / 10 / 16
+    text = asyncio.run(agent.generate_report_summary())
+    assert "(현재 최대 10종목)\n🔸 사용 자금: 0.5/10칸\n" in text and "최대 10종목입니다(강세장에는 16종목)." in text
+
+
+def test_dashboard_summary_reports_money_slots_and_the_holding_limit(monkeypatch):
+    import importlib.util
+    monkeypatch.setenv("BULL_MONEY_SLOT_MARKETS", "KR,US")
+    monkeypatch.setenv("KR_ACCOUNT_SLOTS", "15:20")
+    holding = {"buy_date": "2026-12-14 10:00:00", "profit_rate": 1.0, "allocation": 0.5,
+               "scenario": {**json.loads(_micro(0.5, 15)), "_deterministic_market_regime": "sideways"}}
+    for name, expected in (("generate_dashboard_json.py", ("1/20", 15, 20, 32)),
+                           ("generate_us_dashboard_json.py", ("1/10", 10, 10, 16))):
+        spec = importlib.util.spec_from_file_location(name[:-3] + "_capacity", ROOT / "examples" / name)
+        module = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(module)
+        except ImportError as error:  # optional market-data dependencies
+            pytest.skip(f"{name}: {error}")
+        cls = next(v for v in vars(module).values() if isinstance(v, type) and hasattr(v, "calculate_portfolio_summary"))
+        summary = cls.__new__(cls).calculate_portfolio_summary([holding])
+        assert (summary["slot_usage"], summary["money_slots"], summary["max_holdings"], summary["max_holdings_bull"]) == expected
+        assert (summary["used_money_slots"], summary["regime"], summary["regime_as_of"]) == (0.5, "sideways", "2026-12-14")
+        empty = cls.__new__(cls).calculate_portfolio_summary([])
+        assert empty["slot_usage"] == f"0/{expected[2]}" and empty["money_slots"] == expected[1] and empty["regime"] is None

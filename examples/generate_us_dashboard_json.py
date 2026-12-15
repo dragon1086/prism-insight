@@ -43,7 +43,7 @@ TRADING_DIR = PROJECT_ROOT / "trading"
 sys.path.insert(0, str(SCRIPT_DIR))  # examples/ folder (for translation_utils)
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from prism_core.micro_split_live import dashboard_fields  # noqa: E402
+from prism_core.micro_split_live import dashboard_capacity, dashboard_fields, used_slots  # noqa: E402
 from prism_core.slot_weight import weighted_profit_rate  # noqa: E402
 
 # KIS US Stock Trading import.
@@ -1213,15 +1213,23 @@ class USDashboardDataGenerator:
             logger.error(f"Error in US trigger reliability analysis: {str(e)}")
             return self._empty_us_trigger_reliability()
 
-    def calculate_portfolio_summary(self, holdings: List[Dict]) -> Dict:
+    def calculate_portfolio_summary(self, holdings: List[Dict], watchlist: List[Dict] = ()) -> Dict:
         """Calculate portfolio summary statistics"""
+        # Money slots vs holding-count limit (display only); regime = newest buy-gate stamp, None if unknown
+        scenarios = [h.get('scenario') for h in holdings]
+        rows = ([(h.get('buy_date'), h.get('scenario')) for h in holdings]
+                + [(w.get('analyzed_date'), w.get('scenario')) for w in watchlist])
+        cap = dashboard_capacity("US", rows)
+        used = used_slots(scenarios)
+        cap['used_money_slots'] = round(used, 4)
         if not holdings:
             return {
                 'total_stocks': 0,
                 'total_profit': 0,
                 'avg_profit_rate': 0,
-                'slot_usage': '0/10',
-                'slot_percentage': 0
+                'slot_usage': f"0/{cap['max_holdings']}",
+                'slot_percentage': 0,
+                **cap
             }
 
         total_profit = sum(h.get('profit_rate', 0) for h in holdings)
@@ -1237,8 +1245,9 @@ class USDashboardDataGenerator:
             'total_stocks': len(holdings),
             'total_profit': total_profit,
             'avg_profit_rate': avg_profit_rate,
-            'slot_usage': f'{len(holdings)}/10',
-            'slot_percentage': (len(holdings) / 10) * 100,
+            'slot_usage': f"{len(holdings)}/{cap['max_holdings']}",
+            'slot_percentage': (len(holdings) / cap['max_holdings']) * 100,
+            **cap,
             # Σ slot allocation (micro-split / pilot rows count by their fraction)
             'allocated_slots': round(sum(h.get('allocation', 1.0) for h in holdings), 4),
             'slot_weighted_profit': sum(h.get('slot_profit_rate', h.get('profit_rate', 0)) for h in holdings),
@@ -1281,7 +1290,7 @@ class USDashboardDataGenerator:
         """
         Calculate daily Prism US simulator cumulative realized profit
 
-        - Calculate profit rate based on 10 slots (slot-fraction weighted sum of profit_rate from sold stocks / 10)
+        - Slot-fraction weighted sum of profit_rate from sold stocks / 10 (the US account has 10 money slots)
         - Return cumulative profit for each market trading day
         """
         if not market_data:
@@ -1374,7 +1383,7 @@ class USDashboardDataGenerator:
             account_summary = kis_data.get("account_summary", {})
 
             # Calculate summary statistics
-            portfolio_summary = self.calculate_portfolio_summary(holdings)
+            portfolio_summary = self.calculate_portfolio_summary(holdings, watchlist)
             trading_summary = self.calculate_trading_summary(trading_history)
 
             # Calculate real trading summary
