@@ -1130,6 +1130,8 @@ Example: Entry $100, Initial stop $93
     from messaging.korean_trading_message import korean_rationale_style_contract
     from prism_core.volume_prompt_block import install_volume_block
     instruction = install_volume_block(instruction, language, "sell")
+    from prism_core.trading_scenario_contract import raised_stop_sell_line
+    instruction = raised_stop_sell_line(instruction, language, "US")
     return Agent(
         name="us_sell_decision_agent",
         instruction=(instruction + sell_scenario_authority_contract(language)

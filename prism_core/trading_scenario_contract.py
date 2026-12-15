@@ -222,6 +222,37 @@ def buy_scenario_prompt_contract(language: str = 'ko') -> str:
 '''
 
 
+# SELL Core-1 sentence on a stop raised through portfolio_adjustment: (default text in the instruction,
+# text where SELL_RAISED_STOP_CLOSE_MARKETS lists the market). Must match cores/oneil_fallback.intraday_stop
+# and the close-window check of tools/trend_exit_seller.py (tests/test_sell_prompt_consistency.py).
+_RAISED_STOP_LINES = {
+    'ko': ('- 단, portfolio_adjustment로 올린 손절가(new_stop_loss)는 위 장중 하드스탑이 그대로 실행합니다. '
+           'trailing 수준을 손절가로 올리면 그 수준은 장중 꼬리에도 매도됩니다.',
+           '- 단, portfolio_adjustment로 올린 손절가(new_stop_loss)는 장중에 닿아도 바로 매도되지 않고, 위 장 마감 직전 '
+           '자동 점검에서 가격이 그 손절가×0.995 이하일 때 매도됩니다. 매수 때 정한 최초 손절가와 -7% 절대 손절은 '
+           '위와 같이 장중에 즉시 실행됩니다. 가격이 올린 손절가 아래라는 것만으로 should_sell을 정하지 마십시오. 그 판정은 장 마감 '
+           '직전 자동 점검이 합니다. 추세 약화 등 다른 매도 사유는 그대로 판단합니다.'),
+    'en': ('- But a stop you raise through portfolio_adjustment (new_stop_loss) is executed by the intraday hard stop '
+           'above. Raising stop_loss to the trailing level makes that level sell on an intraday wick.',
+           '- But a stop you raise through portfolio_adjustment (new_stop_loss) does not sell on an intraday touch: '
+           'the pre-close automatic check above sells it when the price is at or below that stop × 0.995. The initial '
+           'stop set at the buy and the absolute -7% stop still execute intraday as above. Do not set should_sell only '
+           'because the price is below a stop you raised; the pre-close check makes that call. Judge the other sell '
+           'reasons (trend weakness and so on) as usual.'),
+}
+
+
+def raised_stop_sell_line(instruction: str, language: str, market: str) -> str:
+    """The SELL instruction with the raised-stop sentence of the market's switch state (off = unchanged)."""
+    from cores.oneil_fallback import _switch_markets
+    if str(market).upper() not in _switch_markets('SELL_RAISED_STOP_CLOSE_MARKETS'):
+        return instruction
+    intraday, at_close = _RAISED_STOP_LINES['en' if language == 'en' else 'ko']
+    if intraday not in instruction:
+        raise ValueError('SELL instruction lost the raised-stop sentence')
+    return instruction.replace(intraday, at_close)
+
+
 def sell_scenario_authority_contract(language: str = 'ko') -> str:
     if language == 'en':
         return '''

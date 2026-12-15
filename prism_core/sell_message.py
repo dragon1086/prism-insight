@@ -20,6 +20,7 @@ _STOP = re.compile(r"^TIER1_STOPLOSS: price<=stop_loss\(([0-9.]+)\)")
 _ABS7 = re.compile(r"^TIER1_ABS7: loss (-?[0-9.]+)% <= (-?[0-9.]+)%")
 _MA50 = re.compile(r"^TIER1\.5_MA50: below 50MA\(([0-9.]+)\) while losing \((-?[0-9.]+)%\)")
 _TRAIL = re.compile(r"^TIER2_TRAIL: regime=\S+ peak=([0-9.]+) trail\(-([0-9]+)%\)=([0-9.]+) >= price")
+_RAISED = re.compile(r"^RAISED_STOP_CLOSE: price<=raised_stop\(([0-9.]+)\)")
 _KIS = re.compile(r"^TIER0_EVENT:KIS_STATUS:\S+?\((.+)\)")
 
 
@@ -43,6 +44,9 @@ def plain_reason(reason, *, sell_price, market="KR"):
     if m := _TRAIL.match(text):
         return (f"고점 대비 하락 — 보유 중 최고가 {_money(m[1], market)}에서 {m[2]}% 넘게 내려가"
                 f"(기준 {_money(m[3], market)}) 매도했습니다.")
+    if m := _RAISED.match(text):
+        return (f"올린 손절선 이탈 — 장 마감 직전 가격이 보유 중 올린 손절선 {_money(m[1], market)} 아래여서 "
+                f"{_money(sell_price, market)}에 매도했습니다.")
     if m := _KIS.match(text):
         return f"법인 이벤트 — 거래소 종목 상태가 '{m[1]}'(으)로 바뀌어 매도했습니다."
     return text

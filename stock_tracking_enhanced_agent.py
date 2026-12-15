@@ -1750,13 +1750,15 @@ class EnhancedStockTrackingAgent(StockTrackingAgent):
 
             # Hard mechanical stop BEFORE AI — the intraday hard stop's own rule (stop x 0.995 or -7%),
             # so a touch inside the 0.5% wick buffer goes to the AI as the prompt says.
-            from cores.oneil_fallback import SellInputs, evaluate_tier1_hardstop
+            from cores.oneil_fallback import SellInputs, evaluate_tier1_hardstop, intraday_stop
+            # Same stop as the intraday loop: a raised stop waits for the close window (SELL_RAISED_STOP_CLOSE_MARKETS).
+            hard_stop = intraday_stop(stop_loss, stock_data.get("scenario"), "KR")
             if evaluate_tier1_hardstop(SellInputs(buy_price=float(buy_price or 0), current_price=float(current_price or 0),
-                                                  stop_loss=float(stop_loss or 0)))[0]:
+                                                  stop_loss=hard_stop))[0]:
                 loss_pct = ((current_price - buy_price) / buy_price * 100) if buy_price > 0 else 0
-                logger.info(f"{ticker} 기계적 손절 조건 도달 (손절가: {stop_loss:,.0f}원) — AI 판단 생략")
+                logger.info(f"{ticker} 기계적 손절 조건 도달 (손절가: {hard_stop:,.0f}원) — AI 판단 생략")
                 return True, (
-                    f"사전 설정 손절가({stop_loss:,.0f}원, 장중 0.5% 여유 포함) 또는 -7% 절대 손절 도달로 기계적 손절 실행.\n"
+                    f"사전 설정 손절가({hard_stop:,.0f}원, 장중 0.5% 여유 포함) 또는 -7% 절대 손절 도달로 기계적 손절 실행.\n"
                     f"현재가 {current_price:,.0f}원 / 매수가 {buy_price:,.0f}원 / 손실률 {loss_pct:.1f}%.\n"
                     f"손절선 이탈 시 AI 판단 없이 즉시 매도하는 규칙에 따라 처리되었습니다."
                 )

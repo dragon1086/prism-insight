@@ -1117,6 +1117,8 @@ def create_sell_decision_agent(language: str = "ko"):
 
     from prism_core.volume_prompt_block import install_volume_block
     instruction = install_volume_block(instruction, language, "sell", indent=" " * 8)
+    from prism_core.trading_scenario_contract import raised_stop_sell_line
+    instruction = raised_stop_sell_line(instruction, language, "KR")
     return Agent(
         name="sell_decision_agent",
         instruction=(instruction + sell_scenario_authority_contract(language)

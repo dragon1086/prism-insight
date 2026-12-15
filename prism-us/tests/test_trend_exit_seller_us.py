@@ -339,3 +339,56 @@ def test_us_trend_exit_waits_for_the_regular_session(tmp_db, monkeypatch):
     monkeypatch.setattr("prism_core.time_windows.us_regular_session", lambda: False)
     monkeypatch.setattr(lb, "_connect", lambda: (_ for _ in ()).throw(AssertionError("no DB read")))
     assert asyncio.run(lb.run_market(MKT, "after"))["skipped_outside_session"] is True
+
+
+# ── SELL_RAISED_STOP_CLOSE_MARKETS=US: a raised stop is judged in the close window, sold as a stop exit ──
+def _raised_row(highest_price=0.0):  # buy 100, initial stop 95 (scenario), row stop raised to 110
+    return (1, "AAPL", "AAPL", 100.0, "2026-06-01 10:00:00", '{"stop_loss": 95.0}', 0.0, 110.0,
+            highest_price, "acc1", "primary")
+
+
+@pytest.mark.parametrize("switch, close_window, sold", [("US", True, 1), ("US", False, 0), ("", True, 0),
+                                                        ("KR", True, 0)])
+def test_us_raised_stop_sells_only_in_the_close_window(tmp_db, monkeypatch, switch, close_window, sold):
+    monkeypatch.setenv("SELL_RAISED_STOP_CLOSE_MARKETS", switch)
+    _enable(monkeypatch, live=True, confirm=2, close_window=close_window)
+    monkeypatch.setattr(lb, "CHAT_ID", "chat1")
+    _seed(tmp_db, [_raised_row()])
+    calls, sells = [], []
+
+    class Agent(FakeAgent):
+        async def sell_stock(self, stock_data, sell_reason, **kwargs):
+            sells.append((sell_reason, kwargs.get("exit_kind")))
+            return await super().sell_stock(stock_data, sell_reason, **kwargs)
+
+    trader = FakeTrader({"AAPL": 108.0}, holding_qty={"AAPL": 5}, calls=calls)  # below 110 x 0.995, above 95
+    _patch(monkeypatch, trader, agent_holder=Agent(calls))
+
+    summary = asyncio.run(lb.run_market(MKT, "run1"))
+    assert summary.get("sold", 0) == sold
+    if sold:
+        assert sells == [("RAISED_STOP_CLOSE: price<=raised_stop(110.0000) in the close window", "stop")]
+        assert "kis:AAPL:5" in calls
+    else:
+        assert sells == [] and summary["signaled"] == 0
+
+
+def test_us_raised_stop_does_not_mask_the_trailing_exit(tmp_db, monkeypatch):
+    # Off: the row stop reads TIER1 (the hard stop's job). On: the hard stop waits, so trailing must still signal.
+    _enable(monkeypatch, live=False, confirm=2, close_window=False)
+    _seed(tmp_db, [_raised_row(highest_price=130.0)])
+    _patch(monkeypatch, FakeTrader({"AAPL": 108.0}), agent_holder=FakeAgent([]))  # 130 x 0.92 x 0.995 = 119.0
+    monkeypatch.setenv("SELL_RAISED_STOP_CLOSE_MARKETS", "")
+    assert asyncio.run(lb.run_market(MKT, "run1"))["signaled"] == 0
+    monkeypatch.setenv("SELL_RAISED_STOP_CLOSE_MARKETS", "US")
+    summary = asyncio.run(lb.run_market(MKT, "run2"))
+    assert summary["signaled"] == 1 and summary["gated"] == 1
+
+
+def test_us_raised_stop_exit_kind_and_notice():
+    from prism_core.sell_message import plain_reason
+    reason = "RAISED_STOP_CLOSE: price<=raised_stop(110.0000) in the close window"
+    assert lb._exit_kind(reason) == "stop" and lb._exit_kind("TIER2_TRAIL: x") == "trend_exit"
+    assert lb._is_trend_exit_signal(reason) is False  # never enters through the trend tiers
+    assert plain_reason(reason, sell_price=108.0, market="US") == (
+        "올린 손절선 이탈 — 장 마감 직전 가격이 보유 중 올린 손절선 $110.00 아래여서 $108.00에 매도했습니다.")

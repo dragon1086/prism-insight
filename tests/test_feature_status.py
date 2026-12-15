@@ -339,7 +339,7 @@ def test_json_output_contains_all_features(capsys):
 
     expected_ids = {"oauth_llm", "loop_a", "loop_b", "loop_c", "micro_split_shadow", "oneil_watchlist_shadow", "oneil_watchlist_kr_shadow", "third_slot_shadow", "position_pending_kr",
                     "narrow_bull_first_buy", "extended_bull_first_buy", "bear_rally_first_buy", "sustained_bear_buy", "leader_first_buy", "long_bear_first_buy",
-                    "reentry_nh52", "reentry_nh52_add", "reentry_reopen_on_stop", "core_hold_prove", "vision_pipeline", "vision_buy_qa", "vision_publish"}
+                    "reentry_nh52", "reentry_nh52_add", "reentry_reopen_on_stop", "raised_stop_close", "core_hold_prove", "vision_pipeline", "vision_buy_qa", "vision_publish"}
     assert expected_ids == set(data.keys())
     assert data["oauth_llm"]["state"] == "LIVE"
     assert data["loop_a"]["state"] == "LIVE"
@@ -351,7 +351,7 @@ def test_json_output_contains_all_features(capsys):
 def test_empty_env_and_crontab_does_not_raise():
     """evaluate_all must never raise even with completely empty inputs."""
     results = fs.evaluate_all(env={}, crontab="")
-    assert len(results) == 22  # one entry per feature
+    assert len(results) == 23  # one entry per feature
 
 
 def test_first_buy_pause_switches_default_live_and_empty_is_off():
@@ -370,6 +370,17 @@ def test_first_buy_pause_switches_default_live_and_empty_is_off():
     assert by_id({"BUY_GATE_BEAR_RALLY_MARKETS": ""}, "")["bear_rally_first_buy"] == "OFF"
     assert live["sustained_bear_buy"] == "LIVE"
     assert by_id({"BUY_GATE_SUSTAINED_BEAR_MARKETS": ""}, "")["sustained_bear_buy"] == "OFF"
+
+
+def test_raised_stop_close_is_off_by_default_and_needs_the_close_window_loop():
+    row = lambda env, cron: _results_by_id(fs.evaluate_all(env=env, crontab=cron))["raised_stop_close"]  # noqa: E731
+    cron = "50-59/3 4 * * 2-6 cd /opt/prism && TREND_EXIT_CLOSE_WINDOW=true python tools/trend_exit_seller.py --market us\n"
+    on = {"SELL_RAISED_STOP_CLOSE_MARKETS": "US", "TREND_EXIT_LIVE": "true"}
+    assert row({}, cron)["state"] == "OFF"
+    assert (row(on, cron)["state"], row(on, cron)["evidence"]) == ("LIVE", "SELL_RAISED_STOP_CLOSE_MARKETS=US")
+    # nothing would sell the raised stop: no close-window line, or the trend-exit loop not LIVE
+    assert row(on, "0 1 * * * python tools/trend_exit_seller.py --market us\n")["state"] == "미스케줄"
+    assert row({"SELL_RAISED_STOP_CLOSE_MARKETS": "US"}, cron)["state"] == "미스케줄"
 
 
 def test_core_hold_prove_line_shows_the_switch_or_the_default():
