@@ -89,3 +89,13 @@ def test_dashboards_weight_cumulative_curve(monkeypatch):
         curve = generator.calculate_cumulative_realized_profit(history, market)
         assert [round(p["cumulative_realized_profit"], 6) for p in curve] == [5.0, 9.0]
         assert curve[-1]["prism_simulator_return"] == pytest.approx(0.9)
+
+
+def test_cumulative_return_counts_a_15_slot_row_as_two_thirds_of_a_slot():
+    """A trade bought while the account ran 15 money slots is 1/15 of the account, not 1/10."""
+    from prism_core.slot_weight import account_profit_rate, weighted_profit_rate, weighted_profit_sum
+    old, new = {}, {"_account_slots": 15}
+    assert account_profit_rate(30.0, old) == weighted_profit_rate(30.0, old) == 30.0     # unstamped rows unchanged
+    assert account_profit_rate(30.0, new) == 20.0 and weighted_profit_rate(30.0, new) == 30.0
+    assert account_profit_rate(30.0, '{"_account_slots": 15}') == 20.0                    # DB rows are JSON text
+    assert weighted_profit_sum([(30.0, old), (30.0, new)]) == 50.0

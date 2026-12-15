@@ -39,7 +39,7 @@ sys.path.insert(0, str(TRADING_DIR))
 
 from prism_core.account_slots import DEFAULT as DEFAULT_SLOTS, kr_slots  # noqa: E402
 from prism_core.micro_split_live import dashboard_capacity, dashboard_fields, used_slots  # noqa: E402
-from prism_core.slot_weight import weighted_profit_rate  # noqa: E402
+from prism_core.slot_weight import account_profit_rate  # noqa: E402
 
 # KIS market data import for market index data
 try:
@@ -552,7 +552,7 @@ class DashboardDataGenerator:
         """
         날짜별 프리즘 시뮬레이터 누적 실현 수익률 계산
 
-        - 매도된 종목의 슬롯 비중 가중 profit_rate 합계 / 10 (고정 나눗수: 자금 칸 수 KR_ACCOUNT_SLOTS와 무관)
+        - 매도된 종목의 슬롯 비중 가중 profit_rate 합계 / 10 (15칸 계좌에서 산 매매는 10/15칸으로 환산: account_profit_rate)
         - 각 시장 거래일에 맞춰 해당일까지의 누적 수익률 반환
         """
         SEASON2_START_DATE = "2025-09-29"
@@ -575,7 +575,7 @@ class DashboardDataGenerator:
                     sell_date = sell_date.split(' ')[0]
 
                 # Half-slot pilots / partial owned campaigns count by their slot fraction.
-                cumulative_profit += weighted_profit_rate(trade.get('profit_rate', 0), trade.get('scenario'))
+                cumulative_profit += account_profit_rate(trade.get('profit_rate', 0), trade.get('scenario'))
                 cumulative_by_date[sell_date] = cumulative_profit
 
         # 시장 데이터의 각 날짜에 맞춰 프리즘 수익률 데이터 생성

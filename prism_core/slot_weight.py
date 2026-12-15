@@ -72,6 +72,13 @@ def weighted_profit_rate(profit_rate: Any, scenario: Any) -> float:
     return rate * slot_fraction(scenario)
 
 
+def account_profit_rate(profit_rate: Any, scenario: Any) -> float:
+    """``weighted_profit_rate`` in 10-slot account units for cumulative returns: a row bought while the account ran
+    15 money slots (``_account_slots`` stamp) is 1/15 of the account, so it counts 10/15 of a slot."""
+    from prism_core.account_slots import BASE, row_scale
+    return weighted_profit_rate(profit_rate, scenario) * row_scale(scenario, BASE)
+
+
 def weighted_profit_sum(rows: Iterable[tuple[Any, Any]]) -> float:
-    """Sum ``(profit_rate, scenario)`` pairs in full-slot units."""
-    return sum(weighted_profit_rate(rate, scenario) for rate, scenario in rows)
+    """Sum ``(profit_rate, scenario)`` pairs in 10-slot account units (portfolio message cumulative return)."""
+    return sum(account_profit_rate(rate, scenario) for rate, scenario in rows)

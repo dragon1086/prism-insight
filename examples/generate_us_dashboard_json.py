@@ -44,7 +44,7 @@ sys.path.insert(0, str(SCRIPT_DIR))  # examples/ folder (for translation_utils)
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from prism_core.micro_split_live import dashboard_capacity, dashboard_fields, used_slots  # noqa: E402
-from prism_core.slot_weight import weighted_profit_rate  # noqa: E402
+from prism_core.slot_weight import account_profit_rate  # noqa: E402
 
 # KIS US Stock Trading import.
 # Loaded via importlib.util from an explicit path so prism-us/trading/__init__.py
@@ -1314,7 +1314,7 @@ class USDashboardDataGenerator:
                     sell_date = sell_date.split(' ')[0]
 
                 # Half-slot pilots / partial owned campaigns count by their slot fraction.
-                cumulative_profit += weighted_profit_rate(trade.get('profit_rate', 0), trade.get('scenario'))
+                cumulative_profit += account_profit_rate(trade.get('profit_rate', 0), trade.get('scenario'))
                 cumulative_by_date[sell_date] = cumulative_profit
 
         # Generate Prism profit data for each market data date
