@@ -22,7 +22,7 @@ Trading Hours: 09:30-16:00 EST (23:30-06:00 KST)
 
 import sys
 import logging
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pandas_market_calendars as mcal
@@ -124,11 +124,9 @@ def get_next_trading_day(from_date: date = None) -> date:
     if from_date is None:
         from_date = datetime.now(EST).date()
 
-    # Look ahead up to 10 days
+    # Look ahead 14 days: covers any holiday run and the December -> January rollover
     start = from_date.strftime('%Y-%m-%d')
-    end_date = date(from_date.year, from_date.month + 1 if from_date.month < 12 else 1,
-                    from_date.day if from_date.month < 12 else from_date.day)
-    end = end_date.strftime('%Y-%m-%d')
+    end = (from_date + timedelta(days=14)).strftime('%Y-%m-%d')
 
     valid_days = NYSE_CALENDAR.valid_days(start_date=start, end_date=end)
 
@@ -160,7 +158,6 @@ def get_last_trading_day(from_date: date = None) -> date:
         return from_date
 
     # Look back up to 10 days
-    from datetime import timedelta
     start_date = from_date - timedelta(days=10)
     start = start_date.strftime('%Y-%m-%d')
     end = from_date.strftime('%Y-%m-%d')
@@ -193,24 +190,20 @@ def get_reference_date(from_date: date = None) -> str:
     return None
 
 
-def is_market_open() -> bool:
+def is_market_open(now: datetime = None) -> bool:
     """
-    Check if the US market is currently open.
+    Check if the US market is open at ``now`` (default: current time).
+
+    Uses the NYSE schedule, so holidays and early closes (e.g. 13:00 ET on Dec 24) count as closed.
 
     Returns:
         bool: True if market is open, False otherwise
     """
-    now_est = datetime.now(EST)
-
-    # First check if it's a trading day
-    if not is_us_market_day(now_est.date()):
+    now_est = (now or datetime.now(EST)).astimezone(EST)
+    schedule = NYSE_CALENDAR.schedule(start_date=now_est.date(), end_date=now_est.date())
+    if len(schedule) == 0:
         return False
-
-    # Market hours: 09:30 - 16:00 EST
-    market_open = now_est.replace(hour=9, minute=30, second=0, microsecond=0)
-    market_close = now_est.replace(hour=16, minute=0, second=0, microsecond=0)
-
-    return market_open <= now_est <= market_close
+    return schedule.iloc[0]["market_open"] <= now_est < schedule.iloc[0]["market_close"]
 
 
 def get_market_status() -> dict:

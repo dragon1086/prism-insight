@@ -312,3 +312,37 @@ class TestMarketDayIntegration:
         # January 20 (Tuesday) should be a trading day
         tuesday = date(2026, 1, 20)
         assert is_us_market_day(tuesday) is True, "Day after MLK Day should be a trading day"
+
+
+# =============================================================================
+# Regression: year-end rollover and early close (2026-12-15)
+# =============================================================================
+
+class TestYearEndCalendar:
+    """December lookahead used to build a January date of the same year (empty window -> None,
+    and callers fell back to weekday-only math that lands on Dec 25 / Jan 1); the 16:00 close
+    was hard-coded, so 13:30 ET on Dec 24 counted as open."""
+
+    @pytest.mark.parametrize("start, expected", [
+        (date(2026, 12, 24), date(2026, 12, 28)),   # skips Christmas + weekend
+        (date(2026, 12, 31), date(2027, 1, 4)),     # skips New Year's Day + weekend
+        (date(2026, 10, 30), date(2026, 11, 2)),    # day 31 months no longer raise
+        (date(2027, 1, 29), date(2027, 2, 1)),
+    ])
+    def test_next_trading_day_across_month_and_year(self, start, expected):
+        assert get_next_trading_day(start) == expected
+
+    def test_early_close_on_christmas_eve(self):
+        assert is_market_open(EST.localize(datetime(2026, 12, 24, 12, 59))) is True
+        assert is_market_open(EST.localize(datetime(2026, 12, 24, 13, 30))) is False
+        assert is_market_open(EST.localize(datetime(2026, 12, 23, 15, 30))) is True
+        assert is_market_open(EST.localize(datetime(2026, 12, 25, 10, 0))) is False
+
+    def test_trader_routes_after_early_close_to_reserved_path(self):
+        from prism_core import time_windows
+        from trading.us_stock_trading import USStockTrading
+        trader = USStockTrading.__new__(USStockTrading)   # no broker login; is_market_open uses no state
+        with patch.object(time_windows, "now_kst", return_value=EST.localize(datetime(2026, 12, 24, 14, 30))):
+            assert trader.is_market_open() is False
+        with patch.object(time_windows, "now_kst", return_value=EST.localize(datetime(2026, 12, 24, 10, 30))):
+            assert trader.is_market_open() is True
