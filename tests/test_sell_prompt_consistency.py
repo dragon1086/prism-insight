@@ -69,6 +69,9 @@ def test_raised_stop_sentence_follows_the_market_switch(prompts, monkeypatch):
         assert ("최초 손절가와 -7% 절대 손절은" in text) or ("initial stop set at the buy and the absolute -7%" in text), key
         assert "장중 하드스탑이 그대로 실행" not in text and "executed by the intraday hard stop above" not in text, key
         assert ("손절가×0.995" in text) or ("that stop × 0.995" in text), key
+        # 2026-12-16: the code makes the raised-stop call at the close; the reviewer must not repeat it intraday
+        assert ("것만으로 should_sell을 정하지 마십시오" in text) or ("Do not set should_sell only" in text), key
+        assert ("다른 매도 사유는 그대로 판단" in text) or ("other sell reasons" in text), key
 
 
 def test_no_grace_exception_to_the_automatic_stop(prompts):
