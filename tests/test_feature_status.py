@@ -381,6 +381,10 @@ def test_raised_stop_close_is_off_by_default_and_needs_the_close_window_loop():
     # nothing would sell the raised stop: no close-window line, or the trend-exit loop not LIVE
     assert row(on, "0 1 * * * python tools/trend_exit_seller.py --market us\n")["state"] == "미스케줄"
     assert row({"SELL_RAISED_STOP_CLOSE_MARKETS": "US"}, cron)["state"] == "미스케줄"
+    # production cron still uses the deprecated names, which tools/trend_exit_seller._env accepts
+    legacy = ("CRON_TZ=America/New_York\n50-59/3 15 * * 1-5 cd /opt/prism && LOOP_B_CLOSE_WINDOW=true "
+              "python tools/loop_b_trend_exit.py --market us\n")
+    assert row({"SELL_RAISED_STOP_CLOSE_MARKETS": "US", "LOOP_B_LIVE": "true"}, legacy)["state"] == "LIVE"
 
 
 def test_core_hold_prove_line_shows_the_switch_or_the_default():
