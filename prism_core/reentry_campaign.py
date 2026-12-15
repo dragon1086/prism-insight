@@ -170,15 +170,16 @@ def nh52_add_markets():
 
 
 def reopen_on_stop_markets():
-    """REENTRY_V3_REOPEN_ON_STOP_MARKETS (default empty = off): where a market's stop-exit watch trades NH52, every
-    new stop exit opens its own watch even while an earlier watch of the ticker is live (own 120 sessions and own
-    tries; the earlier watch goes on). Enrolment only (observability/reentry_v3_shadow.advance)."""
+    """REENTRY_V3_REOPEN_ON_STOP_MARKETS (default empty = off): where a stop-exit watch trades NH52 (the market's own
+    watch in KR, the pinned added watch in US), every new stop exit opens its own watch even while an earlier watch
+    of the ticker is live (own 120 sessions and own tries; the earlier watch goes on). A stop-exit watch on another
+    rule (US MA20R) keeps one watch per ticker. Enrolment only (observability/reentry_v3_shadow.advance)."""
     return {m.strip().upper() for m in os.getenv("REENTRY_V3_REOPEN_ON_STOP_MARKETS", "").split(",") if m.strip()}
 
 
-def reopens_on_stop(market, source):
+def reopens_on_stop(market, source, rule=None):
     return (source == STOP_EXIT and str(market).upper() in reopen_on_stop_markets()
-            and policy_for(market, source=source)["primary_rule"] == "NH52")
+            and policy_for(market, source=source, rule=rule)["primary_rule"] == "NH52")
 
 
 def policy_for(market, policy=None, source=None, rule=None):
