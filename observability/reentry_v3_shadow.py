@@ -240,7 +240,7 @@ def advance(state, rows, frames, completed, market, ctx):
             if wid in watches:
                 continue
             # REENTRY_V3_REOPEN_ON_STOP_MARKETS: an NH52 stop-exit watch is opened per stop, not per ticker.
-            if not (pin is None and C.reopens_on_stop(market, row["source"])) and \
+            if not C.reopens_on_stop(market, row["source"], pin) and \
                     V2._blocked({k: w for k, w in watches.items() if w.get("rule") == pin}, row):
                 continue
             watches[wid] = {"watch_id": wid, "status": "PENDING_ENROLL", "row": row, "market": market,

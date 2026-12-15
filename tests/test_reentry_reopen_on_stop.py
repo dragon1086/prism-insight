@@ -76,12 +76,30 @@ def test_a_us_only_value_leaves_kr_unchanged_and_us_rules_never_reopen(tmp_path,
     assert not C.reopens_on_stop("US", "STOP_EXIT")                  # US stop exits trade the level rule here ...
     monkeypatch.setenv("REENTRY_V3_MA20R_LIVE_MARKETS", "US")
     assert not C.reopens_on_stop("US", "STOP_EXIT")                  # ... or MA20R in production: never NH52 as primary
+    assert C.reopens_on_stop("US", "STOP_EXIT", "NH52")              # the pinned NH52 watch does (2026-12-15)
+    assert not C.reopens_on_stop("US", "LOCATION_SKIP", "NH52")
     monkeypatch.setenv("REENTRY_V3_REOPEN_ON_STOP_MARKETS", "KR,US")
     assert C.reopens_on_stop("KR", "STOP_EXIT") and not C.reopens_on_stop("US", "STOP_EXIT")
     monkeypatch.setenv("REENTRY_V3_REOPEN_ON_STOP_MARKETS", "US")
     _, root, run, _, _ = _two_stops(tmp_path, monkeypatch)
     run(N.SIGNAL - 1)
     assert len(_watches(root)) == 1
+
+
+def test_us_setup_reopens_the_pinned_nh52_watch_and_keeps_one_ma20r_watch(tmp_path, monkeypatch, live_on):
+    """The US production set-up on the KR fixture (as tests/test_reentry_nh52_add.us_setup): MA20R trades the stop,
+    NH52 is added as a pinned watch. The switch opens a pinned watch per stop; the MA20R watch stays one per ticker."""
+    monkeypatch.setenv("REENTRY_V3_NH52_LIVE_MARKETS", "")
+    monkeypatch.setenv("REENTRY_V3_MA20R_LIVE_MARKETS", "KR")
+    monkeypatch.setenv("REENTRY_V3_NH52_ADD_MARKETS", "KR")
+    monkeypatch.setenv("REENTRY_V3_REOPEN_ON_STOP_MARKETS", "KR")
+    bars, root, run, _, _ = _two_stops(tmp_path, monkeypatch)
+    run(N.SIGNAL - 1)
+    watches = _watches(root)
+    assert sorted(w["row"]["exit_date"] for w in watches if w.get("rule") == "NH52") == sorted(
+        [bars[N.ANCHOR]["date"], bars[265]["date"]])
+    assert [w["row"]["exit_date"] for w in watches if w.get("rule") != "NH52"] == [bars[N.ANCHOR]["date"]]
+    assert len({w["watch_id"] for w in watches}) == 3
 
 
 def test_the_rule_follows_the_nh52_switch(monkeypatch):
