@@ -139,3 +139,13 @@ def test_normalized_csv_and_jsonl_loaders(tmp_path):
     records.to_csv(csv, index=False)
     records.to_json(jsonl, orient="records", lines=True)
     pd.testing.assert_frame_equal(load_market_data(csv), load_market_data(jsonl))
+
+
+@pytest.mark.parametrize("unit", ["ms", "us", "ns"])
+def test_snapshot_uses_timestamp_units_and_ignores_future_suffix(unit):
+    source = bars()
+    cutoff = ms(source.index[485])
+    expected = HistoricalScenarioData(source.iloc[:485]).snapshot(cutoff)
+    source.index = source.index.as_unit(unit)
+    source.iloc[485:] = [300, 310, 280, 290, 10000]
+    assert HistoricalScenarioData(source).snapshot(cutoff) == expected

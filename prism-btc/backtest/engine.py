@@ -1,6 +1,7 @@
 # backtest/engine.py — Event-driven backtester for prism-btc (§3 of D3 spec)
 from __future__ import annotations
 
+from bisect import bisect_right
 import sqlite3
 import logging
 import math
@@ -220,11 +221,6 @@ def _load_tf_data(conn: sqlite3.Connection, tf: str) -> pd.DataFrame:
     return df
 
 
-# Cache of candle end-times (int64 ns) per loaded TF frame — hot-path helper
-# for _get_tf_slice. Keyed by (id(df), tf); frames live for the whole run.
-_END_NS_CACHE: dict = {}
-
-
 def _get_tf_slice(
     tf_data: dict[str, pd.DataFrame],
     current_30m_time: pd.Timestamp,
@@ -238,21 +234,12 @@ def _get_tf_slice(
     df = tf_data.get(tf)
     if df is None or df.empty:
         return pd.DataFrame()
-    duration = TF_DURATION.get(tf, pd.Timedelta(0))
-    # closed iff candle end (open_time + duration) <= current time.
-    # Index is sorted, so the closed candles form a prefix — find its length
-    # with binary search on cached end-times instead of a full boolean mask
-    # (hot path: called 6x per simulated 30m bar).
-    key = (id(df), tf)
-    ends = _END_NS_CACHE.get(key)
-    if ends is None or len(ends) != len(df):
-        # as_unit("ns") matters: pandas may load the index at us/ms resolution,
-        # and asi8 returns ints in the index's own unit while Timestamp.value
-        # is always ns — without normalization the comparison is off by 1000x.
-        ends = (df.index + duration).as_unit("ns").asi8
-        _END_NS_CACHE[key] = ends
-    k = int(ends.searchsorted(current_30m_time.value, side="right"))
-    return df.iloc[:k]
+    # Search the current index directly. Object IDs can be reused across runs,
+    # and the same frame can acquire a new index without a change in length.
+    if not df.index.is_monotonic_increasing or df.index.has_duplicates:
+        raise ValueError("invalid_candle_order")
+    cutoff = current_30m_time - TF_DURATION[tf]
+    return df.iloc[:df.index.searchsorted(cutoff, side="right")]
 
 
 # ---------------------------------------------------------------------------
@@ -503,9 +490,8 @@ def run_backtest(
 
     Optional hooks are research-only; None preserves legacy artifacts. Entry
     hooks see copied decisions/snapshots and immutable account views, only after
-    core acceptance. bar_time is the bar OPEN: snapshot candles are closed by
-    that time, but the limit uses this bar's close (decision availability is
-    bar_time + 30m). Hooks must not introduce later information.
+    core acceptance. The snapshot is taken at bar open. The hook receives the
+    decision availability time at close because the limit uses that close.
     Observers receive immutable post-bar views at CLOSE timestamps, once per
     processed bar, including early-continue paths. The final observation is
     before synthetic end-of-period liquidation; no post-liquidation sample is
@@ -547,7 +533,7 @@ def run_backtest(
 
     # Get 30m bars in range
     bars_30m = tf_data["30m"]
-    mask = (bars_30m.index >= start_ts) & (bars_30m.index < end_ts)
+    mask = (bars_30m.index >= start_ts) & (bars_30m.index + TF_DURATION["30m"] <= end_ts)
     sim_bars = bars_30m[mask]
 
     state = BacktestState(equity=initial_equity)
@@ -565,15 +551,21 @@ def run_backtest(
 
     previous_observation: tuple[pd.Timestamp, float] | None = None
     for bar_idx, (bar_time, bar) in enumerate(sim_bars.iterrows()):
+        decision_time = bar_time + TF_DURATION["30m"]
         if observer_hook is not None:
             if previous_observation is not None:
                 observer_hook(_research_state(state), *previous_observation)
-            previous_observation = (bar_time + TF_DURATION["30m"], float(bar["close"]))
+            previous_observation = (decision_time, float(bar["close"]))
         bar_open = bar["open"]
         bar_high = bar["high"]
         bar_low = bar["low"]
         bar_close = bar["close"]
         bar_time_str = str(bar_time)
+
+        # With bar data the opening trade is the funding mark proxy. Snapshot
+        # quantities before any new child or pending order can fill.
+        funding_due = bar_idx % FUNDING_INTERVAL_BARS == 0
+        exposure = {id(p): p.qty * bar_open for p in state.positions} if funding_due else {}
 
         # --- 1. Check pending order fill ---
         if execution is not None:
@@ -635,21 +627,13 @@ def run_backtest(
         # 루프와 동일하므로 행동 보존된다. 회계(_book_leg/_close_position/equity/
         # TradeLog)는 어댑터인 여기 그대로 유지.
         positions_to_remove = []
+        # Only an already published rate may enable signed funding. Future
+        # records must not turn the conservative fallback into a short credit.
+        published = bisect_right(funding_times, bar_time.value // 1_000_000)
+        funding_rate = 0.0
+        if funding_due:
+            funding_rate = funding_rates[published - 1] if published else abs(FUNDING_RATE)
         for pos in state.positions:
-            # Resolve the funding rate for this bar (adapter owns the funding table;
-            # core only applies the precomputed formula). bar_idx % 16 == 0 boundary.
-            funding_due = bar_idx % FUNDING_INTERVAL_BARS == 0
-            funding_sign_aware = bool(funding_times)
-            if funding_due:
-                if funding_sign_aware:
-                    import bisect
-                    fi = bisect.bisect_right(funding_times, int(bar_time.value // 1_000_000)) - 1
-                    funding_rate = funding_rates[fi] if fi >= 0 else abs(FUNDING_RATE)
-                else:
-                    funding_rate = abs(FUNDING_RATE)
-            else:
-                funding_rate = 0.0
-
             # Trailing MA injected so core stays pandas-free (TRAILING_TF MA10).
             trailing_ma: float | None = None
             if pos.trailing_active:
@@ -673,9 +657,10 @@ def run_backtest(
             )
             bar_view = BarView(idx=bar_idx, high=bar_high, low=bar_low, close=bar_close)
             ctx = ExitContext(
-                funding_due=funding_due,
+                funding_due=id(pos) in exposure,
+                funding_notional=exposure.get(id(pos)),
                 funding_rate=funding_rate,
-                funding_sign_aware=funding_sign_aware,
+                funding_sign_aware=published > 0,
                 trailing_ma=trailing_ma,
                 be_trail_activate_r=BE_TRAIL_ACTIVATE_R,
                 liq_monitor_frac=LIQ_MONITOR_FRAC,
@@ -740,7 +725,7 @@ def run_backtest(
             if pos in state.positions:
                 state.positions.remove(pos)
         if execution is not None:
-            execution.reconcile(state, bar_time)
+            execution.reconcile(state, decision_time)
 
         # --- 3a. Detect 4h candle confirmation (라운드2 #3 cadence gate) ---
         # Update every bar regardless of position state so the tracker never lags.
@@ -766,7 +751,7 @@ def run_backtest(
                     exit_sig = check_exit_signal(snapshot, pos.side)
                     if exit_sig.exit_action == "exit":
                         _close_position(
-                            pos, bar_close, bar_time_str, "signal_exit", state,
+                            pos, bar_close, str(decision_time), "signal_exit", state,
                             fee_rate=TAKER_FEE, bar_idx=bar_idx,
                         )
                         if pos in state.positions:
@@ -778,7 +763,7 @@ def run_backtest(
                             _book_leg(pos, close_qty, bar_close, TAKER_FEE, state)
                             if pos.qty <= 0:
                                 _close_position(
-                                    pos, bar_close, bar_time_str, "signal_reduce",
+                                    pos, bar_close, str(decision_time), "signal_reduce",
                                     state, fee_rate=TAKER_FEE, bar_idx=bar_idx,
                                 )
                                 if pos in state.positions:
@@ -789,7 +774,7 @@ def run_backtest(
                 # ENTRY_EVAL_EVERY_BAR 는 연구 전용 훅 (기본 False = 기존과 바이트 동일).
                 _eval_entry = (new_4h_confirmed or ENTRY_EVAL_EVERY_BAR)
                 if execution is not None:
-                    execution.reconcile(state, bar_time)
+                    execution.reconcile(state, decision_time)
                     _eval_entry = _eval_entry and state.pending_order is None and len(state.positions) < 3
                 sig = generate_signal(snapshot) if _eval_entry else Signal(
                     side="none", strength=0.0, reason="4h 미확정 — 진입평가 보류"
@@ -860,7 +845,7 @@ def run_backtest(
                             ),
                         )
                         if intent is not None and entry_hook is not None:
-                            intent = _research_entry(entry_hook, intent, snapshot, state, bar_time)
+                            intent = _research_entry(entry_hook, intent, snapshot, state, decision_time)
                         if intent is not None:
                             state.pending_order = PendingOrder(
                                 side=intent.side,
@@ -904,7 +889,7 @@ def run_backtest(
                             current_price=bar_close,
                         )
                         if intent is not None and entry_hook is not None:
-                            intent = _research_entry(entry_hook, intent, snapshot, state, bar_time)
+                            intent = _research_entry(entry_hook, intent, snapshot, state, decision_time)
                         if intent is not None:
                             state.pending_order = PendingOrder(
                                 side=intent.side,
@@ -919,7 +904,7 @@ def run_backtest(
             execution.accept(state, bar_time)
         # Record equity curve every 48 bars (~24h)
         if bar_idx % 48 == 0:
-            state.equity_curve.append((bar_time_str, round(state.equity, 2)))
+            state.equity_curve.append((str(decision_time), round(state.equity, 2)))
 
     if observer_hook is not None and previous_observation is not None:
         observer_hook(_research_state(state), *previous_observation)
@@ -927,7 +912,7 @@ def run_backtest(
     # Close any remaining positions at last bar close
     if not sim_bars.empty:
         last_bar = sim_bars.iloc[-1]
-        last_time = str(sim_bars.index[-1])
+        last_time = str(sim_bars.index[-1] + TF_DURATION["30m"])
         for pos in list(state.positions):
             _close_position(
                 pos, last_bar["close"], last_time, "end_of_period", state,

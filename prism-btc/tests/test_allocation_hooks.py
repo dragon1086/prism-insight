@@ -197,3 +197,57 @@ def test_reject_boolean_and_nonnumeric_quantity_or_risk(value, field):
     with pytest.raises(ValueError):
         engine._research_entry(change, intent(), SimpleNamespace(), engine.BacktestState(1000),
                                pd.Timestamp("2024-01-01"))
+
+
+def test_entry_hook_receives_close_clock_and_never_incomplete_bar(simulation):
+    _, times, _, _ = simulation
+    decisions = []
+    observed = []
+
+    def capture(original, snapshot, state, timestamp):
+        decisions.append(timestamp)
+        return None
+
+    with sqlite3.connect(":memory:") as conn:
+        engine.run_backtest(conn, times[0], times[2] + pd.Timedelta(minutes=1),
+                            entry_hook=capture, observer_hook=lambda *x: observed.append(x[1]))
+    assert decisions == observed == [times[1], times[2]]
+
+
+def test_future_funding_cannot_change_short_cash_flow(simulation, monkeypatch):
+    _, times, _, _ = simulation
+    from core.exits import evaluate_exits
+
+    monkeypatch.setattr(engine, "FUNDING_INTERVAL_BARS", 1)
+    monkeypatch.setattr(engine, "generate_signal", lambda snap: SimpleNamespace(side="short"))
+    monkeypatch.setattr(engine, "evaluate_entry",
+                        lambda *a, current_tranche, **kw: replace(intent(current_tranche), side="short"))
+    monkeypatch.setattr(engine, "evaluate_exits", lambda *args: [
+        act for act in evaluate_exits(*args) if isinstance(act, engine.ChargeFunding)
+    ])
+
+    def simulate(records):
+        with sqlite3.connect(":memory:") as conn:
+            conn.execute("CREATE TABLE funding (funding_time INTEGER, rate REAL)")
+            conn.executemany("INSERT INTO funding VALUES (?, ?)", records)
+            return engine.run_backtest(conn, times[0], times[-1]).total_funding
+
+    fallback = simulate([])
+    assert fallback > 0
+    assert simulate([(times[-1].value // 1_000_000, .01)]) == fallback
+    assert simulate([(times[1].value // 1_000_000, .01)]) < 0
+
+
+def test_funding_uses_exposure_before_fills_and_not_the_eventual_close(simulation, monkeypatch):
+    _, times, _, _ = simulation
+    from core.exits import evaluate_exits
+
+    monkeypatch.setattr(engine, "FUNDING_INTERVAL_BARS", 1)
+    monkeypatch.setattr(engine, "evaluate_exits", lambda *args: [
+        act for act in evaluate_exits(*args) if isinstance(act, engine.ChargeFunding)
+    ])
+    with sqlite3.connect(":memory:") as conn:
+        # First fill in bar 1, second in bar 2. Only the former existed at
+        # the bar 2 funding boundary. Open is 100 and the later close is 102.
+        state = engine.run_backtest(conn, times[0], times[3])
+    assert state.total_funding == pytest.approx(2. * 100. * abs(engine.FUNDING_RATE))

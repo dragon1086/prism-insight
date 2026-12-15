@@ -80,3 +80,40 @@ def test_pipeline_stops_before_model_when_last_minute_is_missing(tmp_path):
                        tape_path=tmp_path/'tape', policy=policy)
     assert calls == []
     assert blocked == []
+
+
+def test_future_prices_do_not_change_initial_decision_or_order(tmp_path):
+    from tests.test_scenario_replay import wait_policy
+
+    def first_order(name, future_price):
+        bundle, market = inputs(900000)
+        bundle["start_ms"] += 300000  # no funding event at the first decision
+        start = pd.Timestamp(bundle["start_ms"], unit="ms", tz="UTC")
+        # Keep the snapshot source independent of the execution feed's time unit.
+        feed = market.source.copy()
+        feed.loc[start:, ["open", "high", "low", "close"]] = future_price
+        feed.index = feed.index.as_unit("us")
+        replay = SimpleNamespace(source=feed, mark=market.mark, snapshot=market.snapshot,
+                                 manifest=market.manifest)
+        seen = []
+
+        def policy(snapshot, context):
+            if seen:
+                return wait_policy(snapshot, context)
+            quote = context["mark_price"]
+            proposal = dict(wait_policy(snapshot, context), action="OPEN", side="LONG",
+                            leverage=10, hard_stop=quote-2, confidence=.5,
+                            entries=[dict(id="e1", price=quote, quantity=.1)],
+                            chase=dict(max_bps=0, max_reprices=0))
+            seen.append((snapshot, quote, proposal["entries"]))
+            return proposal
+
+        with network_boundary("frozen") as blocked:
+            run_replay(bundle, replay, tmp_path/name, mode="fixture",
+                       tape_path=tmp_path/(name + ".jsonl"), policy=policy)
+        assert not blocked and seen
+        return seen[0]
+
+    before = first_order("original", 100.)
+    assert before[1] == 100.
+    assert first_order("mutated", 110.) == before

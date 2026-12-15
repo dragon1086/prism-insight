@@ -27,7 +27,7 @@ def validate_frame(frame: pd.DataFrame, interval_ms: int) -> pd.DataFrame:
     if not set(OHLCV).issubset(frame.columns):
         raise ValueError("missing_ohlcv_columns")
     result = _validate_values(frame[OHLCV].copy()).sort_index()
-    result.index = result.index.tz_convert("UTC")
+    result.index = result.index.tz_convert("UTC").as_unit("ns")
     starts = result.index.asi8 // 1_000_000
     if any(candle_start(ts, interval_ms) != ts for ts in starts) or any(result.index.asi8 % 1_000_000):
         raise ValueError("unaligned_source_timestamp")

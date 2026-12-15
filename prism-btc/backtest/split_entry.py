@@ -51,9 +51,11 @@ class SplitExecution:
             self.hook(value)
 
     def accept(self, state, time):
+        """The supplied bar open identifies the signal bar, available at close."""
         po = state.pending_order
         if po is None or self.parent is not None:
             return
+        time += pd.Timedelta(minutes=30)
         qty = po.sizing.qty
         values = (qty, po.limit_price, po.sizing.sl_price, po.sizing.leverage,
                   po.sizing.tp1_price, po.sizing.tp2_price, po.sizing.tp3_price,
@@ -87,7 +89,7 @@ class SplitExecution:
         if self.config.mode == "single":
             children = [target, 0., 0.]
         self.parent = {"id": f"{time}|{po.side}|{po.tranche_index}", "po": po,
-                       "first": time + pd.Timedelta(minutes=30), "target": target,
+                       "first": time, "target": target,
                        "children": children, "filled": 0., "cancelled": 0.,
                        "distance": abs(po.limit_price-po.sizing.sl_price), "pos": None,
                        "released": set()}

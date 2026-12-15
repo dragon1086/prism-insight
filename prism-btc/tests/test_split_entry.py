@@ -161,7 +161,7 @@ def test_pending_view_contains_only_remaining_quantity():
 def test_tiny_parent_rejected_consistently(mode):
     _, state, events = setup(mode, qty=.002)
     assert state.pending_order is None
-    assert events == [{"event": "parent_rejected", "bar_time": str(TIME),
+    assert events == [{"event": "parent_rejected", "bar_time": str(TIME + pd.Timedelta(minutes=30)),
                        "synthetic": True, "parent_id": None,
                        "reason": "unrepresentable_split"}]
 
@@ -352,3 +352,10 @@ def test_malformed_protection_is_rejected_before_parent_acceptance(field, value)
     ctl = SplitExecution(SplitConfig(), None)
     with pytest.raises(ValueError):
         ctl.accept(state, TIME)
+
+def test_parent_is_not_published_before_signal_bar_closes(simulation):
+    run, bars = simulation
+    events = []
+    run(execution_config=SplitConfig("single"), execution_event_hook=events.append)
+    first = next(e for e in events if e["event"] == "parent_accepted")
+    assert pd.Timestamp(first["bar_time"]) == bars.index[1]

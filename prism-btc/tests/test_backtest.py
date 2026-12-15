@@ -427,3 +427,11 @@ class TestRound3LiqApproachMeasurement:
         assert classified <= state.liq_approach_count
         assert metrics["liq_reduce_would_be_sl"] >= 0
         assert metrics["liq_reduce_ended_win"] >= 0
+
+
+def test_shifted_grid_of_same_length_cannot_reuse_previous_cutoff():
+    idx = pd.date_range("2025-01-01", periods=4, freq="1h", tz="UTC")
+    df = pd.DataFrame({"close": [1., 2., 3., 4.]}, index=idx)
+    assert len(_get_tf_slice({"1h": df}, idx[-1], "1h")) == 3
+    df.index = idx + pd.Timedelta(hours=2)
+    assert list(_get_tf_slice({"1h": df}, idx[-1], "1h").close) == [1.]
