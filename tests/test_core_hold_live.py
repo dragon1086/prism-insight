@@ -247,6 +247,58 @@ def test_cap_by_market_switch(live, tmp_path, monkeypatch):
     assert (L.cap("US"), L.cap("KR")) == (C.CAP, 0)
 
 
+def test_prove_point_by_market_switch(monkeypatch):
+    """CORE_HOLD_PROVE_BY_MARKET: sessions:gain per market; empty, the other market's entry or a bad value = 20 / +15%."""
+    bars = _trend(300)
+    close = bars[299]["close"]
+
+    def proved(sessions, gain, market):                       # entry session = 1, judged on the last bar
+        return L.proof(bars, 299, first=close / (1 + gain), entry_session=bars[300 - sessions]["date"], market=market)
+
+    monkeypatch.delenv("CORE_HOLD_PROVE_BY_MARKET", raising=False)
+    assert L.prove_point("KR") == L.prove_point("US") == L.prove_point(None) == (20, 0.15)
+    assert proved(20, 0.151, "KR") is True and proved(20, 0.151, None) is True
+    assert proved(19, 0.151, "KR") is False and proved(20, 0.149, "US") is False
+    monkeypatch.setenv("CORE_HOLD_PROVE_BY_MARKET", "KR=20:0.10")
+    assert proved(20, 0.12, "KR") is True and proved(20, 0.12, "US") is False and proved(20, 0.12, None) is False
+    assert proved(20, 0.099, "KR") is False
+    monkeypatch.setenv("CORE_HOLD_PROVE_BY_MARKET", "kr=20:0.10, US=30:0.20")
+    assert L.prove_point("KR") == (20, 0.10) and L.prove_point("us") == (30, 0.20)
+    assert proved(25, 0.25, "US") is False and proved(30, 0.201, "US") is True and proved(30, 0.19, "US") is False
+    assert proved(25, 0.25, None) is True                     # no market: the defaults
+    assert L.proof(bars[:100], 99, first=1.0, entry_session=bars[60]["date"], market="KR") is None   # MA200 unknown
+    for bad in ("KR=20:abc", "KR=0:0.10", "KR=20:0", "KR=20:1.0", "KR=20:-0.1", "KR=2.5:0.1", "KR=20", "KR=", "KR=20:nan"):
+        monkeypatch.setenv("CORE_HOLD_PROVE_BY_MARKET", bad)
+        assert L.prove_point("KR") == (20, 0.15), bad
+
+
+def test_prove_switch_judges_new_proofs_only_and_the_prompt_states_what_was_met(live, tmp_path, monkeypatch):
+    monkeypatch.setattr(L, "_emit", lambda *a, **k: None)
+    monkeypatch.setenv("CORE_HOLD_PROVE_BY_MARKET", "US=30:0.20")
+    bars = _trend(300)
+    close = bars[299]["close"]
+    old = {"version": L.LIVE_VERSION, "status": L.PROVEN, "proven_on": bars[298]["date"], "entry_first": close / 1.16}
+    conn = _db(tmp_path, [_row(1, "OLD", bars, 278, close / 1.16, json.dumps({C.SCENARIO_KEY: old}), close / 1.16),
+                          _row(2, "NEW", bars, 278, close / 1.16),         # 22 sessions, +16%: short of 30 / +20%
+                          _row(3, "BIG", bars, 265, close / 1.25)])        # 35 sessions, +25%
+    keyed = {f"{t}|{bars[i]['date']} 23:30": bars for t, i in (("OLD", 278), ("NEW", 278), ("BIG", 265))}
+    actions = L.apply_live(conn, "US", keyed)
+    assert [(a["action"], a["ticker"]) for a in actions] == [("proven", "BIG")]
+    rows = _rows(conn)
+    assert rows[1][0]["status"] == L.PROVEN and rows[1][0]["proven_on"] == bars[298]["date"] and "prove" not in rows[1][0]
+    assert rows[2][0] is None and rows[3][0]["prove"] == {"sessions": 30, "gain": 0.20}
+
+    def text(row_id, language):
+        stock = {"scenario": json.dumps({C.SCENARIO_KEY: rows[row_id][0]}), "ticker": "X", "current_price": close}
+        return L.prompt_block(stock, market="US", language=language)
+
+    assert "at least 30 sessions" in text(3, "en") and "close 20% or more" in text(3, "en")
+    assert "매수 후 30거래일 이상" in text(3, "ko") and "대비 +20% 이상" in text(3, "ko")
+    # a holding proven before the switch keeps the wording of the rule it met
+    assert "at least 20 sessions" in text(1, "en") and "close 15% or more" in text(1, "en")
+    assert "매수 후 20거래일 이상" in text(1, "ko") and "대비 +15% 이상" in text(1, "ko")
+
+
 def test_apply_live_does_nothing_while_off(tmp_path, monkeypatch):
     monkeypatch.delenv("CORE_HOLD_LIVE_ENABLED", raising=False)
     bars = _trend(300)

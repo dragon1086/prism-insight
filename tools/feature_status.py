@@ -412,6 +412,15 @@ def _decide_reentry_switch(name: str, default: str):
     return decide
 
 
+def _decide_core_hold_prove(env: dict, crontab: str):
+    """Per-market proof point of staged trust (prism_core/core_hold_live.prove_point); needs CORE_HOLD_LIVE_ENABLED."""
+    raw = str(env.get("CORE_HOLD_PROVE_BY_MARKET", "")).strip()
+    evidence = f"CORE_HOLD_PROVE_BY_MARKET={raw or '(빈 값) 기본 20거래일·+15%'}"
+    if str(env.get("CORE_HOLD_LIVE_ENABLED", "")).strip().lower() not in {"1", "true", "yes", "on"}:
+        return "OFF", f"{evidence}, CORE_HOLD_LIVE_ENABLED 꺼짐"
+    return "LIVE", evidence
+
+
 # Registry: (id, korean label, decision function)
 FEATURES = [
     ("oauth_llm",        "OAuth LLM 백엔드(ChatGPT 구독)",          _decide_oauth_llm),
@@ -441,6 +450,7 @@ FEATURES = [
      _decide_reentry_switch("REENTRY_V3_NH52_ADD_MARKETS", "US")),
     ("reentry_reopen_on_stop", "손절마다 52주 신고가 재진입 감시 새로 열기 (앞선 감시가 살아 있어도)",
      _decide_reentry_switch("REENTRY_V3_REOPEN_ON_STOP_MARKETS", "")),
+    ("core_hold_prove", "단계적 신뢰 검증 조건 (시장별 거래일 수·수익률, 새 판정에만 적용)", _decide_core_hold_prove),
     ("vision_pipeline",  "비전 배관·렌더QA (S1/S2)",                  _decide_vision_pipeline),
     ("vision_buy_qa",    "비전 매수 품질검사 (S3/S3.5)",               _decide_vision_buy_qa),
     ("vision_publish",   "비전 이미지 발행 (S6)",                     _decide_vision_publish),

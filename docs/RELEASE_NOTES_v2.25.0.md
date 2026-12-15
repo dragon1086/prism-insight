@@ -737,6 +737,10 @@ git show --no-patch --oneline v2.25.0
   수행합니다. 이 명령 예시는 자동 업그레이드 스크립트가 아닙니다.
 - **단계적 신뢰·장기 보유**: `CORE_HOLD_LIVE_ENABLED=true`일 때만 실전입니다(코드 기본값 꺼짐). 관찰기 기록은 별도 스위치
   `CORE_HOLD_OBSERVER_ENABLED`(기본 켜짐)이고, `tools/run_core_hold_observer.py`를 장 마감 뒤 정기 실행(cron)해야 합니다. 끄면 남은 블록은 무시되고 손절가는 마지막 값을 유지합니다.
+  - (2026-12-15 추가) 시장별 검증 조건 `CORE_HOLD_PROVE_BY_MARKET`(형식 `KR=20:0.10,US=30:0.20` = 거래일 수:첫 매수가 대비
+    수익률). 코드 기본값은 빈 값 = 두 시장 모두 20거래일·+15% 그대로이고, 잘못된 값도 기본값으로 처리합니다. 새 판정에만
+    적용되며 이미 '증명됨'·'장기 보유'인 종목은 다시 판정하지 않습니다. 되돌리기 = 변수 비우기(20거래일·+15%).
+    현재 값은 `python tools/feature_status.py`의 '단계적 신뢰 검증 조건' 줄에서 확인합니다.
 - **재진입**: 규칙 승인은 `REENTRY_V3_DETERMINISTIC=true`(코드 기본값 꺼짐, 운영 켜짐), 낡은 가격대 차단은 `REENTRY_V3_STALE_LEVEL_GUARD=true`(코드 기본값 꺼짐).
   실계좌 매수는 여전히 `REENTRY_V3_LIVE_ENABLED=true`가 필요합니다.
 - **매도**: 주도주 약세 매도는 `RUNNER_REL_WEAK_ENABLED`, 매도 사실값은 `SELL_FACTS_ENABLED`로 끕니다. 매도 점검 동시 실행 수는

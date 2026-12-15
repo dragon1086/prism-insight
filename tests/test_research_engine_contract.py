@@ -240,6 +240,16 @@ def test_core_hold_cap_20261130():
     assert "CORE_HOLD_CAP_BY_MARKET" in (ROOT / "prism_core" / "core_hold_live.py").read_text(encoding="utf-8"), WHY
 
 
+def test_core_hold_prove_point_20261215(monkeypatch):
+    """Staged-trust proof: default 20 sessions and +15 %, per-market override CORE_HOLD_PROVE_BY_MARKET (new proofs only)."""
+    from prism_core import core_hold_live
+    monkeypatch.delenv("CORE_HOLD_PROVE_BY_MARKET", raising=False)
+    assert (core_hold_live.PROVE_SESSIONS, core_hold_live.PROVE_GAIN) == (20, 0.15), WHY
+    assert core_hold_live.prove_point("KR") == core_hold_live.prove_point("US") == (20, 0.15), WHY
+    monkeypatch.setenv("CORE_HOLD_PROVE_BY_MARKET", "KR=20:0.10,US=30:0.20")
+    assert (core_hold_live.prove_point("KR"), core_hold_live.prove_point("US")) == ((20, 0.10), (30, 0.20)), WHY
+
+
 def test_us_first_buy_half_20261203(monkeypatch):
     """Regular first entry x0.5 after the conviction tilt in MICRO_SPLIT_FIRST_HALF_MARKETS; never after the breakout half."""
     monkeypatch.delenv("MICRO_SPLIT_FIRST_HALF_MARKETS", raising=False)
