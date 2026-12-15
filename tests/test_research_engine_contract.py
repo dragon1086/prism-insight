@@ -175,6 +175,7 @@ def test_reentry_reopen_on_stop_switch(monkeypatch):
     assert reentry_campaign.reopens_on_stop("KR", "STOP_EXIT"), WHY
     assert not reentry_campaign.reopens_on_stop("KR", "LOCATION_SKIP"), WHY          # held-off watches keep the dedupe
     assert not reentry_campaign.reopens_on_stop("US", "STOP_EXIT"), WHY              # only where NH52 is the stop-exit rule
+    assert reentry_campaign.reopens_on_stop("US", "STOP_EXIT", "NH52"), WHY          # US: the pinned NH52 watch (engine: every stop its own NH52 watch)
 
 
 def test_us_reentry_nh52_add_20261209(monkeypatch):
