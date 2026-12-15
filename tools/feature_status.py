@@ -427,8 +427,10 @@ def _decide_raised_stop_close(env: dict, crontab: str):
     state, evidence = _decide_first_buy_pause("SELL_RAISED_STOP_CLOSE_MARKETS", "")(env, crontab)
     if state != "LIVE":
         return state, evidence
+    # tools/trend_exit_seller._env also reads the deprecated LOOP_B_CLOSE_WINDOW on older cron lines
     window = any(v.strip().lower() in {"1", "true", "yes", "on"}
-                 for v in _cron_get_all_inline_env(crontab, "TREND_EXIT_CLOSE_WINDOW"))
+                 for name in ("TREND_EXIT_CLOSE_WINDOW", "LOOP_B_CLOSE_WINDOW")
+                 for v in _cron_get_all_inline_env(crontab, name))
     if _decide_loop_b(env, crontab)[0] != "LIVE" or not window:
         return "미스케줄", f"{evidence}, 추세이탈 루프 LIVE·마감 창 cron 없음 (올린 손절선을 팔 곳이 없음)"
     return "LIVE", evidence
