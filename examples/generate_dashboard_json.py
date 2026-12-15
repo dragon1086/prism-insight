@@ -37,7 +37,8 @@ sys.path.insert(0, str(SCRIPT_DIR))  # Add examples/ folder for translation_util
 sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(TRADING_DIR))
 
-from prism_core.micro_split_live import dashboard_fields  # noqa: E402
+from prism_core.account_slots import DEFAULT as DEFAULT_SLOTS, kr_slots  # noqa: E402
+from prism_core.micro_split_live import dashboard_capacity, dashboard_fields, used_slots  # noqa: E402
 from prism_core.slot_weight import weighted_profit_rate  # noqa: E402
 
 # KIS market data import for market index data
@@ -416,15 +417,25 @@ class DashboardDataGenerator:
             logger.warning(f"holding_decisions 테이블 조회 실패 (테이블이 없을 수 있음): {str(e)}")
             return []
     
-    def calculate_portfolio_summary(self, holdings: List[Dict]) -> Dict:
+    def calculate_portfolio_summary(self, holdings: List[Dict], watchlist: List[Dict] = ()) -> Dict:
         """포트폴리오 요약 통계 계산"""
+        # Money slots vs holding-count limit (display only); regime = newest buy-gate stamp, None if unknown
+        scenarios = [h.get('scenario') for h in holdings]
+        rows = ([(h.get('buy_date'), h.get('scenario')) for h in holdings]
+                + [(w.get('analyzed_date'), w.get('scenario')) for w in watchlist])
+        slots = kr_slots()
+        cap = dashboard_capacity("KR", rows, slots)
+        # Same weighing as the portfolio message: rows are rescaled only while KR_ACCOUNT_SLOTS is on
+        used = used_slots(scenarios, slots.money if slots != DEFAULT_SLOTS else None)
+        cap['used_money_slots'] = round(used, 4)
         if not holdings:
             return {
                 'total_stocks': 0,
                 'total_profit': 0,
                 'avg_profit_rate': 0,
-                'slot_usage': '0/10',
-                'slot_percentage': 0
+                'slot_usage': f"0/{cap['max_holdings']}",
+                'slot_percentage': 0,
+                **cap
             }
         
         total_profit = sum(h.get('profit_rate', 0) for h in holdings)
@@ -448,8 +459,9 @@ class DashboardDataGenerator:
             'total_stocks': len(holdings),
             'total_profit': total_profit,
             'avg_profit_rate': avg_profit_rate,
-            'slot_usage': f'{len(holdings)}/10',
-            'slot_percentage': (len(holdings) / 10) * 100,
+            'slot_usage': f"{len(holdings)}/{cap['max_holdings']}",
+            'slot_percentage': (len(holdings) / cap['max_holdings']) * 100,
+            **cap,
             # Σ slot allocation (micro-split / pilot rows count by their fraction)
             'allocated_slots': round(sum(h.get('allocation', 1.0) for h in holdings), 4),
             'slot_weighted_profit': sum(h.get('slot_profit_rate', h.get('profit_rate', 0)) for h in holdings),
@@ -540,7 +552,7 @@ class DashboardDataGenerator:
         """
         날짜별 프리즘 시뮬레이터 누적 실현 수익률 계산
 
-        - 10개 슬롯 기준으로 수익률 계산 (매도된 종목의 슬롯 비중 가중 profit_rate 합계 / 10)
+        - 매도된 종목의 슬롯 비중 가중 profit_rate 합계 / 10 (고정 나눗수: 자금 칸 수 KR_ACCOUNT_SLOTS와 무관)
         - 각 시장 거래일에 맞춰 해당일까지의 누적 수익률 반환
         """
         SEASON2_START_DATE = "2025-09-29"
@@ -581,7 +593,7 @@ class DashboardDataGenerator:
                 if trade_date <= date:
                     last_cumulative = cum_profit
 
-            # 10개 슬롯 기준 수익률 계산
+            # Fixed divisor 10 (not the account's money-slot count)
             prism_return = last_cumulative / 10
 
             result.append({
@@ -1284,7 +1296,7 @@ class DashboardDataGenerator:
             trading_insights['trigger_reliability'] = trigger_reliability
 
             # 요약 통계 계산
-            portfolio_summary = self.calculate_portfolio_summary(holdings)
+            portfolio_summary = self.calculate_portfolio_summary(holdings, watchlist)
             trading_summary = self.calculate_trading_summary(trading_history)
             ai_decision_summary = self.get_ai_decision_summary(holding_decisions)
             

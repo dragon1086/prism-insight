@@ -450,13 +450,13 @@ export function OpsReportPage() {
       <section className="space-y-2 border-t pt-5">
         <h3 className="text-sm font-medium">{L("기준", "Basis")}</h3>
         <Bullets small items={en ? [
-          "Returns: 10-slot simulated portfolio, sum of closed-trade P&L (realized, simple) · not real account money",
+          "Returns: simulated portfolio, slot-weighted sum of closed-trade P&L divided by 10 (realized, simple) · not real account money",
           `Cumulative since start, KOSPI (${pct(k.kospi_since_pct, true)}) is ahead of PRISM KR (${pct(k.kr_ret_pct, true)}) · this report is about drawdown control`,
           "Lines of code: GitHub main branch .py·.ts·.tsx·.js·.sh, blank and comment lines excluded",
           "Decision-mechanism list and crisis summaries were curated from PR history · 3 study verdicts were judged manually",
           "Sources: GitHub PRs and git history, PRISM dashboard data, yfinance indices, read-only server queries",
         ] : [
-          "수익률: 10칸 모의 포트폴리오, 판 종목 손익의 합(실현 기준, 단리) · 실계좌 금액 아님",
+          "수익률: 모의 포트폴리오에서 판 종목 손익(칸 비중 반영)의 합을 10으로 나눈 값(실현 기준, 단리) · 실계좌 금액 아님",
           `시작일 이후 누적은 KOSPI(${pct(k.kospi_since_pct, true)})가 PRISM 한국(${pct(k.kr_ret_pct, true)})보다 높음 · 이 보고서의 초점은 낙폭 관리`,
           "코드 줄 수: GitHub main 브랜치의 .py·.ts·.tsx·.js·.sh, 빈 줄·주석 제외",
           "판단 장치 목록·위기 요약은 PR 기록을 읽고 선별 · 연구 결과 3건은 직접 판정",

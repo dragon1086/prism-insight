@@ -275,6 +275,7 @@ function DashboardContent() {
               title={t("table.simulator")}
               isRealTrading={false}
               market={market}
+              maxHoldings={data.summary.portfolio.max_holdings}
             />
 
           </div>

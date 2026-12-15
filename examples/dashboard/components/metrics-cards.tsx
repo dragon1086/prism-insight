@@ -8,6 +8,11 @@ import type { Summary, Market } from "@/types/dashboard"
 type Tone = "gain" | "loss" | "neutral"
 const TONE_CLASS: Record<Tone, string> = { gain: "text-success", loss: "text-destructive", neutral: "text-foreground" }
 
+const REGIME_EN: Record<string, string> = {
+  parabolic: "parabolic bull market", strong_bull: "strong bull market", moderate_bull: "moderate bull market",
+  sideways: "sideways market", moderate_bear: "moderate bear market", strong_bear: "strong bear market",
+}
+
 interface Metric {
   label: string
   value: string
@@ -148,7 +153,9 @@ export function MetricsCards({
       value: formatPercent(summary.portfolio.total_profit || 0),
       change: `${t("metrics.holding")} ${summary.portfolio.total_stocks || 0}${t("metrics.stocks")} (${t("metrics.avgProfit")} ${formatPercent(summary.portfolio.avg_profit_rate || 0)})`,
       changeValue: `${t("metrics.slotUsage")} ${summary.portfolio.slot_usage}` +
-        (summary.portfolio.allocated_slots !== undefined &&
+        (summary.portfolio.money_slots !== undefined
+          ? ` · ${t("metrics.usedMoney")} ${(summary.portfolio.used_money_slots ?? 0).toFixed(1)}/${summary.portfolio.money_slots}${t("metrics.moneySlotUnit")}`
+          : summary.portfolio.allocated_slots !== undefined &&
         summary.portfolio.allocated_slots < (summary.portfolio.total_stocks || 0)
           ? ` (${t("metrics.allocatedSlots")} ${summary.portfolio.allocated_slots.toFixed(2)})`
           : ""),
@@ -159,7 +166,31 @@ export function MetricsCards({
 
   const realTitle = isUSMarket ? (language === "ko" ? "미국 실전투자" : "US Real Trading") : t("metrics.realTrading")
 
-  const section = (title: string, metrics: Metric[]) => (
+  // Money slots and the holding-count limit are different numbers; every value comes from the JSON.
+  const capacityNote = (() => {
+    const { money_slots: money, max_holdings: now, max_holdings_base: base, max_holdings_bull: bull,
+      regime, regime_ko, regime_as_of: asOf } = summary.portfolio
+    if (money === undefined || now === undefined) return undefined
+    const ko = language === "ko"
+    if (base === bull) {
+      return ko
+        ? `자금은 ${money}칸으로 나눠 운용하며, 최대 보유 종목 수는 ${now}종목입니다.`
+        : `Money is split into ${money} slots, and at most ${now} names are held.`
+    }
+    const other = now !== bull
+      ? (ko ? `(강세장에는 ${bull}종목)` : ` (${bull} in a bull market)`)
+      : (ko ? `(평소에는 ${base}종목)` : ` (${base} outside a bull market)`)
+    const label = ko ? regime_ko : regime ? REGIME_EN[regime] : undefined
+    const basis = asOf ? (ko ? `최근 매수 판단(${asOf}) 기준 ` : ` as of the latest buy decision (${asOf})`) : ""
+    if (ko) {
+      return `자금은 ${money}칸으로 나눠 운용하며, 최대 보유 종목 수는 시장 상황에 따라 달라집니다. ` +
+        (label ? `${basis}${label}이라 최대 ${now}종목입니다${other}.` : `현재 최대 ${now}종목입니다${other}.`)
+    }
+    return `Money is split into ${money} slots, and the maximum number of names held changes with the market. ` +
+      (label ? `The market is a ${label}${basis}, so the limit is ${now} names${other}.` : `The limit is now ${now} names${other}.`)
+  })()
+
+  const section = (title: string, metrics: Metric[], note?: string) => (
     <section className="space-y-2.5">
       <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-4">
         <h2 className="text-sm font-medium text-foreground">{title}</h2>
@@ -188,13 +219,14 @@ export function MetricsCards({
           </Card>
         ))}
       </div>
+      {note && <p className="text-xs text-muted-foreground">ℹ️ {note}</p>}
     </section>
   )
 
   return (
     <div className="space-y-6">
       {section(realTitle.includes(seasonInfo.seasonName) ? realTitle : `${realTitle} (${seasonInfo.seasonName})`, realMetrics)}
-      {section(isUSMarket ? (language === "ko" ? "미국 시뮬레이터" : "US Simulator") : t("metrics.simulator"), simulatorMetrics)}
+      {section(isUSMarket ? (language === "ko" ? "미국 시뮬레이터" : "US Simulator") : t("metrics.simulator"), simulatorMetrics, capacityNote)}
     </div>
   )
 }

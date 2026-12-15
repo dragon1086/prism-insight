@@ -1445,3 +1445,24 @@ def test_safe_account_log_label_masks_account_key():
     )
 
     assert label == "us-primary (vps:12****78:01)"
+
+
+def test_us_portfolio_message_separates_money_slots_from_the_holding_limit(monkeypatch):
+    monkeypatch.setenv("BULL_MONEY_SLOT_MARKETS", "US")
+    monkeypatch.setenv("KR_ACCOUNT_SLOTS", "15:20")   # the US account never reads the KR switch
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    conn.execute("CREATE TABLE us_stock_holdings (ticker, company_name, buy_price, current_price, buy_date, scenario,"
+                 " target_price, stop_loss, sector, account_key)")
+    conn.execute("CREATE TABLE us_trading_history (profit_rate, scenario, account_key)")
+    agent = USStockTrackingAgent.__new__(USStockTrackingAgent)
+    agent.conn, agent.cursor = conn, conn.cursor()
+    agent._account_scope = lambda: ("k", "primary")
+    agent.max_slots = agent.MAX_SLOTS
+    agent._stamp_scenario_market_regime = lambda scenario: {"_deterministic_market_regime": "strong_bull"}
+    text = asyncio.run(agent.generate_report_summary())
+    assert "🔸 현재 보유: 0종목 (현재 최대 16종목)\n🔸 사용 자금: 0.0/10칸\n" in text
+    assert "현재는 강한 강세장이라 최대 16종목입니다(평소에는 10종목)." in text
+    agent._stamp_scenario_market_regime = lambda scenario: {"_deterministic_market_regime": None}
+    text = asyncio.run(agent.generate_report_summary())
+    assert "달라집니다. 현재 최대 10종목입니다(강세장에는 16종목)." in text

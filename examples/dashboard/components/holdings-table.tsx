@@ -13,9 +13,11 @@ interface HoldingsTableProps {
   title?: string
   isRealTrading?: boolean
   market?: Market
+  /** Current holding-count limit from the dashboard JSON (simulator only) */
+  maxHoldings?: number
 }
 
-export function HoldingsTable({ holdings, onStockClick, title = "보유 종목", isRealTrading = false, market = "KR" }: HoldingsTableProps) {
+export function HoldingsTable({ holdings, onStockClick, title = "보유 종목", isRealTrading = false, market = "KR", maxHoldings }: HoldingsTableProps) {
   const { language, t } = useLanguage()
 
   const isUSMarket = market === "US"
@@ -57,7 +59,7 @@ export function HoldingsTable({ holdings, onStockClick, title = "보유 종목",
             )}
           </div>
           <span className="text-xs text-muted-foreground font-mono tabular-nums">
-            {holdings.length}{isRealTrading ? "" : " / 10"}
+            {holdings.length}{isRealTrading || maxHoldings === undefined ? "" : ` / ${maxHoldings}`}
           </span>
         </div>
       </CardHeader>

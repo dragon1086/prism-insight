@@ -1168,6 +1168,16 @@ class USStockTrackingAgent:
             regime = None
         return row_cap("US", regime, self.max_slots)
 
+    def _capacity_now(self) -> Dict[str, Any]:
+        """Money slots and holding-count limits for the portfolio message (display only, same regime source
+        as _row_cap_now)."""
+        from prism_core.micro_split_live import capacity
+        try:
+            regime = self._stamp_scenario_market_regime({}).get("_deterministic_market_regime")
+        except Exception:  # noqa: BLE001 - display only
+            regime = None
+        return capacity("US", regime, self.max_slots)
+
     def _weighted_slots_if_capped(self, current_slots: int, slot_limit: int) -> float:
         """Slot-weighted usage, read only when the row count already reaches the AI cap.
 
@@ -4283,15 +4293,13 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
             message = f"📊 프리즘 US 시뮬레이터 | 실시간 포트폴리오 ({datetime.now().strftime('%Y-%m-%d %H:%M')})\n\n"
 
             # 1. Portfolio summary
-            message += f"🔸 현재 보유: {len(holdings) if holdings else 0}/{self._row_cap_now()}개\n"
-            from prism_core.micro_split_live import allocation_line, used_slots
+            from prism_core.micro_split_live import allocation_line, capacity_message, used_slots
             _used = used_slots([h.get("scenario") for h in holdings or []])
             from prism_core.runner_hold import local_today as runner_local_today
             from prism_core.runner_hold import message_line as runner_message_line
             from prism_core.reentry_v3_live import holding_tag as reentry_holding_tag
             runner_today = runner_local_today("US", datetime.now().astimezone()).isoformat()
-            if holdings and _used < len(holdings):
-                message += f"🔸 사용 비중: {_used:.2f}/{self.max_slots} 슬롯 (분할 매수·시험매수 반영)\n"
+            message += capacity_message(len(holdings), _used, self._capacity_now())
 
             # Best profit/loss stock information (if any)
             if holdings and len(holdings) > 0:
