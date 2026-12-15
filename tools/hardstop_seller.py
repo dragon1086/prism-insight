@@ -307,7 +307,7 @@ async def _run_market(market: str, run_id: str) -> Dict[str, Any]:
     """
     summary = {"market": market, "checked": 0, "triggered": 0, "sold": 0,
                "shadow": 0, "skipped": 0, "pyramided_skipped": 0}
-    from cores.oneil_fallback import SellInputs, evaluate_tier1_hardstop
+    from cores.oneil_fallback import SellInputs, evaluate_tier1_hardstop, intraday_stop
     from prism_core.loop_row_split import (
         group_rows_by_account,
         new_split_state,
@@ -347,6 +347,8 @@ async def _run_market(market: str, run_id: str) -> Dict[str, Any]:
                                 stop_loss = float(h.get("stop_loss", 0) or 0)
                             except (TypeError, ValueError):
                                 continue
+                            # A stop the holding review raised waits for the close window where the switch lists the market.
+                            stop_loss = intraday_stop(stop_loss, h.get("scenario"), market)
                             if buy_price <= 0:
                                 continue
                             if cur_price is None:

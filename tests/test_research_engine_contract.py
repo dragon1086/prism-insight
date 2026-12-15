@@ -38,7 +38,11 @@ def test_pyramid_rows():
     assert (micro_split_live.PYRAMID_RESERVE_DEFAULT, micro_split_live.PYRAMID_RESERVE_BELOW_DEFAULT) == (2, 8), WHY
 
 
-def test_sell_lines():
+def test_sell_lines(monkeypatch):
+    # 2026-12-15: a raised stop judged at the close (SELL_RAISED_STOP_CLOSE_MARKETS) is off in the code; turning
+    # it on for a market is a production rule change the engine must carry (intraday_stop, RAISED_STOP_CLOSE).
+    monkeypatch.delenv("SELL_RAISED_STOP_CLOSE_MARKETS", raising=False)
+    assert sell.intraday_stop(110, {"stop_loss": 95}, "US") == sell.intraday_stop(110, {"stop_loss": 95}, "KR") == 110, WHY
     assert (sell.ABS_STOP_LOSS_PCT, sell.STOP_WICK_BUFFER, sell.TRAIL_ACTIVATION_PCT, sell.TRAIL_DROP_BULL,
             sell.TRAIL_DROP_WEAK) == (-7.0, 0.005, 5.0, 0.92, 0.95), WHY
     assert (sell.TIGHT_ACTIVATION_PCT, sell.TIGHT_DROP_BULL, sell.TIGHT_DROP_WEAK) == (3.0, 0.94, 0.96), WHY

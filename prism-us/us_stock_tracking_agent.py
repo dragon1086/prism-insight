@@ -2497,11 +2497,13 @@ class USStockTrackingAgent:
 
             # Hard mechanical stop BEFORE AI — the intraday hard stop's own rule (stop x 0.995 or -7%),
             # so a touch inside the 0.5% wick buffer goes to the AI as the prompt says.
-            from cores.oneil_fallback import SellInputs, evaluate_tier1_hardstop
+            from cores.oneil_fallback import SellInputs, evaluate_tier1_hardstop, intraday_stop
+            # Same stop as the intraday loop: a raised stop waits for the close window (SELL_RAISED_STOP_CLOSE_MARKETS).
+            hard_stop = intraday_stop(stop_loss, stock_data.get("scenario"), "US")
             if evaluate_tier1_hardstop(SellInputs(buy_price=float(buy_price or 0), current_price=float(current_price or 0),
-                                                  stop_loss=float(stop_loss or 0)))[0]:
-                logger.info(f"{ticker} Mechanical stop-loss triggered (stop-loss: ${stop_loss:,.2f}) — skipping AI")
-                return True, f"Stop-loss condition reached (stop-loss: ${stop_loss:,.2f}, 0.5% wick buffer, or -7% absolute)"
+                                                  stop_loss=hard_stop))[0]:
+                logger.info(f"{ticker} Mechanical stop-loss triggered (stop-loss: ${hard_stop:,.2f}) — skipping AI")
+                return True, f"Stop-loss condition reached (stop-loss: ${hard_stop:,.2f}, 0.5% wick buffer, or -7% absolute)"
 
             # Collect current portfolio info from us_stock_holdings
             self.cursor.execute("""

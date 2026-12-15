@@ -421,6 +421,19 @@ def _decide_core_hold_prove(env: dict, crontab: str):
     return "LIVE", evidence
 
 
+def _decide_raised_stop_close(env: dict, crontab: str):
+    """cores/oneil_fallback.intraday_stop: a raised stop sells only in the trend-exit close window, so the
+    switch needs that loop LIVE with a TREND_EXIT_CLOSE_WINDOW=true cron line."""
+    state, evidence = _decide_first_buy_pause("SELL_RAISED_STOP_CLOSE_MARKETS", "")(env, crontab)
+    if state != "LIVE":
+        return state, evidence
+    window = any(v.strip().lower() in {"1", "true", "yes", "on"}
+                 for v in _cron_get_all_inline_env(crontab, "TREND_EXIT_CLOSE_WINDOW"))
+    if _decide_loop_b(env, crontab)[0] != "LIVE" or not window:
+        return "미스케줄", f"{evidence}, 추세이탈 루프 LIVE·마감 창 cron 없음 (올린 손절선을 팔 곳이 없음)"
+    return "LIVE", evidence
+
+
 # Registry: (id, korean label, decision function)
 FEATURES = [
     ("oauth_llm",        "OAuth LLM 백엔드(ChatGPT 구독)",          _decide_oauth_llm),
@@ -450,6 +463,8 @@ FEATURES = [
      _decide_reentry_switch("REENTRY_V3_NH52_ADD_MARKETS", "US")),
     ("reentry_reopen_on_stop", "손절마다 52주 신고가 재진입 감시 새로 열기 (앞선 감시가 살아 있어도)",
      _decide_reentry_switch("REENTRY_V3_REOPEN_ON_STOP_MARKETS", "")),
+    ("raised_stop_close", "보유 점검이 올린 손절선은 장 마감 직전 점검에서만 매도 (최초 손절선·-7%는 장중 그대로)",
+     _decide_raised_stop_close),
     ("core_hold_prove", "단계적 신뢰 검증 조건 (시장별 거래일 수·수익률, 새 판정에만 적용)", _decide_core_hold_prove),
     ("vision_pipeline",  "비전 배관·렌더QA (S1/S2)",                  _decide_vision_pipeline),
     ("vision_buy_qa",    "비전 매수 품질검사 (S3/S3.5)",               _decide_vision_buy_qa),

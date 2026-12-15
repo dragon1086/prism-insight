@@ -849,3 +849,65 @@ def test_us_hardstop_waits_for_the_regular_session(monkeypatch):
     monkeypatch.setattr(time_windows, "us_regular_session", lambda: False)
     monkeypatch.setattr(la, "_connect", lambda: (_ for _ in ()).throw(AssertionError("no DB read")))
     assert asyncio.run(la.run_market("US", "pre"))["skipped_outside_session"] is True
+
+
+# ── SELL_RAISED_STOP_CLOSE_MARKETS: a stop the holding review raised waits for the close window ──
+# Row: buy 100, initial stop 95 (scenario), row stop raised to 110. Default off; KR stands in for the
+# listed market here (the rule is market-agnostic, the KR session has the KR table).
+_RAISED = {"stop_loss": 95.0}
+
+
+@pytest.mark.parametrize("switch, scenario, price, triggered", [
+    (None, _RAISED, 108.0, 1),                                     # switch off: the raised stop sells intraday
+    ("US", _RAISED, 108.0, 1),                                     # KR not listed: unchanged
+    ("KR", _RAISED, 108.0, 0),                                     # listed: the raised stop waits for the close
+    ("KR", _RAISED, 94.0, 1),                                      # ... the initial stop still sells intraday
+    ("KR", {"stop_loss": 80.0}, 92.5, 1),                          # ... and so does -7%
+    ("KR", {}, 108.0, 1),                                          # initial stop unknown: intraday as before
+    ("KR", {"stop_loss": 0}, 108.0, 1),
+    ("KR", dict(_RAISED, runner={"status": "RUNNER"}), 108.0, 1),  # system-managed stops: unchanged
+    ("KR", dict(_RAISED, core_hold={"status": "PROVEN"}), 108.0, 1),
+    ("KR", dict(_RAISED, core_hold={"status": "CORE"}), 108.0, 1),
+    ("KR", dict(_RAISED, runner={"status": "EXCLUDED"}), 108.0, 0),
+])
+def test_raised_stop_waits_for_the_close_only_where_listed(tmp_db, monkeypatch, switch, scenario, price, triggered):
+    import json
+    monkeypatch.delenv("SELL_RAISED_STOP_CLOSE_MARKETS", raising=False)
+    if switch:
+        monkeypatch.setenv("SELL_RAISED_STOP_CLOSE_MARKETS", switch)
+    monkeypatch.setattr(la, "HARDSTOP_LIVE", False)
+    monkeypatch.setattr(la, "HARDSTOP_ENABLED", True)
+    _seed(tmp_db, [(1, "005930", "005930", 100.0, "2026-06-01 10:00:00", json.dumps(scenario), 0.0, 110.0,
+                    "acc1", "primary")])
+    _patch(monkeypatch, FakeTrader({"005930": price}), agent_holder=FakeAgent([]))
+    assert asyncio.run(la.run_market("KR", "run1"))["triggered"] == triggered
+
+
+def test_raised_stop_helpers_and_the_batch_paths(monkeypatch):
+    import json
+    from cores import oneil_fallback as sell
+    from prism_core import core_hold, core_hold_live, runner_hold
+    # the stdlib-only module names the protection blocks itself: keep them equal to prism_core
+    assert sell._SYSTEM_STOP_BLOCKS == {runner_hold.SCENARIO_KEY: {runner_hold.RUNNER},
+                                        core_hold.SCENARIO_KEY: set(core_hold_live.STATUSES)}
+    assert (_ROOT / "cores/oneil_fallback.py").read_bytes() == (_ROOT / "prism-us/cores/oneil_fallback.py").read_bytes()
+    row = {"buy_price": 100.0, "current_price": 108.0, "stop_loss": 110.0, "scenario": json.dumps(_RAISED)}
+    monkeypatch.delenv("SELL_RAISED_STOP_CLOSE_MARKETS", raising=False)
+    assert sell.intraday_stop(110.0, _RAISED, "US") == 110.0
+    assert sell.raised_stop_close_exit(110.0, _RAISED, "US", 108.0) == (False, "")
+    assert sell.evaluate_oneil_sell(sell.from_stock_data(row, market="US"))[1].startswith("TIER1_STOPLOSS")
+    monkeypatch.setenv("SELL_RAISED_STOP_CLOSE_MARKETS", "US")
+    assert sell.intraday_stop(110.0, json.dumps(_RAISED), "US") == 95.0
+    assert sell.intraday_stop(110.0, _RAISED, "KR") == sell.intraday_stop(110.0, "not json", "US") == 110.0
+    assert sell.intraday_stop(95.0, _RAISED, "US") == 95.0 and sell.intraday_stop(None, None, "US") == 0.0
+    # AI-failure fallback of the batch (from_stock_data): no intraday sell on the raised stop
+    assert sell.evaluate_oneil_sell(sell.from_stock_data(row, market="US"))[0] is False
+    hit, reason = sell.raised_stop_close_exit(110.0, _RAISED, "US", 108.0)
+    assert hit and reason.startswith(sell.RAISED_STOP_CLOSE_CODE + ": price<=raised_stop(110.0000)")
+    assert sell.raised_stop_close_exit(110.0, _RAISED, "US", 109.8)[0] is False      # inside the 0.5% buffer
+    assert sell.raised_stop_close_exit(110.0, {}, "US", 108.0)[0] is False           # not a raised stop
+    # the batch pre-AI mechanical stop uses the same stop in both markets
+    for path, market in (("stock_tracking_enhanced_agent.py", "KR"), ("prism-us/us_stock_tracking_agent.py", "US")):
+        src = (_ROOT / path).read_text(encoding="utf-8")
+        assert f'hard_stop = intraday_stop(stop_loss, stock_data.get("scenario"), "{market}")' in src
+        assert "stop_loss=hard_stop))[0]:" in src

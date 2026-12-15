@@ -32,6 +32,7 @@ import os
 ABS_STOP_LOSS_PCT = -7.0        # 절대 손절: 진입가 대비 -7% (오닐 7~8% 룰)
 # 매도경로는 '종가'가 없고 last-trade(current_price)만 가짐.
 # 손절(stop_loss·-7%)은 장중 현재가로 실행된다(하드스탑, 종가를 기다리지 않음).
+# 예외: SELL_RAISED_STOP_CLOSE_MARKETS 시장에서 보유 점검이 올린 손절선은 마감 창에서만 판다(intraday_stop).
 # 스톱선 바로 아래 한 번의 꼬리 터치로 팔지 않도록 작은 버퍼를 둔다.
 STOP_WICK_BUFFER = 0.005        # 스톱선 0.5% 아래로 '명확히' 이탈해야 매도
 TRAIL_ACTIVATION_PCT = 5.0      # 진입가 대비 +5% 도달 후에만 트레일링 활성화
@@ -91,6 +92,54 @@ def tight_nonbull_markets() -> set:
 def peak_day_high_markets() -> set:
     """2026-11-28: 이 시장은 보유 점검 때 진입 후 고점을 그날 장중 고가로 올린다(매수 다음 세션부터)."""
     return _switch_markets("SELL_PEAK_DAY_HIGH_MARKETS")
+
+
+# 2026-12-15 raised-stop close judgement (research engine main run, paired seeds, pre-registered criteria;
+# US only). In a market listed in SELL_RAISED_STOP_CLOSE_MARKETS a stop the holding review RAISED
+# (row stop_loss > scenario["stop_loss"] > 0) no longer sells intraday: tools/trend_exit_seller.py sells it in
+# its close window (same wick buffer, exit_kind "stop"). The initial stop and -7% stay intraday. Rows whose
+# stop the system manages (runner, staged trust) and rows with an unknown initial stop are unchanged.
+# Default off. Rollback = remove the market from the switch.
+RAISED_STOP_CLOSE_CODE = "RAISED_STOP_CLOSE"
+# scenario block -> statuses whose row stop the system set (prism_core.runner_hold / core_hold_live;
+# pinned by tests/test_hardstop_seller.py so this stdlib-only module needs no import)
+_SYSTEM_STOP_BLOCKS = {"runner": {"RUNNER"}, "core_hold": {"PROVEN", "CORE"}}
+
+
+def _num(value) -> float:
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def intraday_stop(stop_loss, scenario, market) -> float:
+    """The stop the intraday hard stop enforces for a holding row: the row stop, or the initial
+    scenario stop when the market judges a raised stop at the close (unknown = row stop, as before)."""
+    row = _num(stop_loss)
+    if str(market or "").upper() not in _switch_markets("SELL_RAISED_STOP_CLOSE_MARKETS"):
+        return row
+    if isinstance(scenario, str):
+        try:
+            scenario = json.loads(scenario)
+        except Exception:
+            return row
+    if not isinstance(scenario, dict):
+        return row
+    for key, statuses in _SYSTEM_STOP_BLOCKS.items():
+        block = scenario.get(key)
+        if isinstance(block, dict) and block.get("status") in statuses:
+            return row
+    initial = _num(scenario.get("stop_loss"))
+    return initial if 0 < initial < row else row
+
+
+def raised_stop_close_exit(stop_loss, scenario, market, current_price) -> Tuple[bool, str]:
+    """Close-window check of a raised stop (the caller owns the window): clear break, same wick buffer."""
+    row = _num(stop_loss)
+    if intraday_stop(row, scenario, market) < row and 0 < _num(current_price) <= row * (1.0 - STOP_WICK_BUFFER):
+        return True, f"{RAISED_STOP_CLOSE_CODE}: price<=raised_stop({row:.4f}) in the close window"
+    return False, ""
 
 
 def tight_nonbull_enabled() -> bool:
@@ -242,16 +291,12 @@ def from_stock_data(stock_data: dict, live_regime: Optional[str] = None,
     is_live = bool(live_regime)
     regime = live_regime if is_live else str(scen.get("market_condition", "") or "")
 
-    def _f(v):
-        try:
-            return float(v or 0)
-        except (TypeError, ValueError):
-            return 0.0
+    _f = _num
 
     return SellInputs(
         buy_price=_f(stock_data.get("buy_price", 0)),
         current_price=_f(stock_data.get("current_price", 0)),
-        stop_loss=_f(stock_data.get("stop_loss", 0) or scen.get("stop_loss", 0)),
+        stop_loss=intraday_stop(stock_data.get("stop_loss", 0) or scen.get("stop_loss", 0), scen, market),
         target_price=_f(stock_data.get("target_price", 0) or scen.get("target_price", 0)),
         highest_price=_f(highest),
         market_condition=str(regime or ""),

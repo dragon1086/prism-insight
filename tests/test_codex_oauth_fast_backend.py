@@ -364,7 +364,7 @@ def test_kr_sell_wires_codex_mcp_before_legacy_fallback() -> None:
         Path(__file__).resolve().parents[1] / "stock_tracking_enhanced_agent.py"
     ).read_text("utf-8")
     method = source[source.index("    async def _analyze_sell_decision("):]
-    method = method[:method.index("    async def ", 20_000)]
+    method = method[:method.index("    async def ", 21_000)]  # past the nested helper (moved beyond 20,000 on 2026-12-15)
     assert "PRISM_KR_CODEX_FAST_SELL" in method
     assert "await generate_codex_fast_async(" in method
     assert "resolve_sell_codex_settings()" in method

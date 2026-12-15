@@ -37,6 +37,12 @@ THE CORE OF LOOP B — close-confirmation / consecutive-breach gate (anti-whipsa
   exception CONFIRM_CHECKS was effectively dead for take-profits and winners were
   liquidated on the first touch: 2026-07-29 INCY sold at streak=0, +11% on the day.)
 
+RAISED STOP AT THE CLOSE (SELL_RAISED_STOP_CLOSE_MARKETS, default off): in a listed market the
+hard stop keeps the initial stop and -7% intraday, and a stop the holding review raised is sold
+here, only on the TREND_EXIT_CLOSE_WINDOW line, when the price is at or below it x 0.995
+(reason RAISED_STOP_CLOSE, exit_kind "stop"). A session with no close-window run (early close,
+failed run) leaves the row unchanged; the next session's close window judges it again.
+
 On an actual ACT it closes the position the SAME way the batch and Hardstop do, so
 the simulator, the real KIS account and the Telegram channel all stay consistent:
 
@@ -201,6 +207,11 @@ def _is_trend_exit_signal(reason: str) -> bool:
     if r.startswith("TIER1"):
         return False  # pure TIER1 hard stop -> Hardstop's job
     return True       # TIER2_TRAIL / TIER3_TARGET
+
+
+def _exit_kind(reason: str) -> str:
+    """A raised stop sold in the close window is a stop exit (it enters the stop-exit re-entry watch)."""
+    return "stop" if str(reason or "").startswith("RAISED_STOP_CLOSE") else "trend_exit"
 
 
 # ── SQLite state (loop_b_* tables; legacy names kept for state continuity; never touches existing tables) ─────────
@@ -572,7 +583,8 @@ async def _run_market(market: str, run_id: str) -> Dict[str, Any]:
                "sold": 0, "shadow": 0, "skipped": 0, "pyramided_skipped": 0,
                "gated": 0, "runner_held": 0, "entry_below_ma50": 0,
                "entry_day_ma50": 0}
-    from cores.oneil_fallback import SellInputs, entry_regime_of, evaluate_oneil_sell
+    from cores.oneil_fallback import (SellInputs, entry_regime_of, evaluate_oneil_sell, intraday_stop,
+                                      raised_stop_close_exit)
     from prism_core import runner_hold, runner_hold_live
     from prism_core.loop_row_split import (
         group_rows_by_account,
@@ -667,7 +679,8 @@ async def _run_market(market: str, run_id: str) -> Dict[str, Any]:
                             inp = SellInputs(
                                 buy_price=float(h.get("buy_price", 0) or 0),
                                 current_price=cur_price,
-                                stop_loss=float(h.get("stop_loss", 0) or 0),
+                                # a raised stop waiting for the close must not mask TIER1.5/TIER2 as TIER1
+                                stop_loss=intraday_stop(h.get("stop_loss"), h.get("scenario"), market),
                                 target_price=float(h.get("target_price", 0) or 0),
                                 highest_price=holding_highest_price(h),
                                 market_condition=str(regime["value"] or ""),
@@ -703,6 +716,13 @@ async def _run_market(market: str, run_id: str) -> Dict[str, Any]:
                                     summary["runner_held"] += 1
                                     _log_runner_hold(market, ticker, h, reason, cur_price, view)
                                 continue
+                            if TREND_EXIT_CLOSE_WINDOW:
+                                # SELL_RAISED_STOP_CLOSE_MARKETS: the raised stop is judged here, once near the close.
+                                raised, raised_reason = raised_stop_close_exit(
+                                    h.get("stop_loss"), h.get("scenario"), market, cur_price)
+                                if raised:
+                                    signals.append((rows, h, raised_reason, True))
+                                    continue
                             if bool(should_sell) and _is_trend_exit_signal(reason):
                                 signals.append((rows, h, reason, False))
 
@@ -872,7 +892,7 @@ async def _act_on_pending_kr_trigger(
             prepared = ag._prepare_pending_kr_exit(
                 stock_data=stock_data,
                 sell_reason=reason,
-                exit_kind="trend_exit",
+                exit_kind=_exit_kind(reason),
                 source="trend_exit",
                 quantity=sold_qty,
                 order_style="market",
@@ -883,7 +903,7 @@ async def _act_on_pending_kr_trigger(
             prepared = ag._prepare_pending_kr_exit(
                 stock_data=stock_data,
                 sell_reason=reason,
-                exit_kind="trend_exit",
+                exit_kind=_exit_kind(reason),
                 source="trend_exit",
                 quantity=None,
                 order_style="market",
@@ -1068,10 +1088,10 @@ async def _act_on_trigger(conn, market: str, ticker: str, stock_data: Dict[str, 
                 summary,
             )
             return
-        # Trend-exit is the trend-exit => always a 'trend_exit' exit (recorded in
-        # trading_history.exit_kind so the re-entry cooldown treats it as churn-risk
-        # regardless of realised P&L sign).
-        sim_ok = await ag.sell_stock(stock_data, reason, exit_kind="trend_exit")
+        # A trend tier is a 'trend_exit' exit (recorded in trading_history.exit_kind so the
+        # re-entry cooldown treats it as churn-risk regardless of realised P&L sign); a raised
+        # stop sold in the close window is a 'stop' exit (_exit_kind).
+        sim_ok = await ag.sell_stock(stock_data, reason, exit_kind=_exit_kind(reason))
         if not sim_ok:
             logger.error("[%s] %s sell_stock (sim) failed -> aborting, no KIS order", market, ticker)
             release_lock(conn, ticker, market, run_id, new_state="HOLDING")

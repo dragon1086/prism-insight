@@ -49,6 +49,28 @@ def test_trailing_close_confirmed_but_raised_stop_runs_intraday(prompts):
         assert "If trailing stop > current price, set should_sell" not in text, key
 
 
+def test_raised_stop_sentence_follows_the_market_switch(prompts, monkeypatch):
+    # 2026-12-15 SELL_RAISED_STOP_CLOSE_MARKETS: where listed, cores/oneil_fallback.intraday_stop keeps the hard
+    # stop on the initial stop and tools/trend_exit_seller.py sells the raised stop in its close window, so the
+    # "raised stop runs intraday" sentence would be false there. Off = the instruction bytes are unchanged.
+    from prism_core.trading_scenario_contract import _RAISED_STOP_LINES
+    monkeypatch.delenv("SELL_RAISED_STOP_CLOSE_MARKETS", raising=False)
+    assert _sell_instructions() == prompts
+    monkeypatch.setenv("SELL_RAISED_STOP_CLOSE_MARKETS", "US")
+    switched = _sell_instructions()
+    for key, text in switched.items():
+        intraday, at_close = _RAISED_STOP_LINES[key[-2:]]
+        assert prompts[key].count(intraday) == 1 and at_close not in prompts[key], key
+        if key.startswith("KR"):
+            assert text == prompts[key], key
+            continue
+        assert text == prompts[key].replace(intraday, at_close), key
+        assert ("장중에 닿아도 바로 매도되지 않고" in text) or ("does not sell on an intraday touch" in text), key
+        assert ("최초 손절가와 -7% 절대 손절은" in text) or ("initial stop set at the buy and the absolute -7%" in text), key
+        assert "장중 하드스탑이 그대로 실행" not in text and "executed by the intraday hard stop above" not in text, key
+        assert ("손절가×0.995" in text) or ("that stop × 0.995" in text), key
+
+
 def test_no_grace_exception_to_the_automatic_stop(prompts):
     # The -7% / stop_loss exits are automatic intraday; a one-day grace rule can never apply.
     for key, text in prompts.items():
