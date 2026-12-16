@@ -4,7 +4,7 @@ Results are calculation receipts; callers alone authorize and execute orders.
 Caller supplies an audited, no-retry generator and a durable research recorder.
 """
 from copy import deepcopy
-from decimal import Decimal, ROUND_DOWN
+from decimal import Decimal
 import hashlib
 import json
 import math
@@ -886,11 +886,14 @@ def allocation_system_prompt(base):
 
 
 def research_review(snapshot, context, response_contract, *, generate, record,
-                    clock=time.time, research_mode="legacy", prepared_reaction_room_enabled=False):
+                    clock=time.time, research_mode="legacy", prepared_reaction_room_enabled=False,
+                    first_defense_origin=None):
     """At most two no-retry calls, original 75-second budget; never an order API.
 
     record(event_dict) must durably preserve evidence or raise. Historical callers
     supply a clock mapped to that observation, including actual elapsed latency.
+    For an offline first-defense comparison, pass only the initial OPEN inputs
+    and pin them in the research tape bindings. Production callers omit them.
     """
     from live.scenario_recovery import _wire
     if research_mode not in {"legacy", "allocation-single", "allocation-calculated"} | ACTION_ALLOCATION_MODES | ECONOMIC_REJECT_MODES:
@@ -1103,7 +1106,15 @@ def research_review(snapshot, context, response_contract, *, generate, record,
     if (frozen_context.get('holding_comparison_fraction') is not None
             and draft_schema['properties']['candidates']['maxItems'] > 0 and not wait_only):
         from live.scenario_holding_choices import holding_choices
-        comparison = holding_choices(frozen_context)
+        if (first_defense_origin is not None and action_contract
+                and {"REDUCE", "EXIT"}.issubset(candidate_schema["properties"]["action"]["enum"])):
+            comparison = holding_choices(frozen_context, first_defense_origin=first_defense_origin,
+                                         snapshot=frozen_snapshot)
+            if comparison and "first_defense" in comparison:
+                if len(_encoded(dict(payload, holding_choices=comparison)).encode()) > 100_000:
+                    comparison.pop("first_defense")
+        else:
+            comparison = holding_choices(frozen_context)
         if comparison:
             augmented = dict(payload, holding_choices=comparison)
             if len(_encoded(augmented).encode()) <= 100_000:

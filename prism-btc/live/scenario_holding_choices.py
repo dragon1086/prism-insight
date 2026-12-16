@@ -2,7 +2,8 @@
 from decimal import Decimal, ROUND_CEILING
 import math
 
-from core.llm_scenario import _reduce_plan, ScenarioValidationError
+from core.llm_scenario import _reduce_plan, immediate_reduce_allowed, ScenarioValidationError, target_quantities
+from core.scenario_opposed_entry import _confirmed
 from live.scenario_fee_projection import verified_taker_rate
 from live.scenario_runner_economics import _cost_positive_stop, _number
 
@@ -40,8 +41,83 @@ def _targets(context, sign, mark, quantity, step):
     return sorted(targets, key=lambda t: sign * t[0])
 
 
-def holding_choices(context) -> dict | None:
-    """Value the same remaining position under alternative actions, without making proposals."""
+def _failed_boundary(origin, snapshot, context, sign, avg, qty, step, mark, stop):
+    """Only an untouched, fully filled initial order can supply a boundary."""
+    initial, opened = origin["snapshot"], origin["context"]
+    plan, thesis = context["current_plan"], context["entry_thesis"]
+    if (not immediate_reduce_allowed(context)
+            or initial["valid"] is not True or snapshot["valid"] is not True
+            or type(initial["as_of_ms"]) is not int or type(snapshot["as_of_ms"]) is not int
+            or initial["as_of_ms"] <= 0 or origin.get("outcome") is not None
+            or any(c.get("recovery") or c.get("recovery_observing")
+                   or c.get("recovery_hard_blocked") is not False for c in (opened, context))
+            or opened["scenario_id"] is not None or opened["positions"] != [] or opened["pending_entries"] != []
+            or plan["action"] != "OPEN" or plan["scenario_id"] != context["scenario_id"]
+            or plan["side"] != context["side"] or not plan["input_id"]
+            or plan["input_id"] != opened["input_id"] or plan["partial_stops"]
+            or _positive(plan["hard_stop"]) != stop or thesis["status"] != "VERIFIED"
+            or thesis["side"] != context["side"] or thesis["additional_entry_fills"] != 0
+            or _positive(thesis["initial_fill_average"]) != avg
+            or _positive(thesis["initial_filled_quantity"]) != qty
+            or _positive(thesis["initial_hard_stop"]) != stop
+            or _positive(thesis["current_mark"]) != mark or sign*(mark-avg) >= 0):
+        return None
+    entry, = plan["entries"]
+    anchor, = thesis["initial_order_anchors"]
+    price = _positive(entry["price"])
+    if (entry.get("trigger_price") is not None or anchor["activation_trigger"] is not None
+            or entry["id"] != anchor["entry_id"] or _positive(anchor["limit_price"]) != price
+            or _positive(entry["quantity"]) != qty or _positive(anchor["confirmed_filled_quantity"]) != qty):
+        return None
+    first, last, observed = (_positive(thesis[k]) for k in
+                             ("first_fill_at", "latest_entry_fill_at", "observed_at"))
+    if (not initial["as_of_ms"] <= first*1000 <= last*1000 <= observed*1000
+            or abs(observed-_positive(context["account_captured_at"])) > Decimal(".001")
+            or not 0 <= _positive(context["now"])*1000-snapshot["as_of_ms"] <= 120000):
+        return None
+
+    tps = plan["take_profits"]
+    sizes = target_quantities(qty, tps, step, full_exit=True)
+    expected = {t["id"]: (_positive(t["price"]), size) for t, size in zip(tps, sizes)}
+    if (not expected or len(expected) != len(tps) or not plan["action_id"]
+            or any(sign*(px-price) <= 0 or size <= 0 for px, size in expected.values())):
+        return None
+    nearest = min((price for price, _ in expected.values()), key=lambda x: sign*x)
+    for t in context["target_status"]:
+        if (t["status"] != "LIVE" or t["kind"] != "tp" or t["intent_id"] != plan["action_id"]
+                or _number(t["filled_quantity"]) != 0
+                or expected.pop(t["logical_target_id"]) != (_positive(t["price"]), _positive(t["remaining_quantity"]))):
+            return None
+    if expected:
+        return None
+
+    def candles(s, name, width):
+        pair = _confirmed(s, name, width, 2)
+        for bar in pair:
+            if not _positive(bar["low"]) <= _positive(bar["close"]) <= _positive(bar["high"]):
+                raise ValueError("invalid_confirmed_range")
+        return pair
+
+    edges = [_positive(b["high" if sign == 1 else "low"])
+             for b in candles(initial, "1h", 3600000)]
+    candles(initial, "30m", 1800000)
+    boundary = min((x for x in edges if sign*(nearest-x) > 0 and sign*(x-price) > 0),
+                   key=lambda x: sign*x, default=None)
+    if boundary is None:
+        return None
+    previous_hour, hour = candles(snapshot, "1h", 3600000)
+    previous_half, bar = candles(snapshot, "30m", 1800000)
+    if (sign*(_positive(hour["close"])-_positive(previous_hour["close"])) >= 0
+            or sign*(_positive(bar["close"])-_positive(previous_half["close"])) >= 0):
+        return None
+    # A wick in the entry candle may have occurred before the fill.
+    if (bar["close_time_ms"]-1800000 < last*1000 or sign*(_positive(bar["close"])-boundary) >= 0
+            or sign*(_positive(bar["high" if sign == 1 else "low"])-boundary) < 0):
+        return None
+    return float(boundary), bar["close_time_ms"]
+
+
+def holding_choices(context, *, first_defense_origin=None, snapshot=None) -> dict | None:
     try:
         fraction = context.get("holding_comparison_fraction")
         if (type(fraction) not in (float, int) or not 0 < fraction < 1
@@ -80,7 +156,7 @@ def holding_choices(context) -> dict | None:
             return size * (sign * (price - avg) - fee * price)
 
         wait = dict(at_stop=float(booked + leg(stop, qty)))
-        adjust = dict(status="NO_LIVE_TP")
+        adjust: dict = dict(status="NO_LIVE_TP")
         if targets:
             nearest = targets[0][0]
             first = sum(size for px, size in targets if px == nearest)
@@ -108,7 +184,7 @@ def holding_choices(context) -> dict | None:
         try:
             plan = _reduce_plan(fraction, context)
         except ScenarioValidationError:
-            reduce = dict(status="UNAVAILABLE")
+            reduce: dict = dict(status="UNAVAILABLE")
         else:
             cut = _positive(plan["requested_quantity"])
             left = _positive(plan["target_remainder"])
@@ -119,15 +195,47 @@ def holding_choices(context) -> dict | None:
                           residual_qty=float(left), at_stop=float(subtotal + leg(stop, left)),
                           at_entry_recovery=float(subtotal + leg(avg, left)))
         exit_now = float(booked + leg(mark, qty))
-        result = dict(WAIT=wait, REDUCE=reduce, ADJUST=adjust, EXIT=dict(at_mark=exit_now))
+        result: dict[str, dict] = dict(WAIT=wait, REDUCE=reduce, ADJUST=adjust, EXIT=dict(at_mark=exit_now))
         if any(isinstance(n, float) and not math.isfinite(n) for row in result.values() for n in row.values()):
             return None
-        return dict(paths=result, execution_authorized=False,
+        view = dict(paths=result, execution_authorized=False,
             meaning="If distinct responses fit the thesis, compare them within the allowed candidate slots. "
                     "Keep REDUCE and target changes separate. "
                     "USDT totals include booked net once and historical taker fees on future exits. "
                     "BTC quantities. Mark proxies immediate execution. Full stop assumes no interim fills. "
                     "ADJUST shows arithmetic recovery thresholds only, without testing feasibility or changing the goal. "
                     "Future funding, slippage and fill probabilities unknown. No preference or required candidate.")
+        if first_defense_origin is None or reduce["status"] != "ILLUSTRATION" or not targets:
+            return view
+        # This optional research annotation must never displace the original comparison.
+        try:
+            failed = _failed_boundary(first_defense_origin, snapshot, context, sign, avg, qty, step, mark, stop)
+            if failed is None:
+                return view
+            # Same per-order rounding as immediate reduction, assuming no racing fills.
+            minimum = _positive(context["minimum_quantity"])
+            restored = [(px, (size*left/qty//step)*step) for px, size in targets]
+            first_px = targets[0][0]
+            first_size = sum(size for px, size in restored if px == first_px and size >= minimum)
+            if not 0 < first_size <= left:
+                return view
+            recovery = _cost_positive_stop(net=subtotal, quantity=left, entry_value=avg*left,
+                sign=sign, cost_rate=fee, tick=_positive(context["price_tick"]), mark=mark, stop=stop)
+            if recovery["status"] != "available":
+                return view
+            path = float(subtotal + leg(first_px, first_size) + leg(stop, left-first_size))
+            if not math.isfinite(path):
+                return view
+            view["first_defense"] = dict(boundary_price=failed[0], close_time_ms=failed[1],
+                restored_first_qty=float(first_size), first_then_stop=path,
+                all_remaining_positive_tick=recovery["minimum_positive_stop_price"],
+                meaning="Confirmed hourly level touched and rejected on a closed 30m bar. "
+                        "Consider REDUCE and EXIT if justified. Other actions remain available. "
+                        "Illustrative reduction only, then first restored TP and stop on the rest, "
+                        "assuming no competing fills. Positive tick assumes all residual lots exit together. "
+                        "No execution authority or guarantee of reversal.")
+        except (KeyError, TypeError, ValueError, ArithmeticError, AttributeError):
+            pass
+        return view
     except (KeyError, TypeError, ValueError, ArithmeticError, AttributeError):
         return None
