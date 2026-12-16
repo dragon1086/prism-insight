@@ -121,6 +121,45 @@ def result(broker, ident):
                 restored_exit_targets_complete=body["status"] == "COMPLETE")
 
 
+def matches_flat_tp_restore(broker, active, child, terminal):
+    """Bind a lost restoration ACK to its immutable reduction and native stop."""
+    from live.scenario_execution import decimal, stable_link
+    ident = child["intent_id"]
+    body = load(broker, ident)
+    latest = broker.conn.execute(
+        "SELECT id,payload FROM llm_scenario_intents WHERE scenario_id=? ORDER BY rowid DESC LIMIT 1",
+        (active["scenario_id"],)).fetchone()
+    payload = body["payload"]
+    if (not latest or latest[0] != ident or json.loads(latest[1]) != payload
+            or payload["action"] != "REDUCE" or payload["action_id"] != ident
+            or payload["scenario_id"] != active["scenario_id"] or body["side"] != active["side"]
+            or body["status"] != "RESTORING" or body["version"] != 1
+            or child["link_id"] != stable_link(ident, "tp", child["local_id"])):
+        return False
+    sources = [s for s in body["sources"] if s["kind"] == "tp"
+               and "reduce:" + s["link_id"] == child["local_id"]]
+    if len(sources) != 1 or not any(c["kind"] == "reduce" and c["intent_id"] == ident
+                                   and c["evidence"]["executions"] for c in terminal):
+        return False
+    source, = sources
+    original, = [c for c in terminal if c["link_id"] == source["link_id"]]
+    request = child["request"]
+    if (original["kind"] != "tp" or original["order_id"] != source["order_id"]
+            or original["request"] != source["request"]
+            or request != dict(source["request"], orderLinkId=child["link_id"], qty=request["qty"])
+            or request["orderType"] != "Limit" or request["timeInForce"] != "GTC"
+            or request["side"] != ("Sell" if active["side"] == "LONG" else "Buy")
+            or request["category"] != "linear" or request["symbol"] != "BTCUSDT"
+            or request["positionIdx"] != 0 or decimal(request["price"]) <= 0
+            or not 0 < decimal(request["qty"]) <= min(decimal(source["unfilled"]),
+                                                       decimal(body["remaining_quantity"]))):
+        return False
+    return any(c["kind"] == "native_sl" and c["evidence"]["executions"]
+               and dict(link_id=c["link_id"], order_id=c["order_id"]) in body["native_stops"]
+               and any(abs(float(e["execTime"]) / 1000 - child["created_at"]) <= 120
+                       for e in c["evidence"]["executions"]) for c in terminal)
+
+
 def context(broker, active):
     if not active:
         return {}
