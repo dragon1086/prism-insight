@@ -940,3 +940,71 @@ def test_overlap_reduction_with_asynchronous_offline_exchange(tmp_path):
     assert len(live)==2
     assert sum(Decimal(c['request']['qty']) for c in live)<=Decimal('.025')
     assert len([c for c in broker.children() if c['kind']=='reduce'])==1
+
+
+@pytest.mark.parametrize('case', ['closed', 'fresh', 'not_flat', 'wrong_terms',
+                                  'unmatched_fill', 'missing_fee', 'damaged_plan', 'late_stop',
+                                  'changed_price', 'wrong_source'])
+def test_native_stop_racing_unknown_tp_restoration(live, case):
+    broker, exchange = held(live)
+    broker.clock = lambda: exchange.now
+    payload = reduction(broker)
+    auto_fill(exchange)
+    place = exchange.place_order
+
+    def racing(**request):
+        if request['orderType'] == 'Limit':
+            if case != 'not_flat':
+                if case == 'late_stop':
+                    exchange.now += 200
+                exchange.fill('native', .05)
+            raise TimeoutError()
+        return place(**request)
+
+    exchange.place_order = racing
+    with pytest.raises(BrokerNotReady, match="submission_unknown"):
+        broker.execute(payload, 'r1')
+    child, = [c for c in broker.children() if c['status'] == 'UNKNOWN']
+    assert child['kind'] == 'tp'
+    link = child['link_id']
+    if case == 'wrong_terms':
+        broker.conn.execute('UPDATE llm_scenario_children SET request=? WHERE link_id=?',
+                            (json.dumps(dict(child['request'], reduceOnly=False)), link))
+    if case == 'changed_price':
+        broker.conn.execute('UPDATE llm_scenario_children SET request=? WHERE link_id=?',
+                            (json.dumps(dict(child['request'], price='999')), link))
+    if case == 'wrong_source':
+        broker.conn.execute("UPDATE llm_scenario_children SET local_id='reduce:other' WHERE link_id=?", (link,))
+    if case == 'damaged_plan':
+        broker.conn.execute("UPDATE llm_scenario_reductions SET sha256='' WHERE intent_id='r1'")
+    broker.conn.commit()
+    executions = exchange.get_executions
+
+    def exact(**kw):
+        if kw.get('orderLinkId') == link:
+            return execution_tests.reply([dict(execId='unexpected')] if case == 'unmatched_fill' else [])
+        return executions(**kw)
+
+    exchange.get_executions = exact
+    if case == 'missing_fee':
+        exchange.get_transaction_log = lambda **kw: execution_tests.reply([])
+    if case != 'fresh':
+        exchange.now += 130
+    before = list(exchange.writes)
+    result = broker.reconcile()
+    assert before == exchange.writes
+    assert broker.conn.execute('SELECT status,order_id,evidence FROM llm_scenario_children WHERE link_id=?',
+                               (link,)).fetchone() == ('UNKNOWN', None, None)
+    if case != 'closed':
+        assert not result['settlement']
+        assert not any(e['kind'] == 'CLOSED' for e in result['notices'])
+        return
+    assert result['settlement']['unconfirmed_restore_link_id'] == link
+    assert result['settlement']['net_pnl'] == pytest.approx(-.03)
+    assert len(result['settlement']['execution_ids']) == 3
+    assert {r['intent_id'] for r in result['intents'] if r['terminal']} == {'a1', 'r1'}
+    reduced, = [r for r in result['intents'] if r['intent_id'] == 'r1']
+    assert reduced['reduction_result']['restored_exit_targets_complete'] is False
+    assert len([e for e in result['notices'] if e['kind'] == 'CLOSED']) == 1
+    assert broker.reconcile()['settlement'] == result['settlement']
+    assert exchange.writes == before

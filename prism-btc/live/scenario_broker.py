@@ -750,26 +750,31 @@ class ScenarioDemoBroker(ScenarioExecution):
         request = child["request"]
         link = child["link_id"]
         expected_side = "Sell" if active["side"] == "LONG" else "Buy"
-        if (failed_links != [link] or child["kind"] != "exit"
-                or not child["local_id"].startswith("hard-stop-race:")
-                or child["status"] != "UNKNOWN" or child["order_id"] or child["evidence"]
-                or request.get("reduceOnly") is not True or request.get("closeOnTrigger") is not True
-                or type(request.get("positionIdx")) is not int
-                or request != dict(category="linear", symbol="BTCUSDT", positionIdx=0,
-                    orderLinkId=link, side=expected_side, orderType="Market", qty=request.get("qty"),
-                    reduceOnly=True, closeOnTrigger=True)
-                or decimal(request["qty"]) <= 0
-                or self.clock() - child["created_at"] < 120):
-            return None
-        parent = self.conn.execute("SELECT payload FROM llm_scenario_intents WHERE id=? AND scenario_id=?",
-                                   (child["intent_id"], active["scenario_id"])).fetchone()
-        if not parent or json.loads(parent[0]).get("action") != "OPEN":
+        if (failed_links != [link] or child["status"] != "UNKNOWN" or child["order_id"] or child["evidence"]
+                or request.get("reduceOnly") is not True or type(request.get("positionIdx")) is not int
+                or self.clock() - _number(child["created_at"], minimum=0) < 120):
             return None
         terminal = [c for c in children if c["link_id"] != link]
-        if not any(c["kind"] == "native_sl" and any(
-                abs(float(e["execTime"]) / 1000 - child["created_at"]) <= 120
-                for e in c["evidence"]["executions"]) for c in terminal):
-            return None
+        if child["kind"] == "tp":
+            from live.scenario_immediate_reduce import matches_flat_tp_restore
+            if not matches_flat_tp_restore(self, active, child, terminal):
+                return None
+        else:
+            if (child["kind"] != "exit" or not child["local_id"].startswith("hard-stop-race:")
+                    or request.get("closeOnTrigger") is not True
+                    or request != dict(category="linear", symbol="BTCUSDT", positionIdx=0,
+                        orderLinkId=link, side=expected_side, orderType="Market", qty=request.get("qty"),
+                        reduceOnly=True, closeOnTrigger=True)
+                    or decimal(request["qty"]) <= 0):
+                return None
+            parent = self.conn.execute("SELECT payload FROM llm_scenario_intents WHERE id=? AND scenario_id=?",
+                                       (child["intent_id"], active["scenario_id"])).fetchone()
+            if not parent or json.loads(parent[0]).get("action") != "OPEN":
+                return None
+            if not any(c["kind"] == "native_sl" and any(
+                    abs(float(e["execTime"]) / 1000 - child["created_at"]) <= 120
+                    for e in c["evidence"]["executions"]) for c in terminal):
+                return None
         exact = dict(category="linear", symbol="BTCUSDT", orderLinkId=link)
         # Complete, empty exact-link reads do not establish POST acceptance.
         # Accounting must independently explain all fills and zero exposure.
@@ -785,7 +790,11 @@ class ScenarioDemoBroker(ScenarioExecution):
                 or fresh["open_orders"] or fresh["legacy_fenced"] or self._active() != active
                 or self.children(active["scenario_id"]) != children):
             return None
-        settlement["unconfirmed_residual_exit_link_id"] = link
+        if child["kind"] == "tp":
+            settlement["unconfirmed_restore_link_id"] = link
+            settlement["unconfirmed_restore_intent_id"] = child["intent_id"]
+        else:
+            settlement["unconfirmed_residual_exit_link_id"] = link
         return terminal, accounting, fresh
 
     def reconcile(self):
@@ -1133,6 +1142,12 @@ class ScenarioDemoBroker(ScenarioExecution):
                 from live.scenario_immediate_reduce import RESOLVED, result
                 reduction_result = result(self, ident)
                 reduced = reduction_result["status"] in RESOLVED
+                if (recovered_accounting
+                        and recovered_accounting["settlement"].get("unconfirmed_restore_intent_id") == ident):
+                    # Final for accounting only. Preserve both the UNKNOWN child and
+                    # the original RESTORING record without claiming an exchange ACK.
+                    reduction_result.update(flat_settled=True)
+                    reduced = True
             terminal = reduced if payload['action'] == 'REDUCE' else all(c['status'] == 'TERMINAL' for c in group)
             items.append(dict(intent_id=ident,terminal=terminal and all_children_submitted,
                 **({'reduction_result': reduction_result} if reduction_result else {}),
