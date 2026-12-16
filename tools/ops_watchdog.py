@@ -104,6 +104,9 @@ JOBS = (
         deadline="08:30"),
     # User's extreme-fear alert (tools/watch_extreme_fear.py, cron 16:45 ET; retries up to ~7 minutes).
     Job("extreme_fear_us", "극단 공포 알림", "US", "logs/extreme_fear.log", r"Extreme-fear US summary", deadline="17:05"),
+    # User's Nasdaq 200/1000-day band alert (tools/watch_nasdaq_ma_band.py, cron 16:50 ET; retries up to ~7 minutes).
+    Job("nasdaq_ma_band_us", "나스닥 이평선 알림", "US", "logs/nasdaq_ma_band.log", r"Nasdaq-MA-band US summary",
+        deadline="17:10"),
     # Failure scan only (no heartbeat): analysis/trading batches and their AI buy/sell decisions.
     Job("kr_batch", "분석·매매 배치", "KR", "orchestrator_{date}.log"),
     Job("kr_tracking", "매매 판단", "KR", "enhanced_stock_tracking_{date}.log"),

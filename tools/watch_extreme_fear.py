@@ -45,9 +45,9 @@ def message(day, rsi, fear_greed, vix):
             "과거 같은 신호 뒤에도 SOXL이 추가로 최대 69%(2020-02) 더 빠진 적이 있습니다. 정보 알림이며 주문은 없습니다.")
 
 
-def closes(ticker):
+def closes(ticker, period="2y"):
     from prism_core.us_market_data import history
-    return history(ticker, period="2y", auto_adjust=False)["Close"].dropna()
+    return history(ticker, period=period, auto_adjust=False)["Close"].dropna()
 
 
 def qqq_closes(qqq, ndx, day):
