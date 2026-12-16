@@ -365,6 +365,7 @@ jobs:
             prism-btc/tests/test_scenario_entry_geometry.py \
             prism-btc/tests/test_scenario_deployed_replay.py \
             prism-btc/tests/test_scenario_holding_management.py \
+            prism-btc/tests/test_first_defense.py \
             prism-btc/tests/test_scenario_holding_choices.py \
             prism-btc/tests/test_scenario_hourly_reclaim.py \
             prism-btc/tests/test_scenario_operational_twin.py \
