@@ -16,7 +16,7 @@ def test_reviewed_core_policy_versions_are_pinned():
     import hashlib
     from live import scenario_llm, scenario_calculated_review
     # 2026-12-12: mirror the continuation example for the verified holding side.
-    expected = {'SYSTEM_PROMPT': '9df7f82f5511d151edc9ac7e5e46bf92760d0d7ebe275a8a2df3e481be257e67', 'MA_STRUCTURE_PROMPT': '3f266c7a478442ee15e2de5d3f187751ad749292e4868e51881d3c9cc16869e9', 'FLAT_ENTRY_PROMPT': 'c9d0e63711837fa2bda665870581eb1aa1fc9bb6ceed5c90adede9f2632301ca', 'ENTRY_CONTRACT_PROMPT': 'f39ac4ce3692c8738e8380b675c82bc2a6c6dc5112071068361329a2efc601cf', 'HOLDING_MANAGEMENT_PROMPT': 'fd80e71cb5e9c3a2d31850eb914fd74b13b75ffdcb84d870fab0ed6b6f6ff22f', 'PENDING_WAIT_PROMPT': 'e33d342b20482b59ce52ddec0b09969e2dc9439b8b1cf576e39001e4596022a5', 'DRAFT_PROMPT': 'c7c571bf4bd7cdaa5d9c463e1dab8273a85e0f66700937b2e13c2cf22592b3f3', 'SELECT_PROMPT': '4d62f5fcf2b34c5b34eb3bab984541594ca8735d07f73d3584eeae14a1651826'}
+    expected = {'SYSTEM_PROMPT': '9df7f82f5511d151edc9ac7e5e46bf92760d0d7ebe275a8a2df3e481be257e67', 'MA_STRUCTURE_PROMPT': '3f266c7a478442ee15e2de5d3f187751ad749292e4868e51881d3c9cc16869e9', 'FLAT_ENTRY_PROMPT': 'c9d0e63711837fa2bda665870581eb1aa1fc9bb6ceed5c90adede9f2632301ca', 'ENTRY_CONTRACT_PROMPT': 'f39ac4ce3692c8738e8380b675c82bc2a6c6dc5112071068361329a2efc601cf', 'HOLDING_MANAGEMENT_PROMPT': 'fd80e71cb5e9c3a2d31850eb914fd74b13b75ffdcb84d870fab0ed6b6f6ff22f', 'PENDING_WAIT_PROMPT': 'e33d342b20482b59ce52ddec0b09969e2dc9439b8b1cf576e39001e4596022a5', 'DRAFT_PROMPT': 'c0d16cfd893edf4a8f6a7acf2ff27e60404a4d240f7238944c59118ba4ccae00', 'SELECT_PROMPT': 'a44f4e8e5f5ed7e0f24824ad88fdeaa56033f661fffe6a51c6d5abe96de5bc83'}
     for name, digest in expected.items():
         module = scenario_calculated_review if name in ('DRAFT_PROMPT','SELECT_PROMPT') else scenario_llm
         assert hashlib.sha256(getattr(module,name).encode()).hexdigest() == digest
@@ -716,3 +716,43 @@ def test_holding_guidance_mirrors_only_the_verified_side():
     assert 'a strong decline can support a SHORT runner' in short
     assert short.replace('a strong decline can support a SHORT runner',
                          'a strong rise can support a LONG runner') == long
+
+
+@pytest.mark.parametrize("side", ["LONG", "SHORT"])
+@pytest.mark.parametrize("state", ["INTACT", "FAILED"])
+def test_wait_instructions_follow_actual_selection_tokens(side, state):
+    from tests.test_scenario_entry_contract_wire import context as held, taped
+    (_, _, _, envelope), calls = taped(held(side), status=state)
+    assert envelope["outcome"]["status"] == "COMPLETE"
+    draft, selection = calls
+    tokens = selection["response_schema"]["properties"]["selection_token"]["enum"]
+    assert any(token.startswith("WAIT:") for token in tokens) == (state != "FAILED")
+    assert "FAILED makes it a nonselectable template" in draft["system_prompt"]
+    assert "WAIT is selectable only when offered" in selection["system_prompt"]
+    assert "WAIT must be selectable" not in selection["system_prompt"]
+
+
+@pytest.mark.parametrize("side", ["LONG", "SHORT"])
+@pytest.mark.parametrize("with_reference", [False, True])
+def test_selection_cost_description_matches_projected_net(side, with_reference):
+    from live.scenario_fee_projection import demo_entry_fee_reference
+    from live.scenario_model_input import restore_model_input
+    from tests.test_scenario_calculated_review import context as flat, run, wire
+    from tests.test_scenario_fee_projection import evidence
+
+    ctx = dict(flat(), observed_execution_fee_evidence=evidence())
+    if with_reference:
+        ctx["entry_fee_reference"] = demo_entry_fee_reference()
+    _, _, calls = run(ctx, candidates=[wire(ctx, side)])
+    payload = restore_model_input(json.loads(calls[1]["user_prompt"]))
+    units = payload["calculation_field_units"]["joint_exit_paths"]
+    projection = payload["calculated_candidates"]["candidates"][0]["projection"]
+    stop = projection["fee_only_projection_at_full_stop"]
+    paths = projection["joint_exit_paths"]["paths"]
+    stop_path = next(row for row in paths if "STOP" in row[0])
+    cost = stop["assumed_entry_fee"] + stop["assumed_exit_fee"]
+    if with_reference:
+        cost += stop["assumed_entry_slippage"] + stop["assumed_exit_slippage"]
+    assert stop_path[3][2] == pytest.approx(stop_path[2] - cost)
+    assert "Net includes explicitly assumed slippage" in units["assumptions"]
+    assert "Funding/slippage/timing/races unmodelled" not in units["assumptions"]
