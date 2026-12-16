@@ -655,7 +655,7 @@ def _base_model_payload(snapshot, context, response_contract, *, calculated_cand
                 TP1_STOP='first TP then residual hard SL',SL1_STOP='first partial SL then residual hard SL',
                 TP1_SL='first TP then partial SL then residual hard SL',
                 SL1_TP='first partial SL then TP then residual hard SL',STOP='hard SL only'),
-            assumptions='Price-ordered original quotas capped at remaining lots. Hypothetical fills. Net includes explicitly assumed slippage. Actual slippage, future funding, timing and races unknown.',
+            assumptions='Hypothetical fills in price order, capped at remaining lots. Net includes explicitly assumed slippage. Actual slippage, future funding, timing and races are unmodelled, not zero.',
             fee_only=['assumed_entry_fee_USDT','assumed_exit_fee_USDT','estimated_net_before_unmodelled_costs_USDT'],
             version2='All entries fill; original entry fee charged once.',
             version3='Confirmed remaining gross only; zero new entry fee; net includes recorded_net once.',
