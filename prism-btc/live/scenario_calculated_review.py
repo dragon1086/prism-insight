@@ -25,12 +25,12 @@ from live.scenario_explanation import (enabled as explanation_enabled, rationale
     PROMPT as EXPLANATION_PROMPT)
 
 
-DRAFT_PROMPT = """Order-free proposal stage. Follow the API schema: wait_proposal is the WAIT alternative; candidates are mutually exclusive, never a combined portfolio. Offer only supported legal alternatives and explain current evidence, contrary evidence, purpose and invalidation concisely. Missing qualitative evidence permits no candidates; an economic concern with an otherwise grounded plan should reach host calculation.
+DRAFT_PROMPT = """Order-free proposal stage. wait_proposal is the WAIT alternative. FAILED makes it a nonselectable template and requires EXIT candidates. Candidates are mutually exclusive. Offer only supported legal alternatives and explain current evidence, contrary evidence, purpose and invalidation concisely. Missing qualitative evidence permits no candidates; an economic concern with an otherwise grounded plan should reach host calculation.
 The host computes effective prices, quantities, costs and payoff. Do not calculate them. If prepared_entry_plans is supplied, use coherent entry/SL and listed TP prices from one layout; choose TP subset/fractions and any goal-compatible runner. Illustrations fix neither weights nor confidence. Otherwise choose grounded structural prices under the original goal. Use each TP ID once. No output is an order or authority. First recovery observation stays WAIT when the host requires it.
 When entry_readiness is requested, SUPPORTED_NOW needs present evidence for this entry; WAIT_FOR_EVIDENCE means another observation is still needed.
 """
 
-SELECT_PROMPT = """Order-free selection stage. Choose one offered schema selection_token (candidate ID/full receipt hash). Eligible only; WAIT must be selectable. Never rewrite prices, quantities, confidence, direction or original goal in rationale. FAILED requires the offered EXIT.
+SELECT_PROMPT = """Order-free selection stage. Choose one schema selection_token (ID/full receipt hash). WAIT is selectable only when offered. FAILED requires EXIT. Never rewrite prices, quantities, confidence, direction or original goal in rationale.
 DRAFT owns the market thesis; check its effective plan against purpose, location, executable path and whole-trade outcomes. Do not start a second independent directional forecast. Reject for a specific material contradiction or inadequate opportunity, not an unhit future TP. Conditional payoff is not probability or target-reach evidence.
 Read calculation_field_units and displayed assumptions. Never recompute arithmetic or combine mutually exclusive paths. Distinguish actual fees, assumptions and reserves. Unknown future fees alone do not force WAIT when the host supplies a cost basis. Funding/unknown execution remain unknown.
 Use existing_exit_paths for unchanged WAIT; candidate projections describe changes. Include prior realized costs once, never restore filled quotas or call checkpoints orders. confirmed_remaining covers held lots; hypothetical_all_fills additionally assumes pending/new fills. Never add them. joint_exit_paths is stress testing, not the predicted ending or value of an open runner. execution_authorized=false does not reject an eligible schema token. Host guard restrictions still apply.
@@ -655,7 +655,7 @@ def _base_model_payload(snapshot, context, response_contract, *, calculated_cand
                 TP1_STOP='first TP then residual hard SL',SL1_STOP='first partial SL then residual hard SL',
                 TP1_SL='first TP then partial SL then residual hard SL',
                 SL1_TP='first partial SL then TP then residual hard SL',STOP='hard SL only'),
-            assumptions='Price-ordered initial revision quotas clipped to remaining lots; omitted legs never apply. Hypothetical fills, not probabilities. Funding/slippage/timing/races unmodelled, not zero.',
+            assumptions='Price-ordered original quotas capped at remaining lots. Hypothetical fills. Net includes explicitly assumed slippage. Actual slippage, future funding, timing and races unknown.',
             fee_only=['assumed_entry_fee_USDT','assumed_exit_fee_USDT','estimated_net_before_unmodelled_costs_USDT'],
             version2='All entries fill; original entry fee charged once.',
             version3='Confirmed remaining gross only; zero new entry fee; net includes recorded_net once.',
