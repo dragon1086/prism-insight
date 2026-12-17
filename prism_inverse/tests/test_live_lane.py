@@ -260,3 +260,16 @@ def test_live_actions_reach_the_maintenance_chat_only_when_the_lane_acted():
     del b.holdings["251340"]
     assert [a.split()[0] for a in run_live("KR", D[4], [t], pm, KR_LANE, [b], s2, events).actions] == ["exit"]
     assert not R.alert_live_actions("KR", D[5], [], send=lambda t: sent.append(t) or True) and len(sent) == 1   # quiet day: no message
+
+
+def test_live_alert_reads_the_maintenance_chat_from_dotenv(monkeypatch, tmp_path):
+    """Cron does not source .env: without loading it the alert was only a 'not configured' log line (2026-12-17)."""
+    from tools import run_inverse_signals as R
+    import prism_core.ops_alert as A
+
+    monkeypatch.delenv("OPS_ALERT_CHAT_ID", raising=False)
+    monkeypatch.delenv("OAUTH_ALERT_CHAT_ID", raising=False)
+    seen = []
+    monkeypatch.setattr("dotenv.load_dotenv", lambda path, override=False: seen.append((path.name, override)) or monkeypatch.setenv("OAUTH_ALERT_CHAT_ID", "x"))
+    monkeypatch.setattr(A, "send_ops_alert_sync", lambda text: bool(A._target()[0]))
+    assert R.alert_live_actions("US", D[0], ["fill acct DRV OPEN"]) and seen == [(".env", False)]
