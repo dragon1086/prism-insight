@@ -95,6 +95,9 @@ def alert_live_actions(market: str, day: date, actions: list, send=None) -> bool
     if not actions:
         return False
     if send is None:
+        from dotenv import load_dotenv   # cron does not source .env; the maintenance-chat settings live there
+
+        load_dotenv(Path(__file__).resolve().parents[1] / ".env", override=False)
         from prism_core.ops_alert import send_ops_alert_sync as send
     lines = []
     for a in actions:
