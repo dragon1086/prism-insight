@@ -229,6 +229,20 @@ def _service(market, account_name):
     return (ExecutionService.domestic if market == "KR" else ExecutionService.us)(account_name=account_name)
 
 
+def inverse_lane_products(market):
+    """Inverse ETFs the inverse lane (prism_inverse) buys and reconciles in its own DB: not stock-ledger
+    holdings, so they are neither OUTSIDE nor a rename partner for a GONE stock."""
+    try:
+        if market == "KR":
+            from prism_inverse.app.live_cycle import KR_PRODUCTS
+            return {code.upper() for code in KR_PRODUCTS}
+        from prism_inverse.adapters.registry import load_us_inverse
+        return {p.code.upper() for p in load_us_inverse().values()}
+    except Exception as error:  # noqa: BLE001 - without the registry the lane rows are compared as before
+        logger.warning("[HOLDINGS_RECONCILE][%s] inverse lane products unavailable: %s", market, type(error).__name__)
+        return set()
+
+
 async def broker_view(market, account, *, with_quotes, service_factory=_service):
     """(authoritative, {ticker: row}, {ticker: quote}); never raises. A failed inquiry is MISSING."""
     try:
@@ -241,7 +255,9 @@ async def broker_view(market, account, *, with_quotes, service_factory=_service)
                 rows = await asyncio.to_thread(service.get_portfolio, True)
                 ok = True
             key = "stock_code" if market == "KR" else "ticker"
-            portfolio = {str(r[key]).upper(): r for r in rows if _num(r.get("quantity")) and float(r["quantity"]) > 0}
+            lane = inverse_lane_products(market)
+            portfolio = {str(r[key]).upper(): r for r in rows if _num(r.get("quantity")) and float(r["quantity"]) > 0
+                         and str(r[key]).upper() not in lane}
             quotes = {}
             if with_quotes:
                 for ticker in with_quotes:
