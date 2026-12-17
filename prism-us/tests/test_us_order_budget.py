@@ -134,3 +134,12 @@ async def test_legacy_local_queue_preserved_and_evidence_is_only_plan(monkeypatc
     assert result['budget_evidence_basis'] == 'queued_order_plan_not_fill'
     trader._queue_pending_order.assert_called_once()
     trader._request.assert_not_called()
+
+
+@pytest.mark.parametrize('given, sent', [('AMS', 'AMEX'), ('NAS', 'NASD'), ('NYS', 'NYSE'), ('AMEX', 'AMEX')])
+def test_reserved_buy_sends_order_exchange_code_for_quote_codes(given, sent):
+    # The inverse-lane registry stores quote codes; KIS rejects them as the order exchange.
+    trader = broker(10)
+    result = trader.buy_reserved_order('DRV', 10.0, 100, given)
+    assert result['success']
+    assert trader._request.call_args.args[2]['OVRS_EXCG_CD'] == sent

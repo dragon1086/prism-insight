@@ -135,6 +135,10 @@ EXCHANGE_CODES = {
     "NYSE": "NYSE",
     "AMEX": "AMEX",
     "NASD": "NASD",  # Allow direct use
+    # Quote-API codes (NAS/NYS/AMS) are rejected as OVRS_EXCG_CD; callers that store them get the order code.
+    "NAS": "NASD",
+    "NYS": "NYSE",
+    "AMS": "AMEX",
 }
 
 # Price query API uses shorter exchange codes (EXCD parameter)
