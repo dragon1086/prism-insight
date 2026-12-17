@@ -164,3 +164,12 @@ def test_run_keeps_a_failed_balance_inquiry_as_missing(tmp_path):
                                         now=datetime(2026, 11, 18, 9, 50, tzinfo=ZoneInfo("America/New_York"))))
     assert len(report) == 1 and "증권사 잔고 조회 실패" in report[0]
     assert sqlite3.connect(db).execute("select ticker from us_stock_holdings where id = 124").fetchone() == ("BKH",)   # not GONE
+
+
+def test_inverse_lane_etfs_are_not_stock_ledger_holdings():
+    """The inverse lane reconciles its own ETFs; at the broker they must not read as OUTSIDE or pair with a GONE stock."""
+    assert {"251340", "252670"} <= HR.inverse_lane_products("KR") and {"SOXS", "DRV"} <= HR.inverse_lane_products("US")
+    rows = [{"ticker": "DRV", "quantity": 30, "avg_price": 25.1}, {"ticker": "HZN", "quantity": 10, "avg_price": 76.9}]
+    ok, broker, _ = asyncio.run(HR.broker_view("US", {"name": "a", "account_key": "prod:1:01"}, with_quotes=None,
+                                               service_factory=lambda market, name: _Service(rows)))
+    assert ok and set(broker) == {"HZN"}

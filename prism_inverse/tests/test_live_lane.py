@@ -237,3 +237,26 @@ def test_default_session_date_is_the_market_zone_date():
     assert default_date("us", at_0710_kst) == date(2026, 11, 10)          # the US session that just closed
     at_1710_kst = datetime(2026, 11, 11, 8, 10, tzinfo=timezone.utc)
     assert default_date("kr", at_1710_kst) == date(2026, 11, 11) and default_date("us", at_1710_kst) == date(2026, 11, 11)
+
+
+def test_live_actions_reach_the_maintenance_chat_only_when_the_lane_acted():
+    """2026-12-17: a month of broker rejections went unnoticed; every live action now sends one ops alert per run."""
+    from tools import run_inverse_signals as R
+
+    sent = []
+    store, events, pm = MemoryStore(), FakeEvents(), kr_product_map()
+    rej = run_live("KR", D[0], [_t("KQ_FR", D[0])], pm, KR_LANE, [FakeBroker(reject=frozenset({"251340"}))], store, events)
+    assert rej.actions[0].startswith("buy_failed acct 251340 REJECTED BUY_FAILED")
+    b = FakeBroker()
+    r0 = run_live("KR", D[1], [_t("KQ_X10", D[1])], pm, KR_LANE, [b], MemoryStore(), events)
+    assert R.alert_live_actions("KR", D[0], rej.actions + r0.actions, send=lambda t: sent.append(t) or True)
+    assert sent[0].splitlines() == ["[인버스 레인 KR 2026-11-10] 실계좌 2건",
+                                    f"- 매수 주문 실패: {rej.actions[0].partition(' ')[2]}", "- 매수 예약: acct 251340 ORDERED_BUY"]
+    s2 = MemoryStore(); run_live("KR", D[1], [_t("KQ_X10", D[1])], pm, KR_LANE, [b], s2, events)
+    b.holdings["251340"] = (300, 3990.0)
+    assert [a.split()[0] for a in run_live("KR", D[2], [_t("KQ_X10", D[1], status=OPEN)], pm, KR_LANE, [b], s2, events).actions] == ["fill"]
+    t = _t("KQ_X10", D[1], status=PENDING_EXIT, exit_day=D[3], reason="STOP")
+    assert [a.split()[0] for a in run_live("KR", D[3], [t], pm, KR_LANE, [b], s2, events).actions] == ["sell_ok"]
+    del b.holdings["251340"]
+    assert [a.split()[0] for a in run_live("KR", D[4], [t], pm, KR_LANE, [b], s2, events).actions] == ["exit"]
+    assert not R.alert_live_actions("KR", D[5], [], send=lambda t: sent.append(t) or True) and len(sent) == 1   # quiet day: no message

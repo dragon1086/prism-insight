@@ -50,7 +50,7 @@ def us_product_map(inverse: Mapping[str, Product]) -> dict[str, Product]:
 
 @dataclass
 class LiveResult:
-    actions: list = field(default_factory=list)      # human-readable lines for the log
+    actions: list = field(default_factory=list)      # "<kind> <account> <product> <status> ..." lines for the log and the ops alert
     positions: list = field(default_factory=list)    # LivePosition after this run (all accounts)
 
 
@@ -71,7 +71,10 @@ def run_live(market: str, day: date, trades: Sequence[VirtualTrade], product_map
             events.emit(event, market=market, ticker=p.product, trace_id=trace_id(market, p.trade_id), position_id=p.position_id,
                         attributes={**{k: (v.isoformat() if isinstance(v, date) else v) for k, v in asdict(p).items()},
                                     "policy_version": LIVE_VERSION, "live": True, **extra})
-            out.actions.append(f"{broker.name} {p.product} {p.status} {p.exit_reason or ''} {p.error or ''}".rstrip())
+            kind = event.split(".live_")[-1]
+            if "side" in extra:                                # an order: buy_ok / sell_failed ...
+                kind = f"{extra['side'].lower()}_{'ok' if extra.get('ok') else 'failed'}"
+            out.actions.append(" ".join(x for x in (kind, broker.name, p.product, p.status, p.exit_reason, p.error) if x))
 
         for p in list(positions.values()):                     # 1. reconcile earlier orders (never today's: they fill at the next open)
             if p.status not in (ORDERED_BUY, ORDERED_SELL) or (p.status == ORDERED_BUY and p.opened >= day) \

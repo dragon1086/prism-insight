@@ -78,9 +78,29 @@ def main(argv=None) -> int:
         if not observe:
             print("LIVE  skipped (dry-run never orders)")
         else:
-            for line in run_live_lane(args.market.upper(), args.date, result.trades, store, events).actions:
+            actions = run_live_lane(args.market.upper(), args.date, result.trades, store, events).actions
+            for line in actions:
                 print(f"LIVE  {line}")
+            alert_live_actions(args.market.upper(), args.date, actions)
     return 0
+
+
+ALERT_KIND = {"buy_ok": "매수 예약", "sell_ok": "매도 예약", "buy_failed": "매수 주문 실패", "sell_failed": "매도 주문 실패",
+              "fill": "체결", "reject": "거절", "exit": "청산 확인", "unreconciled": "확인 불가"}
+
+
+def alert_live_actions(market: str, day: date, actions: list, send=None) -> bool:
+    """One maintenance-chat message per run, only when the live lane touched a real account (order, fill,
+    reject, exit, unreconciled). A month of broker rejections went unnoticed without it (2026-12-17)."""
+    if not actions:
+        return False
+    if send is None:
+        from prism_core.ops_alert import send_ops_alert_sync as send
+    lines = []
+    for a in actions:
+        kind, _, rest = a.partition(" ")
+        lines.append(f"- {ALERT_KIND.get(kind, kind)}: {rest}")
+    return send(f"[인버스 레인 {market} {day.isoformat()}] 실계좌 {len(lines)}건\n" + "\n".join(lines))
 
 
 def live_markets() -> set[str]:
