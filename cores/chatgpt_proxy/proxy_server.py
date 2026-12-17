@@ -93,7 +93,9 @@ async def _forward_to_codex(
                 CHATGPT_RESPONSES_URL,
                 json=translated_request,
                 headers=headers,
-                timeout=aiohttp.ClientTimeout(total=300),
+                # Idle limit, not a total cap: long Japanese PDF translations stream for >300s and the
+                # total cap killed them every time (KR 12/15-12/17); callers keep their own deadlines.
+                timeout=aiohttp.ClientTimeout(total=None, sock_connect=30, sock_read=300),
             ) as resp:
                 raw_body = await resp.text()
 
