@@ -383,6 +383,7 @@ jobs:
             prism-btc/tests/test_scenario_immediate_reduce_contract.py \
             prism-btc/tests/test_scenario_immediate_reduce_execution.py \
             prism-btc/tests/test_scenario_reduction_replay.py \
+            prism-btc/tests/test_scenario_residual_protection.py \
             prism-btc/tests/test_scenario_explanation.py \
             prism-btc/tests/test_scenario_explanation_pipeline.py \
             prism-btc/tests/test_scenario_explanation_codec.py \
