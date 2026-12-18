@@ -126,6 +126,9 @@ PYTHONPATH=/path/to/prism-insight
 # Data update before market opens (Mon-Fri 7 AM)
 0 7 * * 1-5 cd /path/to/prism-insight && python update_stock_data.py >> logs/update.log 2>&1
 
+# Previous-session price cache before the open (Mon-Fri 8:40 AM; keeps the morning analysis from starting with a 13-15 minute fetch)
+40 8 * * 1-5 cd /path/to/prism-insight && python tools/warm_kr_history.py >> logs/warm_kr_history.log 2>&1
+
 # Morning analysis (Mon-Fri 9:30 AM)
 30 9 * * 1-5 cd /path/to/prism-insight && python stock_analysis_orchestrator.py --mode morning >> logs/morning.log 2>&1
 
