@@ -102,13 +102,20 @@ decision, order, channel message or feature flag is involved. Tests: `tests/test
 - **Targets**: tickers in `stock_holdings` / `us_stock_holdings` (SQLite opened `mode=ro`) plus the day's
   trigger-batch candidates (`trigger_results_<mode>_<date>.json`, US under `prism-us/`), holdings first,
   capped by `--max-tickers` (default 40). Without a candidate file only holdings are recorded.
-  `--dry-run` prints the targets and calls nothing.
+  KR then adds every stock whose previous-session market cap is at or above the screening floor
+  (5000억 KRW, KIS master files — public downloads, no API quota), largest first, capped by
+  `--universe-limit` (default 600, `0` = off). The day's list is cached as
+  `logs/orderbook/kr_universe_<YYYYMMDD>.json`; if it cannot be built the run records holdings and
+  candidates only. `--dry-run` prints the targets, calls no KIS API and writes no file.
 - **Source**: one KIS quotation call per ticker through the existing read-only client
-  (`cores.market_data.kis_source.KisSource`, saved token, 0.5 s between calls). KR `FHKST01010200`
+  (`cores.market_data.kis_source.KisSource`, saved token, 0.2 s between calls for KR, 0.5 s for US).
+  The KR universe part gives way: after a quota error (`EGW00201`) or 480 s it skips the rest of
+  that sweep (`skipped` / `stopped` in the `run_summary` line), so it cannot crowd out the trading
+  loops on the same app key or overlap the next 10-minute run. KR `FHKST01010200`
   (KRX book, market code `J`); US `HHDFS76200100`, tried on the cached exchange first, then the other two.
   Both returned 10 levels per side when checked on 2026-12-06.
 - **Output**: `logs/orderbook/<market>_<YYYYMMDD>.jsonl` (the market's own session date), one `snapshot`
-  line per ticker — `fetched_at` (KST), `reason` (`holding`, `candidate`, `holding+candidate`),
+  line per ticker — `fetched_at` (KST), `reason` (`holding`, `candidate`, `holding+candidate`, `universe`),
   `ask_prices` / `ask_sizes` / `bid_prices` / `bid_sizes` (level 1 first), `depth_levels`, totals, `price`,
   the quote's own time, `error` — and one `run_summary` line with target, ok and failed counts (also
   printed). A failed ticker keeps its line with `error` set and the rest continue.
@@ -117,8 +124,9 @@ decision, order, channel message or feature flag is involved. Tests: `tests/test
   (`feed_symbol`, e.g. `DNAS…`) lags or covers every venue is not verified; compare `quote_date` /
   `quote_time` with `fetched_at` in a live session before trusting US sizes.
 - Outside the regular session (`prism_core.time_windows`, `prism_core.add_plan.is_session`) it exits without output.
-- **Size**: about 0.75 KB per line; 40 tickers every 10 minutes is roughly 1.2 MB per market per session
-  (about 50 MB a month for both). Nothing prunes these files yet.
+- **Size**: about 0.75 KB per line; 40 tickers every 10 minutes is roughly 1.2 MB per market per session.
+  The KR universe (458 stocks on 2026-12-18) makes a KR session roughly 14 MB, about 300 MB a month.
+  Nothing prunes these files yet.
 - **Suggested cron (KST), not registered** — the deployer adds it only after the user decides, on the
   server that already runs the KIS jobs, at minutes that do not coincide with the trading loops (the KIS
   per-second quota is shared per app key):

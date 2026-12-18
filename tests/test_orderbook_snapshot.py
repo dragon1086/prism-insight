@@ -42,8 +42,8 @@ def us_body(levels=10, **head):
 
 
 def args(market, tmp_path, **changes):
-    values = {"market": market, "dry_run": False, "max_tickers": 40, "out_dir": str(tmp_path / "out"),
-              "db": str(tmp_path / "db.sqlite")}
+    values = {"market": market, "dry_run": False, "max_tickers": 40, "universe_limit": 0,
+              "out_dir": str(tmp_path / "out"), "db": str(tmp_path / "db.sqlite")}
     return argparse.Namespace(**{**values, **changes})
 
 
@@ -132,7 +132,7 @@ def test_no_kis_client_records_the_miss_without_per_ticker_retries(tmp_path, mon
     assert R.run(args("kr", tmp_path), now=KR_OPEN, root=tmp_path) == 1
     assert lines(tmp_path, "kr_20261207.jsonl") == [{
         "type": "run_summary", "fetched_at": "2026-12-07T10:00:00+09:00", "market": "kr", "targets": 2, "ok": 0,
-        "failed": 2, "error": "RuntimeError: KIS client unavailable"}]
+        "failed": 2, "skipped": 0, "stopped": None, "error": "RuntimeError: KIS client unavailable"}]
 
 
 def test_outside_the_session_exits_quietly(tmp_path, capsys):
@@ -159,6 +159,70 @@ def test_dry_run_lists_targets_without_calling_kis_and_survives_a_missing_db(tmp
     assert R.run(args("kr", tmp_path, dry_run=True, max_tickers=2), now=KR_OPEN, fetch=fetch, root=tmp_path) == 0
     assert capsys.readouterr().out.splitlines()[:2] == ["000660\tholding", "005930\tholding"]
     assert not (tmp_path / "out").exists()
+
+
+def kr_master(caps):
+    import pandas as pd
+    return lambda: SimpleNamespace(cap_df=pd.DataFrame({"시가총액": caps}))
+
+
+def test_kr_universe_follows_holdings_largest_first_and_is_cached_for_the_day(tmp_path):
+    make_db(tmp_path, "kr", ["000660"])
+    master = kr_master({"005930": 9e14, "000660": 5e14, "035420": 5e11, "111111": 4.99e11, "222222": float("nan")})
+    assert R.run(args("kr", tmp_path, universe_limit=600), now=KR_OPEN, fetch=lambda *_: kr_body(), root=tmp_path,
+                 pause=lambda _: None, master=master) == 0
+    rows = lines(tmp_path, "kr_20261207.jsonl")
+    assert [(r["ticker"], r["reason"]) for r in rows[:-1]] == [
+        ("000660", "holding"), ("005930", "universe"), ("035420", "universe")]     # below the floor / unknown cap: out
+    assert rows[-1] == {**rows[-1], "targets": 3, "ok": 3, "skipped": 0, "stopped": None}
+    assert json.loads((tmp_path / "out" / "kr_universe_20261207.json").read_text()) == ["005930", "000660", "035420"]
+
+    def no_download():
+        raise AssertionError("the day's list is cached")
+
+    assert R.run(args("kr", tmp_path, universe_limit=1), now=KR_OPEN, fetch=lambda *_: kr_body(), root=tmp_path,
+                 pause=lambda _: None, master=no_download) == 0
+    assert lines(tmp_path, "kr_20261207.jsonl")[-1]["targets"] == 2             # holding + the largest one
+
+
+def test_kr_universe_gives_way_on_a_quota_error_and_on_time(tmp_path):
+    make_db(tmp_path, "kr", ["000660"])
+    master = kr_master({"005930": 9e14, "035420": 8e14, "051910": 7e14})
+    calls = []
+
+    def fetch(url, tr_id, params):
+        calls.append(params["FID_INPUT_ISCD"])
+        if calls[-1] == "005930":
+            raise RuntimeError("KIS FHKST01010200 failed: EGW00201 quota")
+        return kr_body()
+
+    assert R.run(args("kr", tmp_path, universe_limit=600), now=KR_OPEN, fetch=fetch, root=tmp_path,
+                 pause=lambda _: None, master=master) == 0
+    assert calls == ["000660", "005930"]
+    assert lines(tmp_path, "kr_20261207.jsonl")[-1] == {
+        **lines(tmp_path, "kr_20261207.jsonl")[-1], "ok": 1, "failed": 1, "skipped": 2, "stopped": "rate_limit"}
+
+    ticks = iter([0, 0, R.UNIVERSE_BUDGET_SEC + 1])
+    assert R.run(args("kr", tmp_path, universe_limit=600), now=KR_OPEN, fetch=lambda *_: kr_body(), root=tmp_path,
+                 pause=lambda _: None, master=master, clock=lambda: next(ticks)) == 0
+    assert lines(tmp_path, "kr_20261207.jsonl")[-1] == {
+        **lines(tmp_path, "kr_20261207.jsonl")[-1], "ok": 2, "skipped": 2, "stopped": "budget"}
+
+
+def test_universe_is_kr_only_and_an_unavailable_master_keeps_the_rest(tmp_path, capsys):
+    def broken():
+        raise RuntimeError("master download failed")
+
+    make_db(tmp_path, "kr", ["000660"])
+    assert R.run(args("kr", tmp_path, universe_limit=600, dry_run=True), now=KR_OPEN, root=tmp_path, master=broken) == 0
+    assert capsys.readouterr().out.splitlines()[0] == "000660\tholding"
+    assert R.run(args("kr", tmp_path, universe_limit=600, dry_run=True), now=KR_OPEN, root=tmp_path,
+                 master=kr_master({"005930": 9e14})) == 0
+    assert capsys.readouterr().out.splitlines()[:2] == ["000660\tholding", "005930\tuniverse"]
+    assert not (tmp_path / "out").exists()                                       # a dry run writes nothing
+    assert R.run(args("us", tmp_path, universe_limit=600, dry_run=True, db=str(tmp_path / "none.sqlite")),
+                 now=KR_OPEN, root=tmp_path, master=broken) == 0
+    assert json.loads(capsys.readouterr().out)["targets"] == 0
 
 
 def test_recorder_uses_quotation_endpoints_only_and_no_order_code():

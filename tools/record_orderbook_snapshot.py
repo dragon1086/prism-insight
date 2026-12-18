@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Record KIS 10-level quote snapshots for current holdings and today's screening candidates.
+"""Record KIS 10-level quote snapshots for current holdings, today's screening candidates and,
+for KR, every stock at or above the screening market-cap floor.
 
 Read-only: one quotation TR per ticker, appended to logs/orderbook/<market>_<YYYYMMDD>.jsonl
 (the market's own session date). Nothing here decides, trades or sends. Unknown values stay null.
@@ -40,7 +41,10 @@ HOLDINGS_SQL = {"kr": "SELECT DISTINCT ticker FROM stock_holdings ORDER BY ticke
                 "us": "SELECT DISTINCT ticker FROM us_stock_holdings ORDER BY ticker"}
 MARKET_TZ = {"kr": time_windows.KST, "us": ZoneInfo("America/New_York")}
 # KIS's per-second quota is shared with the trading loops on the same app key: stay far below it.
-CALL_INTERVAL_SEC = 0.5
+CALL_INTERVAL_SEC = {"kr": 0.2, "us": 0.5}
+UNIVERSE_MIN_CAP_KRW = 500_000_000_000  # the KR screening floor (trigger_batch.py), on the same previous-session cap
+UNIVERSE_BUDGET_SEC = 480               # a sweep must end before the next 10-minute run starts
+RATE_LIMIT_CODE = "EGW00201"
 FIELDS = ("exchange", "quote_date", "quote_time", "feed_symbol", "delayed", "depth_levels",
           "ask_prices", "ask_sizes", "bid_prices", "bid_sizes", "total_ask_size", "total_bid_size",
           "price", "volume", "trade_value", "market_status")
@@ -169,6 +173,34 @@ def load_targets(market, *, db_path, root, day, limit):
     return {ticker: "+".join(found) for ticker, found in list(reasons.items())[:max(limit, 0)]}
 
 
+def load_universe(out_dir, day, limit, *, master=None, save=True):
+    """KR stocks the screening can pick (previous-session cap at or above its floor), largest first.
+
+    The list is cached per day next to the snapshots, so one run a day downloads the KIS master
+    files (public files, no API quota). Unavailable -> [] and the run records holdings/candidates only.
+    """
+    if limit <= 0:
+        return []
+    path = Path(out_dir) / f"kr_universe_{day}.json"
+    try:
+        return [str(ticker) for ticker in json.loads(path.read_text(encoding="utf-8"))][:limit]
+    except (OSError, ValueError, TypeError):
+        pass
+    try:
+        if master is None:
+            from cores.kis_market_snapshot import fetch_kis_master_data as master
+        caps = master().cap_df["시가총액"]
+        tickers = [str(ticker) for ticker in
+                   caps[caps >= UNIVERSE_MIN_CAP_KRW].sort_values(ascending=False, kind="stable").index]
+        if save:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(tickers), encoding="utf-8")
+        return tickers[:limit]
+    except Exception as error:  # noqa: BLE001 - the wider list is optional
+        logger.warning("universe unavailable: %s", error)
+        return []
+
+
 def _us_exchange_hints():
     try:
         hints = json.loads(resolve_us_exchange_cache_read_path().read_text(encoding="utf-8"))
@@ -185,15 +217,19 @@ def _kis_fetch():
     return source._fetch
 
 
-def run(args, *, now=None, fetch=None, root=ROOT, pause=time.sleep):
+def run(args, *, now=None, fetch=None, root=ROOT, pause=time.sleep, master=None, clock=time.monotonic):
     market = args.market
     now = now or time_windows.now_kst()
     if not args.dry_run and not in_session(market, now):
         return 0
     day = now.astimezone(MARKET_TZ[market]).strftime("%Y%m%d")
     targets = load_targets(market, db_path=args.db, root=root, day=day, limit=args.max_tickers)
+    if market == "kr":
+        for ticker in load_universe(args.out_dir, day, args.universe_limit, master=master, save=not args.dry_run):
+            targets.setdefault(ticker, "universe")
     summary = {"type": "run_summary", "fetched_at": now.astimezone(time_windows.KST).isoformat(timespec="seconds"),
-               "market": market, "targets": len(targets), "ok": 0, "failed": 0, "error": None}
+               "market": market, "targets": len(targets), "ok": 0, "failed": 0, "skipped": 0, "stopped": None,
+               "error": None}
     if args.dry_run or not targets:
         for ticker, reason in targets.items():
             print(f"{ticker}\t{reason}")
@@ -213,9 +249,17 @@ def run(args, *, now=None, fetch=None, root=ROOT, pause=time.sleep):
             try:
                 return fetch(*call)
             finally:
-                pause(CALL_INTERVAL_SEC)
+                pause(CALL_INTERVAL_SEC[market])
 
+        started = clock()
         for ticker, reason in targets.items():
+            # The wider list gives way: to the trading loops on a quota error, to the next run on time.
+            if reason == "universe":
+                if not summary["stopped"] and clock() - started > UNIVERSE_BUDGET_SEC:
+                    summary["stopped"] = "budget"
+                if summary["stopped"]:
+                    summary["skipped"] += 1
+                    continue
             record = {"type": "snapshot", "fetched_at": time_windows.now_kst().isoformat(timespec="seconds"),
                       "market": market, "ticker": ticker, "reason": reason, **dict.fromkeys(FIELDS), "error": None}
             try:
@@ -224,6 +268,8 @@ def run(args, *, now=None, fetch=None, root=ROOT, pause=time.sleep):
             except Exception as error:  # noqa: BLE001 - one ticker never stops the rest
                 record["error"] = f"{type(error).__name__}: {str(error)[:200]}"
                 summary["failed"] += 1
+                if RATE_LIMIT_CODE in str(error):
+                    summary["stopped"] = "rate_limit"
             handle.write(json.dumps(record, ensure_ascii=False) + "\n")
         handle.write(json.dumps(summary, ensure_ascii=False) + "\n")
     print(json.dumps(summary, ensure_ascii=False))
@@ -234,7 +280,9 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--market", choices=("kr", "us"), required=True)
     parser.add_argument("--dry-run", action="store_true", help="print the targets; no KIS call, no file")
-    parser.add_argument("--max-tickers", type=int, default=40)
+    parser.add_argument("--max-tickers", type=int, default=40, help="cap on holdings + candidates")
+    parser.add_argument("--universe-limit", type=int, default=600,
+                        help="KR only: also record stocks at or above the screening cap floor, largest first (0 = off)")
     parser.add_argument("--out-dir", default=str(ROOT / "logs" / "orderbook"))
     parser.add_argument("--db", default=os.getenv("STOCK_TRACKING_DB") or str(ROOT / "stock_tracking_db.sqlite"))
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(name)s %(levelname)s %(message)s")
