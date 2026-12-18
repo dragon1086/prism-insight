@@ -217,3 +217,23 @@ def test_telegram_config_import_redacts_bot_tokens(caplog):
     with caplog.at_level(logging.INFO):
         logging.getLogger("x").info("POST https://api.telegram.org/bot%s/sendMessage", token)
     assert token not in caplog.text and "<redacted-token>" in caplog.text
+
+
+def test_default_deadline_covers_observed_cold_morning_pace(tmp_path, monkeypatch):
+    # 2026-12-18 the KR morning batch stopped at coverage 2573/2671 when the cold
+    # fetch (~0.35s per ticker in production) crossed the old 900s default.
+    import cores.kis_market_snapshot as module
+    now = [0.0]
+    monkeypatch.setattr(module.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(module.time, "sleep", lambda _: now.__setitem__(0, now[0] + 0.12))
+
+    class ProductionPaceSource(Source):
+        def price_history(self, *args, **kwargs):
+            now[0] += 0.23
+            return super().price_history(*args, **kwargs)
+
+    codes = [f"{n:06d}" for n in range(1, 2672)]
+    result = fetch_kis_previous_history(codes, "20260910", source=ProductionPaceSource(),
+                                        cache_dir=tmp_path)
+    assert len(result) == len(codes)
+    assert now[0] > 900

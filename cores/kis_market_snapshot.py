@@ -331,7 +331,7 @@ def _master_volume_match_kind(master_volume, daily_volume) -> str | None:
 
 def fetch_kis_previous_history(
     tickers: Iterable[str], previous_date: str, *, source=None, cache_dir=None,
-    request_interval_sec: float = 0.12, max_duration_sec: float = 900,
+    request_interval_sec: float = 0.12, max_duration_sec: float = 1500,
 ) -> pd.DataFrame:
     """Complete dated OHLCV; at most two sequential KIS calls per cold ticker.
 
@@ -339,7 +339,10 @@ def fetch_kis_previous_history(
     rows survive a failed run. Never accept a missing date, fake bars, or a
     previous provider's cache. Retry only failed tickers after the first pass,
     within the original acceptance deadline and consecutive-failure breaker.
-    Cold 2,685 symbols cost at least ~322s plus I/O.
+    Cold 2,685 symbols cost at least ~322s plus I/O; in production the cold
+    morning fetch of ~2,671 symbols took 780-900s (2026-12-14..17) and missed
+    the old 900s deadline on 2026-12-18 (coverage 2573/2671), so the deadline
+    keeps ~1.6x headroom over the observed ~0.35s per cold ticker.
     """
     from cores.market_data.kis_source import KisSource
 
