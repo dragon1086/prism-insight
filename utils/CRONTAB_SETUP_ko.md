@@ -76,6 +76,9 @@ PYTHONPATH=/path/to/prism-insight
 
 ### 3. 스케줄 추가
 ```bash
+# 전일 시세 미리 받기 (월-금, 장 시작 전; 오전 분석이 13~15분짜리 조회로 시작하지 않게 함)
+40 8 * * 1-5 cd /path/to/prism-insight && python tools/warm_kr_history.py >> logs/warm_kr_history.log 2>&1
+
 # 오전 분석 (월-금)
 30 9 * * 1-5 cd /path/to/prism-insight && python stock_analysis_orchestrator.py --mode morning >> logs/morning.log 2>&1
 
