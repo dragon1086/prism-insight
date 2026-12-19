@@ -144,7 +144,7 @@ export interface WatchlistStock {
   min_score: number
   decision: string
   skip_reason: string
-  target_price: number
+  target_price?: number
   stop_loss: number
   investment_period: string
   sector: string
@@ -236,6 +236,44 @@ export interface DashboardData {
   prism_performance?: PrismPerformance[]
   holding_decisions?: HoldingDecision[]
   trading_insights?: TradingInsightsData
+  /** Present from 2027-01-01 (KST); null before. Account valuation basis, see prism_core/season.py */
+  season3?: Season3Block | null
+}
+
+export interface TradeStats {
+  count: number
+  wins: number
+  losses: number
+  win_rate: number | null
+  avg_win: number | null
+  avg_loss: number | null
+  ratio: number | null
+}
+
+export interface Season3Account {
+  base_date: string
+  as_of: string
+  days: number
+  twr_pct: number
+  mdd_pct: number
+  base_value: number
+  net_flow: number
+  invested: number
+  value: number
+  indexes: Record<string, number | null>
+  stopped_early: boolean
+}
+
+export interface Season3Block {
+  start: string
+  index_names: string[]
+  account: Season3Account | null
+  curve: { date: string; account: number; idx1?: number | null; idx2?: number | null }[]
+  monthly: { month: string; return_pct: number }[]
+  risk: { sessions: number; volatility_pct: number; benchmark_volatility_pct: number; beta: number | null } | null
+  risk_min_sessions: number
+  simulator_stats: TradeStats
+  previous: TradeStats & { from: string | null; to: string | null }
 }
 
 export interface HoldingDecision {

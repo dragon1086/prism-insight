@@ -15,10 +15,14 @@ interface HoldingsTableProps {
   market?: Market
   /** Current holding-count limit from the dashboard JSON (simulator only) */
   maxHoldings?: number
+  /** Season badge on the real-account table (defaults to the running season's name) */
+  seasonLabel?: string
 }
 
-export function HoldingsTable({ holdings, onStockClick, title = "보유 종목", isRealTrading = false, market = "KR", maxHoldings }: HoldingsTableProps) {
+export function HoldingsTable({ holdings, onStockClick, title = "보유 종목", isRealTrading = false, market = "KR", maxHoldings, seasonLabel }: HoldingsTableProps) {
   const { language, t } = useLanguage()
+  // Season 3 data carries no target prices (public pages show the stop only)
+  const showTarget = holdings.some((h) => h.target_price != null)
 
   const isUSMarket = market === "US"
 
@@ -49,7 +53,7 @@ export function HoldingsTable({ holdings, onStockClick, title = "보유 종목",
                   {isUSMarket ? (language === "ko" ? "미국 실전투자" : "US Real") : t("badge.realTrading")}
                 </Badge>
                 <Badge variant="outline" className="text-[10px] font-normal text-muted-foreground">
-                  {isUSMarket ? "Season 1" : t("badge.season2")}
+                  {seasonLabel ?? (isUSMarket ? "Season 1" : t("badge.season2"))}
                 </Badge>
               </>
             ) : (
@@ -103,7 +107,7 @@ export function HoldingsTable({ holdings, onStockClick, title = "보유 종목",
                   <>
                     <TableHead className="text-right text-xs font-normal text-muted-foreground last:pr-5">{t("table.buyPrice")}</TableHead>
                     <TableHead className="text-right text-xs font-normal text-muted-foreground last:pr-5">{t("table.currentPrice")}</TableHead>
-                    <TableHead className="text-right text-xs font-normal text-muted-foreground last:pr-5">{t("table.targetPrice")}</TableHead>
+                    {showTarget && <TableHead className="text-right text-xs font-normal text-muted-foreground last:pr-5">{t("table.targetPrice")}</TableHead>}
                     <TableHead className="text-right text-xs font-normal text-muted-foreground last:pr-5">{t("table.stopLoss")}</TableHead>
                     <TableHead className="text-right text-xs font-normal text-muted-foreground last:pr-5">{t("table.profitRate")}</TableHead>
                     <TableHead className="text-right text-xs font-normal text-muted-foreground last:pr-5">{t("table.holdingDays")}</TableHead>
@@ -188,9 +192,11 @@ export function HoldingsTable({ holdings, onStockClick, title = "보유 종목",
                         <TableCell className="text-right font-medium">
                           {formatCurrency(holding.current_price)}
                         </TableCell>
-                        <TableCell className="text-right text-success">
-                          {formatCurrency(holding.target_price)}
-                        </TableCell>
+                        {showTarget && (
+                          <TableCell className="text-right text-success">
+                            {formatCurrency(holding.target_price)}
+                          </TableCell>
+                        )}
                         <TableCell className="text-right text-destructive">
                           {formatCurrency(holding.stop_loss)}
                         </TableCell>

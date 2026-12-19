@@ -137,7 +137,7 @@ export function StockDetailModal({ stock, onClose, isRealTrading = false, market
               <h3 className="text-sm font-medium text-foreground mb-1">{t("modal.tradingInfo")}</h3>
               {row(t("modal.buyDate"), formatDate(stock.buy_date))}
               {row(t("modal.buyPrice"), formatCurrency(stock.buy_price ?? 0))}
-              {row(t("modal.targetPrice"), formatCurrency(stock.target_price ?? 0), "text-success")}
+              {stock.target_price != null && row(t("modal.targetPrice"), formatCurrency(stock.target_price), "text-success")}
               {row(t("modal.stopLossPrice"), formatCurrency(stock.stop_loss ?? 0), "text-destructive")}
               {row(t("modal.holdingDays"), `${stock.holding_days ?? 0}${t("common.days")}`)}
               {row(t("modal.lastUpdate"), formatDate(stock.last_updated), "text-foreground", true)}

@@ -12,6 +12,7 @@ portfolio return; a target price reads as a promised return).
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Any, Dict, Iterable, List, Optional
 from zoneinfo import ZoneInfo
 
@@ -82,7 +83,9 @@ def account_performance(rows: List[Dict[str, Any]], index_closes: Dict[str, Dict
     # Snapshots also run on exchange holidays (unchanged values), so count sessions from the index.
     sessions = [d for closes in index_closes.values() for d in closes if base["date"] < d <= last["date"]]
     days = len(set(sessions)) if sessions else len(curve) - 1
-    return {"base_date": base["date"], "as_of": last["date"], "days": days if len(curve) > 1 else 0,
+    # A holiday snapshot can be the base row: name the last session it carries (12-31 -> 12-30 close).
+    held = [d for closes in index_closes.values() for d in closes if d <= base["date"]]
+    return {"base_date": max(held) if held else base["date"], "as_of": last["date"], "days": days if len(curve) > 1 else 0,
             "twr_pct": last["twr_pct"], "mdd_pct": nav.max_drawdown_pct(curve), "base_value": base["total_assets"],
             "net_flow": flows, "invested": base["total_assets"] + flows, "value": last["total_assets"],
             "indexes": indexes, "stopped_early": len(curve) < len(rows)}
@@ -121,3 +124,104 @@ def season_rows(conn, market: str) -> List[Dict[str, Any]]:
         return []
     before = [r for r in rows if r["date"] < SEASON3_START]
     return before[-1:] + [r for r in rows if r["date"] >= SEASON3_START]
+
+
+# --- Web dashboard (examples/generate_*dashboard_json.py) ---
+
+RISK_MIN_SESSIONS = 60  # volatility/beta on fewer sessions mislead, so they wait
+TARGET_KEYS = ("target_price", "new_target_price", "expected_return_pct", "target_provenance")
+
+
+# "목표가 130,000원", "목표 기준 267,000원", "목표 수익률 +20%", "247.40달러 목표" in AI-written text
+# ("목표 비중 55%" is an allocation and stays)
+TARGET_TEXT = re.compile(r"목표\s*(?:가격|주가|가|수익률|수익)?\s*(?:기준)?\s*(?:은|는|인|:|=)?\s*"
+                         r"[+\-]?\$?\s*\d[\d,.]*(?:\s*(?:원|달러|%))?"
+                         r"|\$?\d[\d,.]*\s*(?:원|달러)?\s*목표(?:가격|주가|가)?")
+TARGET_MASK = "목표가(표시 안 함)"
+
+
+def _mask_text(value: Any) -> Any:
+    if isinstance(value, str):
+        return TARGET_TEXT.sub(TARGET_MASK, value)
+    if isinstance(value, list):
+        return [_mask_text(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _mask_text(v) for k, v in value.items()}
+    return value
+
+
+def hide_target_prices(items: Iterable[Dict[str, Any]]) -> None:
+    """Drop target prices and expected returns (row and scenario) from public dashboard rows,
+    and mask target figures inside AI-written text."""
+    for item in items:
+        for holder in (item, item.get("scenario")):
+            if isinstance(holder, dict):
+                for key in TARGET_KEYS:
+                    holder.pop(key, None)
+        item.update(_mask_text(item))
+
+
+def _monthly_returns(curve: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    ends: Dict[str, float] = {}
+    for point in curve[1:]:
+        ends[point["date"][:7]] = 1 + point["twr_pct"] / 100
+    out, prev = [], 1.0
+    for month, growth in ends.items():
+        out.append({"month": month, "return_pct": (growth / prev - 1) * 100})
+        prev = growth
+    return out
+
+
+def _risk(curve: List[Dict[str, Any]], benchmark: Dict[str, float]) -> Optional[Dict[str, Any]]:
+    """Annualized volatility and beta on index sessions only (holiday rows would add zero days)."""
+    points = [p for p in curve if p["date"] in benchmark]
+    acct, mkt = [], []
+    for prev, cur in zip(points, points[1:]):
+        acct.append((1 + cur["twr_pct"] / 100) / (1 + prev["twr_pct"] / 100) - 1)
+        mkt.append(benchmark[cur["date"]] / benchmark[prev["date"]] - 1)
+    if len(acct) < 2:
+        return None
+    ma, mm = sum(acct) / len(acct), sum(mkt) / len(mkt)
+    var_a = sum((a - ma) ** 2 for a in acct) / (len(acct) - 1)
+    var_m = sum((m - mm) ** 2 for m in mkt) / (len(mkt) - 1)
+    cov = sum((a - ma) * (m - mm) for a, m in zip(acct, mkt)) / (len(acct) - 1)
+    return {"sessions": len(acct), "volatility_pct": (var_a ** 0.5) * (252 ** 0.5) * 100,
+            "benchmark_volatility_pct": (var_m ** 0.5) * (252 ** 0.5) * 100,
+            "beta": cov / var_m if var_m else None}
+
+
+def dashboard_block(conn, market: str, index_closes: Dict[str, Dict[str, float]],
+                    trades: List[Dict[str, Any]], previous_start: str,
+                    now: Optional[dt.datetime] = None) -> Optional[Dict[str, Any]]:
+    """Season 3 numbers for the web dashboard; None before the season starts.
+    index_closes: {display name: {YYYY-MM-DD: close}}, the first one is the main benchmark.
+    trades: simulator closed trades (sell_date, profit_rate)."""
+    if not season3_active(now):
+        return None
+    rows = season_rows(conn, market)
+    perf = account_performance(rows, index_closes)
+    curve = nav.twr_curve(rows)
+    names = list(index_closes)
+    points = []
+    if perf:
+        bases = [_close_on_or_before(index_closes[n], perf["base_date"]) for n in names]
+        for p in curve:
+            point = {"date": p["date"], "account": p["twr_pct"]}
+            for i, (name, base) in enumerate(zip(names, bases), 1):
+                close = _close_on_or_before(index_closes[name], p["date"])
+                point[f"idx{i}"] = (close / base - 1) * 100 if close and base else None
+            points.append(point)
+    risk = None
+    if perf and names and perf["days"] >= RISK_MIN_SESSIONS:
+        risk = _risk(curve, index_closes[names[0]])
+
+    def day(trade):
+        return str(trade.get("sell_date") or "")[:10]
+
+    previous = [t for t in trades if previous_start <= day(t) < SEASON3_START]
+    return {"start": SEASON3_START, "index_names": names, "account": perf, "curve": points,
+            "monthly": _monthly_returns(curve), "risk": risk, "risk_min_sessions": RISK_MIN_SESSIONS,
+            "simulator_stats": closed_trade_stats(t.get("profit_rate") for t in trades if day(t) >= SEASON3_START),
+            "previous": {**closed_trade_stats(t.get("profit_rate") for t in previous),
+                         "from": min((day(t) for t in previous), default=None),
+                         "to": max((day(t) for t in previous), default=None)}}
