@@ -1454,7 +1454,7 @@ def test_us_portfolio_message_separates_money_slots_from_the_holding_limit(monke
     conn.row_factory = sqlite3.Row
     conn.execute("CREATE TABLE us_stock_holdings (ticker, company_name, buy_price, current_price, buy_date, scenario,"
                  " target_price, stop_loss, sector, account_key)")
-    conn.execute("CREATE TABLE us_trading_history (profit_rate, scenario, account_key)")
+    conn.execute("CREATE TABLE us_trading_history (profit_rate, scenario, account_key, sell_date)")
     agent = USStockTrackingAgent.__new__(USStockTrackingAgent)
     agent.conn, agent.cursor = conn, conn.cursor()
     agent._account_scope = lambda: ("k", "primary")

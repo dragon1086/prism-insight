@@ -4396,6 +4396,12 @@ class StockTrackingAgent:
             # Half-slot pilots / partial owned campaigns count by the slot fraction they occupied.
             self.cursor.execute("SELECT profit_rate, scenario FROM trading_history WHERE account_key = ?", (self._account_scope()[0],))
             total_profit = weighted_profit_sum((row[0], row[1]) for row in self.cursor.fetchall())
+            from prism_core import season as season3
+            s3 = season3.season3_active()
+            if s3:
+                self.cursor.execute("SELECT profit_rate FROM trading_history WHERE account_key = ? AND sell_date >= ?",
+                                    (self._account_scope()[0], season3.SEASON3_START))
+                s3_stats = season3.closed_trade_stats(row[0] for row in self.cursor.fetchall())
 
             # Number of trades
             self.cursor.execute("SELECT COUNT(*) FROM trading_history WHERE account_key = ?", (self._account_scope()[0],))
@@ -4407,6 +4413,8 @@ class StockTrackingAgent:
 
             # Generate message
             message = f"📊 프리즘 시뮬레이터 | 실시간 포트폴리오 ({datetime.now().strftime('%Y-%m-%d %H:%M')})\n\n"
+            if s3:
+                message += "시즌3 · 가상 운용 기록(실계좌와 다를 수 있음)\n\n"
 
             # 1. Portfolio summary
             from prism_core.micro_split_live import allocation_line, capacity_message, used_slots
@@ -4472,7 +4480,8 @@ class StockTrackingAgent:
 
                     message += f"- {company_name}({ticker}) [{sector}]\n"
                     message += f"  매수가: {buy_price:,.0f}원 / 현재가: {current_price:,.0f}원\n"
-                    message += f"  목표가: {target_price:,.0f}원 / 손절가: {stop_loss:,.0f}원\n"
+                    message += (f"  손절가: {stop_loss:,.0f}원\n" if s3
+                                else f"  목표가: {target_price:,.0f}원 / 손절가: {stop_loss:,.0f}원\n")
                     message += f"  수익률: {arrow} {profit_rate:.2f}% / 보유기간: {days_passed}일\n"
                     message += allocation_line(scenario_str, profit_rate=profit_rate, current_price=current_price,
                                                market="KR", indent="  ")
@@ -4489,24 +4498,28 @@ class StockTrackingAgent:
             else:
                 message += "현재 보유 종목이 없습니다.\n\n"
 
-            # 3. Trading history statistics
-            message += "🔸 매매 이력 통계\n"
-            message += f"- 총 거래: {total_trades}건\n"
-            message += f"- 수익 거래: {successful_trades}건\n"
-            message += f"- 손실 거래: {total_trades - successful_trades}건\n"
-
-            if total_trades > 0:
-                message += f"- 승률: {(successful_trades / total_trades * 100):.2f}%\n"
+            if s3:
+                message += season3.trade_stats_block(s3_stats)
+                message += season3.SIMULATOR_DISCLAIMER
             else:
-                message += "- 승률: 0.00%\n"
+                # 3. Trading history statistics
+                message += "🔸 매매 이력 통계\n"
+                message += f"- 총 거래: {total_trades}건\n"
+                message += f"- 수익 거래: {successful_trades}건\n"
+                message += f"- 손실 거래: {total_trades - successful_trades}건\n"
 
-            message += f"- 누적 수익률: {total_profit:.2f}%\n\n"
+                if total_trades > 0:
+                    message += f"- 승률: {(successful_trades / total_trades * 100):.2f}%\n"
+                else:
+                    message += "- 승률: 0.00%\n"
 
-            # 4. Enhanced disclaimer
-            message += "📝 주의사항:\n"
-            message += "- 본 리포트는 AI 기반 시뮬레이션 결과이며 실제 매매와 무관합니다.\n"
-            message += "- 본 정보는 참고용이며, 투자 결정과 책임은 전적으로 투자자에게 있습니다.\n"
-            message += "- 본 채널은 종목 추천 및 매매 방이 아닙니다."
+                message += f"- 누적 수익률: {total_profit:.2f}%\n\n"
+
+                # 4. Enhanced disclaimer
+                message += "📝 주의사항:\n"
+                message += "- 본 리포트는 AI 기반 시뮬레이션 결과이며 실제 매매와 무관합니다.\n"
+                message += "- 본 정보는 참고용이며, 투자 결정과 책임은 전적으로 투자자에게 있습니다.\n"
+                message += "- 본 채널은 종목 추천 및 매매 방이 아닙니다."
 
             return message
 

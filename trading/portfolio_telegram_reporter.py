@@ -8,6 +8,7 @@ Portfolio Telegram Reporter
 
 import asyncio
 import os
+import sqlite3
 import sys
 import logging
 import datetime
@@ -39,6 +40,7 @@ from trading.domestic_stock_trading import DomesticStockTrading
 from trading import kis_auth as ka
 from telegram_bot_agent import TelegramBotAgent
 from prism_core.log_redaction import install as _install_log_redaction  # noqa: E402
+from prism_core import season as season3  # noqa: E402
 _install_log_redaction()
 
 # Import US trading module (optional - may not be available)
@@ -64,6 +66,18 @@ SCRIPT_DIR = Path(__file__).parent.absolute()  # trading/
 PROJECT_ROOT = SCRIPT_DIR.parent              # project_root/
 ENV_FILE = PROJECT_ROOT / ".env"
 load_dotenv(dotenv_path=str(ENV_FILE))
+
+def _index_closes(market: str, code: str, start: str, end: str) -> Dict[str, float]:
+    """Daily index closes {YYYY-MM-DD: close} from start to end (same sources as the dashboard)."""
+    if market == "kr":
+        from cores.market_data import get_index_ohlcv_by_date
+        df = get_index_ohlcv_by_date(start.replace("-", ""), end.replace("-", ""), code)
+    else:
+        from prism_core.us_market_data import history
+        end_next = (datetime.date.fromisoformat(end) + datetime.timedelta(days=1)).isoformat()
+        df = history(code, start=start, end=end_next)
+    return {idx.strftime("%Y-%m-%d"): float(row["Close"]) for idx, row in df.iterrows()}
+
 
 class PortfolioTelegramReporter:
     """Class for reporting portfolio status to Telegram"""
@@ -158,7 +172,8 @@ class PortfolioTelegramReporter:
         kr_portfolio: List[Dict[str, Any]],
         kr_account_summary: Dict[str, Any],
         us_portfolio: List[Dict[str, Any]] = None,
-        us_account_summary: Dict[str, Any] = None
+        us_account_summary: Dict[str, Any] = None,
+        season3_perf: Optional[Dict[str, Any]] = None
     ) -> str:
         """
         Generate telegram message based on KR and US portfolio data
@@ -168,6 +183,8 @@ class PortfolioTelegramReporter:
             kr_account_summary: Korean account summary data
             us_portfolio: US stock portfolio data (optional)
             us_account_summary: US account summary data (optional)
+            season3_perf: {"kr": perf, "us": perf} from prism_core.season.account_performance once
+                Season 3 has started; None keeps the Season 2 layout
 
         Returns:
             Formatted telegram message
@@ -183,9 +200,14 @@ class PortfolioTelegramReporter:
         message = f"📊 포트폴리오 리포트 {mode_emoji}\n"
         message += f"🕐 {current_time} | {mode_text}\n\n"
 
-        # Season 2 info
-        message += f"🏆 *시즌2* (시작: {self.SEASON2_START_DATE})\n"
-        message += f"💵 시작금액: `{self.format_currency(self.SEASON2_START_AMOUNT)}`\n\n"
+        s3 = season3_perf is not None
+        if s3:
+            message += f"🏆 *시즌3* (시작: {season3.SEASON3_START.replace('-', '.')})\n"
+            message += f"{season3.ACCOUNT_BASIS}\n\n"
+        else:
+            # Season 2 info
+            message += f"🏆 *시즌2* (시작: {self.SEASON2_START_DATE})\n"
+            message += f"💵 시작금액: `{self.format_currency(self.SEASON2_START_AMOUNT)}`\n\n"
 
         # ========== KR Account Summary ==========
         if kr_account_summary:
@@ -209,8 +231,11 @@ class PortfolioTelegramReporter:
 
             message += "🇰🇷 *한국주식 계좌*\n"
             message += f"💰 총 자산: `{self.format_currency(total_assets)}`\n"
-            message += f"{season_profit_emoji} 시즌 수익: `{self.format_currency_with_sign(season_profit)}` "
-            message += f"({self.format_percentage(season_profit_rate)})\n"
+            if s3:
+                message += season3.account_performance_block(season3_perf.get("kr"), self.format_currency)
+            else:
+                message += f"{season_profit_emoji} 시즌 수익: `{self.format_currency_with_sign(season_profit)}` "
+                message += f"({self.format_percentage(season_profit_rate)})\n"
             message += f"📊 평가손익: `{self.format_currency_with_sign(total_profit)}` "
             message += f"({self.format_percentage(total_profit_rate)})\n"
             message += f"💳 현금: `{self.format_currency(total_cash)}` ({cash_ratio:.1f}%)\n"
@@ -223,7 +248,8 @@ class PortfolioTelegramReporter:
         # ========== US Account Summary ==========
         if us_portfolio or us_account_summary:
             message += "🇺🇸 *미국주식 계좌*\n"
-            message += f"🗓 시작: {self.US_START_DATE} | 💵 시작금액: `{self.format_currency(self.US_START_AMOUNT, 'USD')}`\n"
+            if not s3:
+                message += f"🗓 시작: {self.US_START_DATE} | 💵 시작금액: `{self.format_currency(self.US_START_AMOUNT, 'USD')}`\n"
 
             if us_account_summary:
                 us_total_eval = us_account_summary.get('total_eval_amount', 0)
@@ -246,8 +272,12 @@ class PortfolioTelegramReporter:
                 season_emoji = "📈" if us_season_profit >= 0 else "📉"
 
                 message += f"💰 총 자산: `{self.format_currency(us_total_assets, 'USD')}`\n"
-                message += f"{season_emoji} 시즌 수익: `{self.format_currency_with_sign(us_season_profit, 'USD')}` "
-                message += f"({self.format_percentage(us_season_rate)})\n"
+                if s3:
+                    message += season3.account_performance_block(
+                        season3_perf.get("us"), lambda v: self.format_currency(v, 'USD'))
+                else:
+                    message += f"{season_emoji} 시즌 수익: `{self.format_currency_with_sign(us_season_profit, 'USD')}` "
+                    message += f"({self.format_percentage(us_season_rate)})\n"
 
                 # Show stock evaluation if any holdings
                 if us_total_eval > 0:
@@ -336,7 +366,32 @@ class PortfolioTelegramReporter:
                 message += f"  단가: `{self.format_currency(avg_price, 'USD')}` ({quantity}주)\n"
                 message += f"  손익: `{self.format_currency_with_sign(profit_amount, 'USD')}`  |  {self.format_percentage(profit_rate)}\n"
 
+        if s3:
+            message += "\n" + season3.ACCOUNT_DISCLAIMER + "\n"
         return message
+
+    def season3_performance(self) -> Optional[Dict[str, Any]]:
+        """Season 3 account performance per market, or None before the season starts."""
+        if not season3.season3_active():
+            return None
+        out: Dict[str, Any] = {}
+        conn = sqlite3.connect(PARENT_DIR / "stock_tracking_db.sqlite")
+        try:
+            for market, names in (("kr", {"KOSPI": "1001", "KOSDAQ": "2001"}),
+                                  ("us", {"S&P 500": "^GSPC", "NASDAQ": "^IXIC"})):
+                rows = season3.season_rows(conn, market)
+                closes = {}
+                if len(rows) > 1:
+                    for name, code in names.items():
+                        try:
+                            closes[name] = _index_closes(market, code, rows[0]["date"], rows[-1]["date"])
+                        except Exception as e:  # index line shows 없음; the account return stays
+                            logger.warning(f"Index fetch failed for {name}: {type(e).__name__}")
+                            closes[name] = {}
+                out[market] = season3.account_performance(rows, closes)
+        finally:
+            conn.close()
+        return out
 
 
     async def get_trading_data(self) -> Tuple[List, Dict, List, Dict]:
@@ -411,9 +466,15 @@ class PortfolioTelegramReporter:
             kr_portfolio, kr_account_summary, us_portfolio, us_account_summary = await self.get_trading_data()
 
             # Generate message
+            try:
+                season3_perf = self.season3_performance()
+            except Exception as e:
+                logger.error(f"Season 3 performance unavailable: {e}")
+                season3_perf = {} if season3.season3_active() else None
             message = self.create_portfolio_message(
                 kr_portfolio, kr_account_summary,
-                us_portfolio, us_account_summary
+                us_portfolio, us_account_summary,
+                season3_perf=season3_perf,
             )
 
             logger.info("Sending telegram message...")
