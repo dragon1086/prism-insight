@@ -1,0 +1,5198 @@
+{
+ "schema_version": 1,
+ "release": "v2.27.0",
+ "previous_tag": "v2.26.0",
+ "previous_tag_commit": "88111caf9b363aa58759d81fed3a2ed7efb54781",
+ "source_cutoff": "1c60708c598e6db78980cce01fc7d089ac34cf5c",
+ "source_range": "v2.26.0..1c60708c598e6db78980cce01fc7d089ac34cf5c",
+ "release_preparation_commits_excluded": true,
+ "method": "Every reachable source commit reviewed once, weight=1; one primary category per nonmerge commit (from its owning PR), merges counted separately. Dates, churn, author and recency do not alter weight. PR association uses merge-first-parent..merge-second-parent reachability (earliest merged PR wins), not title guessing.",
+ "counts": {
+  "all": 274,
+  "nonmerge": 150,
+  "merge": 124,
+  "pr_merges": 99,
+  "other_merges": 25,
+  "direct_nonmerge": 21,
+  "prs": 99
+ },
+ "diff": "267 files changed, 20024 insertions(+), 1246 deletions(-)",
+ "categories": {
+  "merge": 124,
+  "btc": 43,
+  "ops_security": 13,
+  "observability": 10,
+  "messages_dashboard": 6,
+  "inverse": 4,
+  "sell_hold": 6,
+  "reentry": 5,
+  "buy_rules": 14,
+  "harness_research": 30,
+  "etf_bot": 13,
+  "screening_regime_data": 5,
+  "micro_split": 1
+ },
+ "periods": [
+  {
+   "start": "2026-11-27",
+   "end": "2026-11-30",
+   "total": 58,
+   "nonmerge": 38,
+   "merge": 20
+  },
+  {
+   "start": "2026-12-01",
+   "end": "2026-12-06",
+   "total": 68,
+   "nonmerge": 38,
+   "merge": 30
+  },
+  {
+   "start": "2026-12-07",
+   "end": "2026-12-13",
+   "total": 84,
+   "nonmerge": 42,
+   "merge": 42
+  },
+  {
+   "start": "2026-12-14",
+   "end": "2026-12-19",
+   "total": 64,
+   "nonmerge": 32,
+   "merge": 32
+  }
+ ],
+ "commits": [
+  {
+   "sha": "1c60708c598e6db78980cce01fc7d089ac34cf5c",
+   "parents": [
+    "5fffa3fce5f35af497acb908dd30ff194a6320a4",
+    "5e8d4ac5b56a134d139aa516d17e93bd9204ad13"
+   ],
+   "date": "2026-12-19T21:58:02+09:00",
+   "subject": "Merge pull request #1538 from dragon1086/feat/btc-demo-breakout-limit",
+   "prs": [
+    1538
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "5e8d4ac5b56a134d139aa516d17e93bd9204ad13",
+   "parents": [
+    "5fffa3fce5f35af497acb908dd30ff194a6320a4"
+   ],
+   "date": "2026-12-19T21:37:08+09:00",
+   "subject": "feat: bound demo breakout sizing before calculated selection",
+   "prs": [
+    1538
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "5fffa3fce5f35af497acb908dd30ff194a6320a4",
+   "parents": [
+    "dab36f286596ee92c329d4001b24d61ab19a0c80",
+    "dcf4a2ca7c08f66aebae65090b441608e5323797"
+   ],
+   "date": "2026-12-19T12:44:28+09:00",
+   "subject": "Merge pull request #1536 from dragon1086/feat/btc-demo-residual-guard",
+   "prs": [
+    1536
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "dcf4a2ca7c08f66aebae65090b441608e5323797",
+   "parents": [
+    "dab36f286596ee92c329d4001b24d61ab19a0c80"
+   ],
+   "date": "2026-12-19T12:26:33+09:00",
+   "subject": "feat: add a bounded demo residual stop trial after confirmed reductions",
+   "prs": [
+    1536
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "dab36f286596ee92c329d4001b24d61ab19a0c80",
+   "parents": [
+    "9a2cb803538c9c355d9170b7e4a14db310ddff0c",
+    "fd6591ed122b46364feecf8cdead487fda3265d5"
+   ],
+   "date": "2026-12-19T10:34:11+09:00",
+   "subject": "Merge pull request #1535 from dragon1086/fix/btc-monitor-cursor-latency-20261219",
+   "prs": [
+    1535
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "fd6591ed122b46364feecf8cdead487fda3265d5",
+   "parents": [
+    "9a2cb803538c9c355d9170b7e4a14db310ddff0c"
+   ],
+   "date": "2026-12-19T10:17:15+09:00",
+   "subject": "fix: overlap BTC cursor index reads with flat account capture",
+   "prs": [
+    1535
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "9a2cb803538c9c355d9170b7e4a14db310ddff0c",
+   "parents": [
+    "81306759e201c8366f81865c0d4821358b1a084b",
+    "327fdf07a3f1fc077b25667383d237f1af6086c1"
+   ],
+   "date": "2026-12-19T08:52:42+09:00",
+   "subject": "Merge pull request #1534 from dragon1086/feat/btc-recovery-stop-review-20261219",
+   "prs": [
+    1534
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "327fdf07a3f1fc077b25667383d237f1af6086c1",
+   "parents": [
+    "81306759e201c8366f81865c0d4821358b1a084b"
+   ],
+   "date": "2026-12-19T08:35:14+09:00",
+   "subject": "feat: review BTC residual protection from recorded decisions and fills",
+   "prs": [
+    1534
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "81306759e201c8366f81865c0d4821358b1a084b",
+   "parents": [
+    "7898456ded0e43871f147aaf2d5ccacb463b5dec",
+    "98eab9e3161fca3de5a26251b58f7a6d54868ff6"
+   ],
+   "date": "2026-12-18T19:34:16+09:00",
+   "subject": "Merge pull request #1533 from dragon1086/feat/kr-history-prewarm",
+   "prs": [
+    1533
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "98eab9e3161fca3de5a26251b58f7a6d54868ff6",
+   "parents": [
+    "1de4d3e543969b6e4216e8c2ab30e1ed682c0a03",
+    "7898456ded0e43871f147aaf2d5ccacb463b5dec"
+   ],
+   "date": "2026-12-18T18:51:06+09:00",
+   "subject": "Merge branch 'main' into feat/kr-history-prewarm",
+   "prs": [
+    1533
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "7898456ded0e43871f147aaf2d5ccacb463b5dec",
+   "parents": [
+    "bd66144cf44067d86c69e3efea8cba2ca8b71f35",
+    "ff0cd5930fbf993c0ef9e32e07fc0264cec6d091"
+   ],
+   "date": "2026-12-18T18:50:50+09:00",
+   "subject": "Merge pull request #1532 from dragon1086/feat/orderbook-universe",
+   "prs": [
+    1532
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "1de4d3e543969b6e4216e8c2ab30e1ed682c0a03",
+   "parents": [
+    "bd66144cf44067d86c69e3efea8cba2ca8b71f35"
+   ],
+   "date": "2026-12-18T18:31:14+09:00",
+   "subject": "feat(kr-snapshot): warm the previous-session price cache before the open",
+   "prs": [
+    1533
+   ],
+   "weight": 1,
+   "category": "ops_security"
+  },
+  {
+   "sha": "ff0cd5930fbf993c0ef9e32e07fc0264cec6d091",
+   "parents": [
+    "bd66144cf44067d86c69e3efea8cba2ca8b71f35"
+   ],
+   "date": "2026-12-18T18:28:01+09:00",
+   "subject": "feat(orderbook): record the KR screening universe in the quote snapshots",
+   "prs": [
+    1532
+   ],
+   "weight": 1,
+   "category": "observability"
+  },
+  {
+   "sha": "bd66144cf44067d86c69e3efea8cba2ca8b71f35",
+   "parents": [
+    "4a6560b44e2b2caf9854f6fae61643c69c2d6277",
+    "095e5bc256a7c56729da6dc15791c3aa40538282"
+   ],
+   "date": "2026-12-18T10:30:05+09:00",
+   "subject": "Merge pull request #1531 from dragon1086/fix/kr-history-deadline",
+   "prs": [
+    1531
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "095e5bc256a7c56729da6dc15791c3aa40538282",
+   "parents": [
+    "4a6560b44e2b2caf9854f6fae61643c69c2d6277"
+   ],
+   "date": "2026-12-18T09:56:17+09:00",
+   "subject": "fix(kr-snapshot): give the cold previous-day KIS history fetch a 1500s deadline",
+   "prs": [
+    1531
+   ],
+   "weight": 1,
+   "category": "ops_security"
+  },
+  {
+   "sha": "4a6560b44e2b2caf9854f6fae61643c69c2d6277",
+   "parents": [
+    "5848ec18ecb08136f0bf4831711ef5b4de11a85a",
+    "5d9966d05468501fbb474394e46a5ce2d9e5e36e"
+   ],
+   "date": "2026-12-17T17:35:21+09:00",
+   "subject": "Merge pull request #1530 from dragon1086/fix/proxy-translation-timeout",
+   "prs": [
+    1530
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "5d9966d05468501fbb474394e46a5ce2d9e5e36e",
+   "parents": [
+    "5848ec18ecb08136f0bf4831711ef5b4de11a85a"
+   ],
+   "date": "2026-12-17T17:21:56+09:00",
+   "subject": "fix(proxy): replace the 300s total cap on /v1/responses with an idle timeout",
+   "prs": [
+    1530
+   ],
+   "weight": 1,
+   "category": "messages_dashboard"
+  },
+  {
+   "sha": "5848ec18ecb08136f0bf4831711ef5b4de11a85a",
+   "parents": [
+    "e6b82c5749cf140f26c3a049b779a75bdb2bc3d8",
+    "1f9830b7ca003e65c9be84aa3da37ef3868c3b89"
+   ],
+   "date": "2026-12-17T13:39:20+09:00",
+   "subject": "Merge pull request #1529 from dragon1086/fix/inverse-alert-load-env",
+   "prs": [
+    1529
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "1f9830b7ca003e65c9be84aa3da37ef3868c3b89",
+   "parents": [
+    "e6b82c5749cf140f26c3a049b779a75bdb2bc3d8"
+   ],
+   "date": "2026-12-17T13:19:30+09:00",
+   "subject": "fix: inverse lane alert loads .env before sending",
+   "prs": [
+    1529
+   ],
+   "weight": 1,
+   "category": "inverse"
+  },
+  {
+   "sha": "e6b82c5749cf140f26c3a049b779a75bdb2bc3d8",
+   "parents": [
+    "913f7f26349866222c9c8f987a222ac1bbbfc561",
+    "7fca4d053195c8285244981fdbbe4db90f415bc1"
+   ],
+   "date": "2026-12-17T13:18:33+09:00",
+   "subject": "Merge pull request #1528 from dragon1086/feat/inverse-lane-ops-alert",
+   "prs": [
+    1528
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "7fca4d053195c8285244981fdbbe4db90f415bc1",
+   "parents": [
+    "913f7f26349866222c9c8f987a222ac1bbbfc561"
+   ],
+   "date": "2026-12-17T13:01:41+09:00",
+   "subject": "feat: inverse lane live actions to the maintenance chat; reconcile skips lane ETFs",
+   "prs": [
+    1528
+   ],
+   "weight": 1,
+   "category": "inverse"
+  },
+  {
+   "sha": "913f7f26349866222c9c8f987a222ac1bbbfc561",
+   "parents": [
+    "9313e04997be0d202481278a4cead2ffcf1fd0cc",
+    "f0e8723c758f8abacfe48eecf7a9e8c9a6711d64"
+   ],
+   "date": "2026-12-17T10:55:15+09:00",
+   "subject": "Merge pull request #1527 from dragon1086/fix/us-inverse-exchange-code",
+   "prs": [
+    1527
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "f0e8723c758f8abacfe48eecf7a9e8c9a6711d64",
+   "parents": [
+    "9313e04997be0d202481278a4cead2ffcf1fd0cc"
+   ],
+   "date": "2026-12-17T10:37:00+09:00",
+   "subject": "fix: map US quote exchange codes to order codes for reserved orders",
+   "prs": [
+    1527
+   ],
+   "weight": 1,
+   "category": "ops_security"
+  },
+  {
+   "sha": "9313e04997be0d202481278a4cead2ffcf1fd0cc",
+   "parents": [
+    "8dcfa283351303752cf955d06900274690cd5675",
+    "fe2beed93b2c0ee561db586dfa57a91a1fe89138"
+   ],
+   "date": "2026-12-17T08:28:27+09:00",
+   "subject": "Merge pull request #1526 from dragon1086/feat/nasdaq-ma-band-alert",
+   "prs": [
+    1526
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "fe2beed93b2c0ee561db586dfa57a91a1fe89138",
+   "parents": [
+    "93395489000e9ac76cc7247c23647f591461a91f",
+    "8dcfa283351303752cf955d06900274690cd5675"
+   ],
+   "date": "2026-12-17T08:12:00+09:00",
+   "subject": "Merge remote-tracking branch 'origin/main' into feat/nasdaq-ma-band-alert",
+   "prs": [
+    1526
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "8dcfa283351303752cf955d06900274690cd5675",
+   "parents": [
+    "798972b0697cb93766967149925c6f93c0d982e9",
+    "517c05385c31dde60ba3c0c7693e9768c493a2d4"
+   ],
+   "date": "2026-12-17T07:55:06+09:00",
+   "subject": "Merge pull request #1525 from dragon1086/fix/btc-flat-restore-proof-20261217",
+   "prs": [
+    1525
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "93395489000e9ac76cc7247c23647f591461a91f",
+   "parents": [
+    "798972b0697cb93766967149925c6f93c0d982e9"
+   ],
+   "date": "2026-12-17T07:49:39+09:00",
+   "subject": "feat: Nasdaq 200/1000-day band alert to the maintenance chat (information only)",
+   "prs": [
+    1526
+   ],
+   "weight": 1,
+   "category": "ops_security"
+  },
+  {
+   "sha": "517c05385c31dde60ba3c0c7693e9768c493a2d4",
+   "parents": [
+    "798972b0697cb93766967149925c6f93c0d982e9"
+   ],
+   "date": "2026-12-17T07:36:08+09:00",
+   "subject": "fix: reconcile flat BTC reductions after a racing stop without retrying target orders",
+   "prs": [
+    1525
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "798972b0697cb93766967149925c6f93c0d982e9",
+   "parents": [
+    "1f129b1f734e37c3c7ec6a6f8fbef9b6a09a20b2",
+    "09d4acedfb0d2c7f55dd50df26f631bcb0e4322b"
+   ],
+   "date": "2026-12-16T14:56:19+09:00",
+   "subject": "Merge pull request #1524 from dragon1086/fix/btc-review-contract-consistency-20261216",
+   "prs": [
+    1524
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "09d4acedfb0d2c7f55dd50df26f631bcb0e4322b",
+   "parents": [
+    "3e48c955ed81c699d17d94295379e11f1825394c"
+   ],
+   "date": "2026-12-16T14:39:23+09:00",
+   "subject": "fix: keep unknown execution costs explicit in BTC path labels",
+   "prs": [
+    1524
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "3e48c955ed81c699d17d94295379e11f1825394c",
+   "parents": [
+    "cf3bf9052d152a295601aea1abdef5f0562de1e2"
+   ],
+   "date": "2026-12-16T14:27:02+09:00",
+   "subject": "fix: retain explicit offered-token wording in BTC selection",
+   "prs": [
+    1524
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "cf3bf9052d152a295601aea1abdef5f0562de1e2",
+   "parents": [
+    "1f129b1f734e37c3c7ec6a6f8fbef9b6a09a20b2"
+   ],
+   "date": "2026-12-16T14:15:53+09:00",
+   "subject": "fix: align BTC review instructions with action and cost contracts",
+   "prs": [
+    1524
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "1f129b1f734e37c3c7ec6a6f8fbef9b6a09a20b2",
+   "parents": [
+    "f734584bc6bc9946e202515d7c61a27e406b4c93",
+    "1b3d714f19c57cf9c860468d8a442deba7b32614"
+   ],
+   "date": "2026-12-16T13:02:18+09:00",
+   "subject": "Merge pull request #1523 from dragon1086/feat/btc-first-defense-replay-20261216",
+   "prs": [
+    1523
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "1b3d714f19c57cf9c860468d8a442deba7b32614",
+   "parents": [
+    "f734584bc6bc9946e202515d7c61a27e406b4c93"
+   ],
+   "date": "2026-12-16T12:43:38+09:00",
+   "subject": "feat: compare protected BTC residual paths in offline holding drafts",
+   "prs": [
+    1523
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "f734584bc6bc9946e202515d7c61a27e406b4c93",
+   "parents": [
+    "e9cd9b26e2421e0ef2aca15bc0073f8e093d6f40",
+    "f1b60ce23cfbc8fa0ce2e10678398de3cd0c94c9"
+   ],
+   "date": "2026-12-16T08:20:29+09:00",
+   "subject": "Merge pull request #1522 from dragon1086/fix/feature-status-legacy-close-window",
+   "prs": [
+    1522
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "f1b60ce23cfbc8fa0ce2e10678398de3cd0c94c9",
+   "parents": [
+    "e9cd9b26e2421e0ef2aca15bc0073f8e093d6f40"
+   ],
+   "date": "2026-12-16T08:02:22+09:00",
+   "subject": "fix: feature_status accepts the legacy LOOP_B_CLOSE_WINDOW cron line for the raised-stop close check",
+   "prs": [
+    1522
+   ],
+   "weight": 1,
+   "category": "ops_security"
+  },
+  {
+   "sha": "e9cd9b26e2421e0ef2aca15bc0073f8e093d6f40",
+   "parents": [
+    "c37d3ce185371ea92b61775b9e22bc0afea41cc0",
+    "0f3b0804b6eda53614759ee5b10d11bdc25fa20d"
+   ],
+   "date": "2026-12-16T08:01:29+09:00",
+   "subject": "Merge pull request #1521 from dragon1086/fix/btc-causal-replay-20261216",
+   "prs": [
+    1521
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "c37d3ce185371ea92b61775b9e22bc0afea41cc0",
+   "parents": [
+    "0b6f5dbeff17919d644465f3ef5ca7f2dd845dda",
+    "18e5280d812a14744d90cc44778fe4049688f40b"
+   ],
+   "date": "2026-12-16T08:01:08+09:00",
+   "subject": "Merge pull request #1520 from dragon1086/feat/raised-stop-close-judged",
+   "prs": [
+    1520
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "0f3b0804b6eda53614759ee5b10d11bdc25fa20d",
+   "parents": [
+    "0b6f5dbeff17919d644465f3ef5ca7f2dd845dda"
+   ],
+   "date": "2026-12-16T07:44:26+09:00",
+   "subject": "fix: enforce BTC replay time boundaries and causal profit evidence",
+   "prs": [
+    1521
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "18e5280d812a14744d90cc44778fe4049688f40b",
+   "parents": [
+    "4b2ea05331c202768877b29e8ce0981260a43f4a"
+   ],
+   "date": "2026-12-16T07:41:12+09:00",
+   "subject": "feat: tell the reviewer not to sell only for a breach of a raised stop where it is judged at the close",
+   "prs": [
+    1520
+   ],
+   "weight": 1,
+   "category": "sell_hold"
+  },
+  {
+   "sha": "4b2ea05331c202768877b29e8ce0981260a43f4a",
+   "parents": [
+    "0b6f5dbeff17919d644465f3ef5ca7f2dd845dda"
+   ],
+   "date": "2026-12-15T22:42:44+09:00",
+   "subject": "feat: judge a raised stop at the close behind SELL_RAISED_STOP_CLOSE_MARKETS (default off)",
+   "prs": [
+    1520
+   ],
+   "weight": 1,
+   "category": "sell_hold"
+  },
+  {
+   "sha": "0b6f5dbeff17919d644465f3ef5ca7f2dd845dda",
+   "parents": [
+    "fdb2a5220e8e9e8fbb8c60a48c95817288a7e297",
+    "b80b7e1cebb0f126a667ad408842e13de6bcf9db"
+   ],
+   "date": "2026-12-15T20:44:56+09:00",
+   "subject": "Merge pull request #1519 from dragon1086/fix/us-calendar-year-end",
+   "prs": [
+    1519
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "b80b7e1cebb0f126a667ad408842e13de6bcf9db",
+   "parents": [
+    "fdb2a5220e8e9e8fbb8c60a48c95817288a7e297"
+   ],
+   "date": "2026-12-15T20:24:34+09:00",
+   "subject": "fix: use the NYSE calendar for US year-end next-day and early-close checks",
+   "prs": [
+    1519
+   ],
+   "weight": 1,
+   "category": "ops_security"
+  },
+  {
+   "sha": "fdb2a5220e8e9e8fbb8c60a48c95817288a7e297",
+   "parents": [
+    "563e10260d8c69d39b69f64827c73e38dd63f0af",
+    "4bb1b5585f04bf47d706c6935132b623e9bbd51f"
+   ],
+   "date": "2026-12-15T19:51:33+09:00",
+   "subject": "Merge pull request #1518 from dragon1086/feat/core-hold-prove-by-market",
+   "prs": [
+    1518
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "4bb1b5585f04bf47d706c6935132b623e9bbd51f",
+   "parents": [
+    "563e10260d8c69d39b69f64827c73e38dd63f0af"
+   ],
+   "date": "2026-12-15T19:30:49+09:00",
+   "subject": "feat: per-market proof point for staged trust behind CORE_HOLD_PROVE_BY_MARKET (default unchanged)",
+   "prs": [
+    1518
+   ],
+   "weight": 1,
+   "category": "sell_hold"
+  },
+  {
+   "sha": "563e10260d8c69d39b69f64827c73e38dd63f0af",
+   "parents": [
+    "8fbb10d5c77b1077a7f27cbe0f64427bfe9e98d0",
+    "1dcfb96b8437de84e0b4ba940c39a214d6e1ffbe"
+   ],
+   "date": "2026-12-15T12:04:57+09:00",
+   "subject": "Merge pull request #1517 from dragon1086/fix/cumulative-return-account-slots",
+   "prs": [
+    1517
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "1dcfb96b8437de84e0b4ba940c39a214d6e1ffbe",
+   "parents": [
+    "a012de1109fbf47d410cf6230f1efd7cfde4830a",
+    "8fbb10d5c77b1077a7f27cbe0f64427bfe9e98d0"
+   ],
+   "date": "2026-12-15T11:46:42+09:00",
+   "subject": "Merge branch 'main' into fix/cumulative-return-account-slots",
+   "prs": [
+    1517
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "8fbb10d5c77b1077a7f27cbe0f64427bfe9e98d0",
+   "parents": [
+    "97f921ef22608e496d13bc5c6343351c0e69f9f1",
+    "c587c255210f494bdbb532f176054317b136aacd"
+   ],
+   "date": "2026-12-15T11:46:32+09:00",
+   "subject": "Merge pull request #1516 from dragon1086/feat/us-reopen-on-stop-pinned",
+   "prs": [
+    1516
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "a012de1109fbf47d410cf6230f1efd7cfde4830a",
+   "parents": [
+    "97f921ef22608e496d13bc5c6343351c0e69f9f1"
+   ],
+   "date": "2026-12-15T11:27:34+09:00",
+   "subject": "fix: count a trade bought in a 15-slot account as 10/15 of a slot in cumulative returns",
+   "prs": [
+    1517
+   ],
+   "weight": 1,
+   "category": "messages_dashboard"
+  },
+  {
+   "sha": "c587c255210f494bdbb532f176054317b136aacd",
+   "parents": [
+    "97f921ef22608e496d13bc5c6343351c0e69f9f1"
+   ],
+   "date": "2026-12-15T11:26:24+09:00",
+   "subject": "feat: let the per-stop re-entry switch reach the US pinned new-high watch",
+   "prs": [
+    1516
+   ],
+   "weight": 1,
+   "category": "reentry"
+  },
+  {
+   "sha": "97f921ef22608e496d13bc5c6343351c0e69f9f1",
+   "parents": [
+    "28a0398e9ca0fabe24e2916531ee771ed320d9cf",
+    "1d1f4ec64d6bb9a2f516549c4a8cd5185c73229e"
+   ],
+   "date": "2026-12-15T10:53:45+09:00",
+   "subject": "Merge pull request #1515 from dragon1086/fix/slot-wording-messages-dashboard",
+   "prs": [
+    1515
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "1d1f4ec64d6bb9a2f516549c4a8cd5185c73229e",
+   "parents": [
+    "28a0398e9ca0fabe24e2916531ee771ed320d9cf"
+   ],
+   "date": "2026-12-15T10:33:34+09:00",
+   "subject": "fix: separate money slots from the holding-count limit in portfolio wording",
+   "prs": [
+    1515
+   ],
+   "weight": 1,
+   "category": "messages_dashboard"
+  },
+  {
+   "sha": "28a0398e9ca0fabe24e2916531ee771ed320d9cf",
+   "parents": [
+    "00e532e8f923c49242f3553d546a8c8149cedd49",
+    "65938e5244cfa60a505c86d8a042cb149a387a90"
+   ],
+   "date": "2026-12-15T02:16:29+09:00",
+   "subject": "Merge pull request #1514 from dragon1086/feat/btc-hourly-reclaim-review",
+   "prs": [
+    1514
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "65938e5244cfa60a505c86d8a042cb149a387a90",
+   "parents": [
+    "00e532e8f923c49242f3553d546a8c8149cedd49"
+   ],
+   "date": "2026-12-15T01:57:20+09:00",
+   "subject": "feat: replay BTC breakout protection after a confirmed holding review",
+   "prs": [
+    1514
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "00e532e8f923c49242f3553d546a8c8149cedd49",
+   "parents": [
+    "5175d4acfc212aac560bb82a316f89ad51708f3a",
+    "ded0ee922604c70add746e61de71153f00c943d8"
+   ],
+   "date": "2026-12-14T22:54:28+09:00",
+   "subject": "Merge pull request #1513 from dragon1086/feat/btc-hold-options-20261214",
+   "prs": [
+    1513
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "ded0ee922604c70add746e61de71153f00c943d8",
+   "parents": [
+    "670e1d7cb990879ecd4aa3b00b1de69fb261eb53",
+    "5175d4acfc212aac560bb82a316f89ad51708f3a"
+   ],
+   "date": "2026-12-14T22:32:41+09:00",
+   "subject": "chore: sync main for BTC holding review checks",
+   "prs": [
+    1513
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "5175d4acfc212aac560bb82a316f89ad51708f3a",
+   "parents": [
+    "dbfc069489e737640ccb653ecafa2bd9ceaf4d63",
+    "12b4c22412924803e38f7dfd196eb70fb5f04e14"
+   ],
+   "date": "2026-12-14T22:30:22+09:00",
+   "subject": "Merge pull request #1512 from dragon1086/feat/reentry-reopen-on-stop",
+   "prs": [
+    1512
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "670e1d7cb990879ecd4aa3b00b1de69fb261eb53",
+   "parents": [
+    "dbfc069489e737640ccb653ecafa2bd9ceaf4d63"
+   ],
+   "date": "2026-12-14T22:22:31+09:00",
+   "subject": "feat: compare conditional BTC holding paths before drafting",
+   "prs": [
+    1513
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "12b4c22412924803e38f7dfd196eb70fb5f04e14",
+   "parents": [
+    "1afdb75292b99128778339569c5f1813d24decc2"
+   ],
+   "date": "2026-12-14T22:12:23+09:00",
+   "subject": "test: tidy unused names in the reopen-on-stop tests",
+   "prs": [
+    1512
+   ],
+   "weight": 1,
+   "category": "reentry"
+  },
+  {
+   "sha": "1afdb75292b99128778339569c5f1813d24decc2",
+   "parents": [
+    "dbfc069489e737640ccb653ecafa2bd9ceaf4d63"
+   ],
+   "date": "2026-12-14T22:12:01+09:00",
+   "subject": "feat: optional per-stop NH52 re-entry watch (REENTRY_V3_REOPEN_ON_STOP_MARKETS, default off)",
+   "prs": [
+    1512
+   ],
+   "weight": 1,
+   "category": "reentry"
+  },
+  {
+   "sha": "dbfc069489e737640ccb653ecafa2bd9ceaf4d63",
+   "parents": [
+    "b7e55ba37917cd6cb82ea306aa484c7ef5528111",
+    "98477a8747ad4342d679f4bda24a5ceaea33fd31"
+   ],
+   "date": "2026-12-14T20:30:11+09:00",
+   "subject": "Merge pull request #1511 from dragon1086/feat/kr-account-slots",
+   "prs": [
+    1511
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "98477a8747ad4342d679f4bda24a5ceaea33fd31",
+   "parents": [
+    "b7e55ba37917cd6cb82ea306aa484c7ef5528111"
+   ],
+   "date": "2026-12-14T19:45:18+09:00",
+   "subject": "feat: KR account slot switch KR_ACCOUNT_SLOTS (default off)",
+   "prs": [
+    1511
+   ],
+   "weight": 1,
+   "category": "buy_rules"
+  },
+  {
+   "sha": "b7e55ba37917cd6cb82ea306aa484c7ef5528111",
+   "parents": [
+    "f641b5c22106a7899a84a5f7d55e9089a258b439",
+    "6176d088f8a019f1d992edb3a10d5bbb93f92cbb"
+   ],
+   "date": "2026-12-14T17:00:48+09:00",
+   "subject": "Merge pull request #1510 from dragon1086/fix/kr-buy-hold-reason",
+   "prs": [
+    1510
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "6176d088f8a019f1d992edb3a10d5bbb93f92cbb",
+   "parents": [
+    "f641b5c22106a7899a84a5f7d55e9089a258b439"
+   ],
+   "date": "2026-12-14T16:43:48+09:00",
+   "subject": "fix(kr): name the real reason when the pre-order quote check blocks a buy",
+   "prs": [
+    1510
+   ],
+   "weight": 1,
+   "category": "messages_dashboard"
+  },
+  {
+   "sha": "f641b5c22106a7899a84a5f7d55e9089a258b439",
+   "parents": [
+    "815fcdd5f80a7f6f580064d8f594d6c088e95a86",
+    "7bc55afc502b4eca4720d5dea1890c3beb9731fb"
+   ],
+   "date": "2026-12-13T23:59:28+09:00",
+   "subject": "Merge pull request #1509 from dragon1086/feat/btc-reduction-sizing-review-20261213",
+   "prs": [
+    1509
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "7bc55afc502b4eca4720d5dea1890c3beb9731fb",
+   "parents": [
+    "815fcdd5f80a7f6f580064d8f594d6c088e95a86"
+   ],
+   "date": "2026-12-13T23:39:48+09:00",
+   "subject": "feat: separate BTC reduction sizing research from action selection",
+   "prs": [
+    1509
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "815fcdd5f80a7f6f580064d8f594d6c088e95a86",
+   "parents": [
+    "1a67550d4c3be6e31a79b9deba929d6b472d5af2",
+    "79955ac8e5b43bc7ebad19051882b8cff7b14ddf"
+   ],
+   "date": "2026-12-13T10:25:17+09:00",
+   "subject": "Merge pull request #1508 from dragon1086/fix/btc-protection-latency-20261213",
+   "prs": [
+    1508
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "79955ac8e5b43bc7ebad19051882b8cff7b14ddf",
+   "parents": [
+    "1a67550d4c3be6e31a79b9deba929d6b472d5af2"
+   ],
+   "date": "2026-12-13T10:08:45+09:00",
+   "subject": "fix: avoid redundant account reads during protected BTC reconciliation",
+   "prs": [
+    1508
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "1a67550d4c3be6e31a79b9deba929d6b472d5af2",
+   "parents": [
+    "39467292ff79a5b40a5d82a313588e9ac896b2dc",
+    "28ae71cd1a68c242b3c096084c79edfdc26602ac"
+   ],
+   "date": "2026-12-13T09:16:20+09:00",
+   "subject": "Merge pull request #1507 from dragon1086/fix/btc-cursor-io-20261213",
+   "prs": [
+    1507
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "28ae71cd1a68c242b3c096084c79edfdc26602ac",
+   "parents": [
+    "39467292ff79a5b40a5d82a313588e9ac896b2dc"
+   ],
+   "date": "2026-12-13T09:00:20+09:00",
+   "subject": "fix: reduce scheduled SQLite snapshot contention and verify both streams",
+   "prs": [
+    1507
+   ],
+   "weight": 1,
+   "category": "ops_security"
+  },
+  {
+   "sha": "39467292ff79a5b40a5d82a313588e9ac896b2dc",
+   "parents": [
+    "adf5b9cf1bf8121c329d50c96f982e0ba9e9563e",
+    "d0d95899a0853232bfd99cec206e9af52df20747"
+   ],
+   "date": "2026-12-13T02:06:42+09:00",
+   "subject": "Merge pull request #1506 from dragon1086/feat/btc-first-close-fee-continuity-20261213",
+   "prs": [
+    1506
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "d0d95899a0853232bfd99cec206e9af52df20747",
+   "parents": [
+    "adf5b9cf1bf8121c329d50c96f982e0ba9e9563e"
+   ],
+   "date": "2026-12-13T01:50:14+09:00",
+   "subject": "feat: revalidate entry fee evidence for BTC first-close protection",
+   "prs": [
+    1506
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "adf5b9cf1bf8121c329d50c96f982e0ba9e9563e",
+   "parents": [
+    "43fabf9254f9f43fd931a1ee8090134db74aa1ea",
+    "5d9a01b62a0ed92a182222734c6b97fd2f903f2e"
+   ],
+   "date": "2026-12-13T01:25:04+09:00",
+   "subject": "Merge pull request #1505 from dragon1086/feat/btc-confirmed-close-protection-20261213",
+   "prs": [
+    1505
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "5d9a01b62a0ed92a182222734c6b97fd2f903f2e",
+   "parents": [
+    "43fabf9254f9f43fd931a1ee8090134db74aa1ea"
+   ],
+   "date": "2026-12-13T01:09:02+09:00",
+   "subject": "feat: support confirmed first-close protection on approved BTC demo holds",
+   "prs": [
+    1505
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "43fabf9254f9f43fd931a1ee8090134db74aa1ea",
+   "parents": [
+    "0b5691cffe698db73d5c8fdf2e8eb76b0636d569",
+    "1c34518c6ce468a0bfeb2bb6a7f52ddfb712705e"
+   ],
+   "date": "2026-12-13T00:32:07+09:00",
+   "subject": "Merge pull request #1504 from dragon1086/docs/charter-market-specific-rules",
+   "prs": [
+    1504
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "1c34518c6ce468a0bfeb2bb6a7f52ddfb712705e",
+   "parents": [
+    "0b5691cffe698db73d5c8fdf2e8eb76b0636d569"
+   ],
+   "date": "2026-12-13T00:14:49+09:00",
+   "subject": "docs: trading rules are designed and judged per market",
+   "prs": [
+    1504
+   ],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "0b5691cffe698db73d5c8fdf2e8eb76b0636d569",
+   "parents": [
+    "aece8a0f287dd793096e7a0b850bc7d47d69957c",
+    "d46b46e7ed288978d5fbb301ca4e4039c551bd81"
+   ],
+   "date": "2026-12-12T14:49:42+09:00",
+   "subject": "Merge pull request #1502 from dragon1086/fix/screening-input-run-id",
+   "prs": [
+    1502
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "d46b46e7ed288978d5fbb301ca4e4039c551bd81",
+   "parents": [
+    "d35ad7204f84c3ce010d8fe0e975993da62facc0",
+    "aece8a0f287dd793096e7a0b850bc7d47d69957c"
+   ],
+   "date": "2026-12-12T14:31:20+09:00",
+   "subject": "Merge branch 'main' into fix/screening-input-run-id",
+   "prs": [
+    1502
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "aece8a0f287dd793096e7a0b850bc7d47d69957c",
+   "parents": [
+    "96deba08e8995ec2014ff56450e7fe5e2c5f16cd",
+    "bb34fcb3a6ef6510c16d7efa2c51f8542ee654e5"
+   ],
+   "date": "2026-12-12T14:16:24+09:00",
+   "subject": "Merge pull request #1503 from dragon1086/fix/btc-stream-verified-cursors-20261212",
+   "prs": [
+    1503
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "d35ad7204f84c3ce010d8fe0e975993da62facc0",
+   "parents": [
+    "29f49549f7f2e0660b4833cae01c4a3eb4704030"
+   ],
+   "date": "2026-12-12T14:15:30+09:00",
+   "subject": "test: leave the wall-clock run id out of the cross-run ledger comparison",
+   "prs": [
+    1502
+   ],
+   "weight": 1,
+   "category": "observability"
+  },
+  {
+   "sha": "bb34fcb3a6ef6510c16d7efa2c51f8542ee654e5",
+   "parents": [
+    "96deba08e8995ec2014ff56450e7fe5e2c5f16cd"
+   ],
+   "date": "2026-12-12T13:57:42+09:00",
+   "subject": "fix: verify BTC finance cursors without sorting the full history",
+   "prs": [
+    1503
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "29f49549f7f2e0660b4833cae01c4a3eb4704030",
+   "parents": [
+    "96deba08e8995ec2014ff56450e7fe5e2c5f16cd"
+   ],
+   "date": "2026-12-12T13:57:30+09:00",
+   "subject": "fix: stamp one run id on a batch's screening inputs and its ledger rows",
+   "prs": [
+    1502
+   ],
+   "weight": 1,
+   "category": "observability"
+  },
+  {
+   "sha": "96deba08e8995ec2014ff56450e7fe5e2c5f16cd",
+   "parents": [
+    "fa4219ef001df7c7659eb93a72a3e6d7bb5ce49e",
+    "98b3a21e2b4f830e0fdb462739378abd226964ee"
+   ],
+   "date": "2026-12-12T13:00:47+09:00",
+   "subject": "Merge pull request #1501 from dragon1086/feat/us-sustained-bear-pause",
+   "prs": [
+    1501
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "98b3a21e2b4f830e0fdb462739378abd226964ee",
+   "parents": [
+    "d03e49ebad44ce58c058677dc47a9b6098e53def",
+    "fa4219ef001df7c7659eb93a72a3e6d7bb5ce49e"
+   ],
+   "date": "2026-12-12T12:44:56+09:00",
+   "subject": "Merge branch 'main' into feat/us-sustained-bear-pause",
+   "prs": [
+    1501
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "d03e49ebad44ce58c058677dc47a9b6098e53def",
+   "parents": [
+    "ea109648b0c4cecd0ba9d4b2b982872ffbecaa58"
+   ],
+   "date": "2026-12-12T12:42:41+09:00",
+   "subject": "feat: measure the US late-bull pause on the 200-session average",
+   "prs": [
+    1501
+   ],
+   "weight": 1,
+   "category": "buy_rules"
+  },
+  {
+   "sha": "fa4219ef001df7c7659eb93a72a3e6d7bb5ce49e",
+   "parents": [
+    "59ac58954aba84db80bdba06da5926a929bc90e1",
+    "8b870d1ae3efaca6031df18ca252edc36531c6d5"
+   ],
+   "date": "2026-12-12T11:59:27+09:00",
+   "subject": "Merge pull request #1497 from dragon1086/feat/screening-input-snapshot",
+   "prs": [
+    1497
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "ea109648b0c4cecd0ba9d4b2b982872ffbecaa58",
+   "parents": [
+    "59ac58954aba84db80bdba06da5926a929bc90e1"
+   ],
+   "date": "2026-12-12T11:46:23+09:00",
+   "subject": "feat: rest US first buys and re-entry buys in a sustained bear market",
+   "prs": [
+    1501
+   ],
+   "weight": 1,
+   "category": "buy_rules"
+  },
+  {
+   "sha": "8b870d1ae3efaca6031df18ca252edc36531c6d5",
+   "parents": [
+    "c7ab8d3483bc1e841778d5bcb7c8af5dd8578b1d",
+    "59ac58954aba84db80bdba06da5926a929bc90e1"
+   ],
+   "date": "2026-12-12T11:42:41+09:00",
+   "subject": "Merge branch 'main' into feat/screening-input-snapshot",
+   "prs": [
+    1497
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "59ac58954aba84db80bdba06da5926a929bc90e1",
+   "parents": [
+    "9e2ee212fb7e01ccf896663596a75cf0ba7c0367",
+    "2d2b1a112a00b64881298e2befb6b021065331af"
+   ],
+   "date": "2026-12-12T11:31:42+09:00",
+   "subject": "Merge pull request #1500 from dragon1086/fix/btc-direction-parity-20261212",
+   "prs": [
+    1500
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "c7ab8d3483bc1e841778d5bcb7c8af5dd8578b1d",
+   "parents": [
+    "bd6d87590e25166659c755067b101dc0c42cf4f4",
+    "9e2ee212fb7e01ccf896663596a75cf0ba7c0367"
+   ],
+   "date": "2026-12-12T11:24:51+09:00",
+   "subject": "Merge branch 'main' into feat/screening-input-snapshot",
+   "prs": [
+    1497
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "2d2b1a112a00b64881298e2befb6b021065331af",
+   "parents": [
+    "9e2ee212fb7e01ccf896663596a75cf0ba7c0367"
+   ],
+   "date": "2026-12-12T11:14:59+09:00",
+   "subject": "fix: align BTC holding examples and optional entry layouts by side",
+   "prs": [
+    1500
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "9e2ee212fb7e01ccf896663596a75cf0ba7c0367",
+   "parents": [
+    "80c86796bf935818d576db4f04d758792d97f701",
+    "a18e1dfb29909ea39f11143421ce951d8ce79df5"
+   ],
+   "date": "2026-12-12T11:14:35+09:00",
+   "subject": "Merge pull request #1499 from dragon1086/fix/btc-match-reaction-review-20261212",
+   "prs": [
+    1499
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "a18e1dfb29909ea39f11143421ce951d8ce79df5",
+   "parents": [
+    "923afc35311990c88308f2a5dcc81fe978f87a16",
+    "80c86796bf935818d576db4f04d758792d97f701"
+   ],
+   "date": "2026-12-12T10:55:00+09:00",
+   "subject": "Merge remote-tracking branch 'origin/main' into fix/btc-match-reaction-review-20261212",
+   "prs": [
+    1499
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "bd6d87590e25166659c755067b101dc0c42cf4f4",
+   "parents": [
+    "1c0eb16269035d3397101e5a7e5998bbb24d497a",
+    "80c86796bf935818d576db4f04d758792d97f701"
+   ],
+   "date": "2026-12-12T10:54:51+09:00",
+   "subject": "Merge branch 'main' into feat/screening-input-snapshot",
+   "prs": [
+    1497
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "80c86796bf935818d576db4f04d758792d97f701",
+   "parents": [
+    "a4f3e051501cc065a11c44bf459270b8718daf08",
+    "31ebdc0ff65e0c1d41eec667ce1b40ab0b53e3c1"
+   ],
+   "date": "2026-12-12T10:54:21+09:00",
+   "subject": "Merge pull request #1498 from dragon1086/fix/drop-backend-offsite-backup",
+   "prs": [
+    1498
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "923afc35311990c88308f2a5dcc81fe978f87a16",
+   "parents": [
+    "eec55598fd2ac9f90b0435946743fb2334773601"
+   ],
+   "date": "2026-12-12T10:44:44+09:00",
+   "subject": "docs: require paired BTC winner and loss reviews",
+   "prs": [
+    1499
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "eec55598fd2ac9f90b0435946743fb2334773601",
+   "parents": [
+    "a4f3e051501cc065a11c44bf459270b8718daf08"
+   ],
+   "date": "2026-12-12T10:44:44+09:00",
+   "subject": "fix: replay BTC reviews with the same reaction evidence policy",
+   "prs": [
+    1499
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "31ebdc0ff65e0c1d41eec667ce1b40ab0b53e3c1",
+   "parents": [
+    "a4f3e051501cc065a11c44bf459270b8718daf08"
+   ],
+   "date": "2026-12-12T10:35:45+09:00",
+   "subject": "fix: keep nightly DB backups on db-server block storage only",
+   "prs": [
+    1498
+   ],
+   "weight": 1,
+   "category": "ops_security"
+  },
+  {
+   "sha": "1c0eb16269035d3397101e5a7e5998bbb24d497a",
+   "parents": [
+    "a4f3e051501cc065a11c44bf459270b8718daf08"
+   ],
+   "date": "2026-12-12T10:34:45+09:00",
+   "subject": "feat: keep each trigger batch's market frames so a day's screening can be replayed",
+   "prs": [
+    1497
+   ],
+   "weight": 1,
+   "category": "observability"
+  },
+  {
+   "sha": "a4f3e051501cc065a11c44bf459270b8718daf08",
+   "parents": [
+    "9bd58ef88e2ecdb4629c9ea7e23c3dd6306acd92",
+    "d59127eedc79eaeb880ffc9e2f7a8733235c41c1"
+   ],
+   "date": "2026-12-12T09:44:31+09:00",
+   "subject": "Merge pull request #1496 from dragon1086/fix/snapshot-scratch-dir",
+   "prs": [
+    1496
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "d59127eedc79eaeb880ffc9e2f7a8733235c41c1",
+   "parents": [
+    "9bd58ef88e2ecdb4629c9ea7e23c3dd6306acd92"
+   ],
+   "date": "2026-12-12T09:27:32+09:00",
+   "subject": "fix: run the nightly snapshot's random-read checks on the local disk",
+   "prs": [
+    1496
+   ],
+   "weight": 1,
+   "category": "ops_security"
+  },
+  {
+   "sha": "9bd58ef88e2ecdb4629c9ea7e23c3dd6306acd92",
+   "parents": [
+    "2fa26a974c320887f49b94f15e76d37497908213",
+    "12232b21236b49aef6de2b048435d8d6050efc7d"
+   ],
+   "date": "2026-12-12T02:53:48+09:00",
+   "subject": "Merge pull request #1495 from dragon1086/fix/snapshot-hold-read-snapshot",
+   "prs": [
+    1495
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "12232b21236b49aef6de2b048435d8d6050efc7d",
+   "parents": [
+    "2fa26a974c320887f49b94f15e76d37497908213"
+   ],
+   "date": "2026-12-12T02:34:55+09:00",
+   "subject": "fix: pin one read snapshot so live writes cannot restart the nightly DB copy",
+   "prs": [
+    1495
+   ],
+   "weight": 1,
+   "category": "ops_security"
+  },
+  {
+   "sha": "2fa26a974c320887f49b94f15e76d37497908213",
+   "parents": [
+    "cf06e8c366712b753484f8c726f7ebf6b3d04de6",
+    "84e71a2094715bb9d6a89675b488c5a5c5070cad"
+   ],
+   "date": "2026-12-12T01:20:00+09:00",
+   "subject": "Merge pull request #1494 from dragon1086/fix/backup-snapshot-timeout",
+   "prs": [
+    1494
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "84e71a2094715bb9d6a89675b488c5a5c5070cad",
+   "parents": [
+    "cf06e8c366712b753484f8c726f7ebf6b3d04de6"
+   ],
+   "date": "2026-12-12T01:02:57+09:00",
+   "subject": "fix: give the nightly DB snapshot two hours now that backups live on slower block storage",
+   "prs": [
+    1494
+   ],
+   "weight": 1,
+   "category": "ops_security"
+  },
+  {
+   "sha": "cf06e8c366712b753484f8c726f7ebf6b3d04de6",
+   "parents": [
+    "a90b3973d396b73a78513bb67750df8852a7b3d0",
+    "8ae91c1d9cb5a960f1c4b4e3e5b0bb031cfcd139"
+   ],
+   "date": "2026-12-11T14:40:29+09:00",
+   "subject": "Merge pull request #1477 from dragon1086/feat/btc-operational-replay-twin",
+   "prs": [
+    1477
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "8ae91c1d9cb5a960f1c4b4e3e5b0bb031cfcd139",
+   "parents": [
+    "f0bc40e972daf88bb060e951eb32281861342d17"
+   ],
+   "date": "2026-12-11T14:24:17+09:00",
+   "subject": "docs: synchronize BTC operational replay changes",
+   "prs": [
+    1477
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "f0bc40e972daf88bb060e951eb32281861342d17",
+   "parents": [
+    "f2b515d028c45c843364c46f9e48e3b22361a75b",
+    "a90b3973d396b73a78513bb67750df8852a7b3d0"
+   ],
+   "date": "2026-12-11T14:23:44+09:00",
+   "subject": "Merge remote-tracking branch 'origin/main' into HEAD",
+   "prs": [
+    1477
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "a90b3973d396b73a78513bb67750df8852a7b3d0",
+   "parents": [
+    "dd509dbc7967b14b366d162324aaa4af1b1ea12c",
+    "0cf3fc1e079f2d375027e135fd213d7665527231"
+   ],
+   "date": "2026-12-10T23:56:46+09:00",
+   "subject": "Merge pull request #1492 from dragon1086/docs/backtest-trust-report",
+   "prs": [
+    1492
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "0cf3fc1e079f2d375027e135fd213d7665527231",
+   "parents": [
+    "dd509dbc7967b14b366d162324aaa4af1b1ea12c"
+   ],
+   "date": "2026-12-10T23:37:23+09:00",
+   "subject": "docs: add the backtest trust report to the harness",
+   "prs": [
+    1492
+   ],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "dd509dbc7967b14b366d162324aaa4af1b1ea12c",
+   "parents": [
+    "9d785714d20ee9e26b6fad8e20df02136ec93d56",
+    "7b68f43b622e0a2c89d837704173b6d53f5e585b"
+   ],
+   "date": "2026-12-10T20:47:18+09:00",
+   "subject": "Merge pull request #1490 from dragon1086/fix/btc-conditional-expiry-guidance",
+   "prs": [
+    1490
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "7b68f43b622e0a2c89d837704173b6d53f5e585b",
+   "parents": [
+    "0bc5ad421296062055522dfc5df7531553dd5e8f",
+    "9d785714d20ee9e26b6fad8e20df02136ec93d56"
+   ],
+   "date": "2026-12-10T20:29:26+09:00",
+   "subject": "Merge remote-tracking branch 'origin/main' into fix/btc-conditional-expiry-guidance",
+   "prs": [
+    1490
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "9d785714d20ee9e26b6fad8e20df02136ec93d56",
+   "parents": [
+    "96584a701d31130edc0a607b7e019141e5bc9dce",
+    "882f0890282dca75cc36d6e6bf27b779ab702ada"
+   ],
+   "date": "2026-12-10T19:26:35+09:00",
+   "subject": "Merge pull request #1491 from dragon1086/docs/research-tool-boundary",
+   "prs": [
+    1491
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "882f0890282dca75cc36d6e6bf27b779ab702ada",
+   "parents": [
+    "96584a701d31130edc0a607b7e019141e5bc9dce"
+   ],
+   "date": "2026-12-10T19:11:14+09:00",
+   "subject": "docs: separate what each research tool may decide and keep simplified engines in sync",
+   "prs": [
+    1491
+   ],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "0bc5ad421296062055522dfc5df7531553dd5e8f",
+   "parents": [
+    "96584a701d31130edc0a607b7e019141e5bc9dce"
+   ],
+   "date": "2026-12-10T18:37:27+09:00",
+   "subject": "fix: align BTC conditional entry expiry guidance",
+   "prs": [
+    1490
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "96584a701d31130edc0a607b7e019141e5bc9dce",
+   "parents": [
+    "d8a9eb1b418b8ebac7d063e71b9bd9cf262a0f1f",
+    "9266bc2377e9f3905e9902da0c2a24231c0655a3"
+   ],
+   "date": "2026-12-10T01:27:45+09:00",
+   "subject": "Merge pull request #1489 from dragon1086/fix/nport-transient-retry",
+   "prs": [
+    1489
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "9266bc2377e9f3905e9902da0c2a24231c0655a3",
+   "parents": [
+    "d8a9eb1b418b8ebac7d063e71b9bd9cf262a0f1f"
+   ],
+   "date": "2026-12-10T01:08:48+09:00",
+   "subject": "fix: keep full holdings of US theme funds and retry transient SEC errors",
+   "prs": [
+    1489
+   ],
+   "weight": 1,
+   "category": "etf_bot"
+  },
+  {
+   "sha": "d8a9eb1b418b8ebac7d063e71b9bd9cf262a0f1f",
+   "parents": [
+    "99486b01a46151e04584ff4bc4134716d20f6812",
+    "659d0460ca75b13158105ef69f42c26f75cd3534"
+   ],
+   "date": "2026-12-10T00:29:28+09:00",
+   "subject": "Merge pull request #1488 from dragon1086/fix/nport-large-funds",
+   "prs": [
+    1488
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "659d0460ca75b13158105ef69f42c26f75cd3534",
+   "parents": [
+    "99486b01a46151e04584ff4bc4134716d20f6812"
+   ],
+   "date": "2026-12-10T00:11:20+09:00",
+   "subject": "fix: read large N-PORT filings and stop the SEC roll only on a refusal",
+   "prs": [
+    1488
+   ],
+   "weight": 1,
+   "category": "etf_bot"
+  },
+  {
+   "sha": "99486b01a46151e04584ff4bc4134716d20f6812",
+   "parents": [
+    "a45f245b8fb35ccb30687d76b129caafbac96a8b",
+    "d86309c13452c0b8368ecd23a14abe721d4cdde5"
+   ],
+   "date": "2026-12-10T00:10:36+09:00",
+   "subject": "Merge pull request #1487 from dragon1086/feat/etf-answer-tone-index-proxy",
+   "prs": [
+    1487
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "d86309c13452c0b8368ecd23a14abe721d4cdde5",
+   "parents": [
+    "e2359df4ff5be2891773c7951a0b49b334ba1121",
+    "a45f245b8fb35ccb30687d76b129caafbac96a8b"
+   ],
+   "date": "2026-12-09T23:52:20+09:00",
+   "subject": "Merge branch 'main' into feat/etf-answer-tone-index-proxy",
+   "prs": [
+    1487
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "a45f245b8fb35ccb30687d76b129caafbac96a8b",
+   "parents": [
+    "742eed67484016e1edecd53176e809c256821a74",
+    "83b1981da667d534313a3fa97aa8a4f82d5f277d"
+   ],
+   "date": "2026-12-09T23:35:36+09:00",
+   "subject": "Merge pull request #1486 from dragon1086/fix/sec-nport-html-index",
+   "prs": [
+    1486
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "e2359df4ff5be2891773c7951a0b49b334ba1121",
+   "parents": [
+    "f052384579bb2298e1b0dc8e99adfdbb53fcf7b9"
+   ],
+   "date": "2026-12-09T23:31:46+09:00",
+   "subject": "feat: /etf footer names each market's data source and limits",
+   "prs": [
+    1487
+   ],
+   "weight": 1,
+   "category": "etf_bot"
+  },
+  {
+   "sha": "f052384579bb2298e1b0dc8e99adfdbb53fcf7b9",
+   "parents": [
+    "742eed67484016e1edecd53176e809c256821a74"
+   ],
+   "date": "2026-12-09T23:30:57+09:00",
+   "subject": "feat: /etf answers lead with facts and show same-index US holdings as reference",
+   "prs": [
+    1487
+   ],
+   "weight": 1,
+   "category": "etf_bot"
+  },
+  {
+   "sha": "83b1981da667d534313a3fa97aa8a4f82d5f277d",
+   "parents": [
+    "742eed67484016e1edecd53176e809c256821a74"
+   ],
+   "date": "2026-12-09T23:19:56+09:00",
+   "subject": "fix: read the latest N-PORT from the SEC HTML filing list and name swap lines",
+   "prs": [
+    1486
+   ],
+   "weight": 1,
+   "category": "etf_bot"
+  },
+  {
+   "sha": "742eed67484016e1edecd53176e809c256821a74",
+   "parents": [
+    "d1f909bc05f12ba3af592980e484d66250bc5f58",
+    "988722de2cc5d105ef604ea1fe853b04765bab99"
+   ],
+   "date": "2026-12-09T22:18:29+09:00",
+   "subject": "Merge pull request #1485 from dragon1086/fix/etf-holdings-coverage-note",
+   "prs": [
+    1485
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "988722de2cc5d105ef604ea1fe853b04765bab99",
+   "parents": [
+    "d1f909bc05f12ba3af592980e484d66250bc5f58"
+   ],
+   "date": "2026-12-09T21:59:57+09:00",
+   "subject": "fix: state which Korean ETFs have no holdings data in /etf help, footer and prompt",
+   "prs": [
+    1485
+   ],
+   "weight": 1,
+   "category": "etf_bot"
+  },
+  {
+   "sha": "d1f909bc05f12ba3af592980e484d66250bc5f58",
+   "parents": [
+    "707319378bfe8ae719a9cfbf248966622bda61c8",
+    "1b9239c99abffa676fae94232bca0047ca1b87fb"
+   ],
+   "date": "2026-12-09T21:49:38+09:00",
+   "subject": "Merge pull request #1484 from dragon1086/feat/etf-bot-command",
+   "prs": [
+    1484
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "1b9239c99abffa676fae94232bca0047ca1b87fb",
+   "parents": [
+    "bd39aadac77dc7bc85722ab9b60f90d086d55ad0"
+   ],
+   "date": "2026-12-09T21:31:08+09:00",
+   "subject": "test: check the ETF insert columns in tests instead of a module assert",
+   "prs": [
+    1484
+   ],
+   "weight": 1,
+   "category": "etf_bot"
+  },
+  {
+   "sha": "bd39aadac77dc7bc85722ab9b60f90d086d55ad0",
+   "parents": [
+    "d7f61b145120aa1e0be2606175652f1052636982"
+   ],
+   "date": "2026-12-09T21:13:37+09:00",
+   "subject": "fix: constant ETF insert and documented read-only query paths for static analysis",
+   "prs": [
+    1484
+   ],
+   "weight": 1,
+   "category": "etf_bot"
+  },
+  {
+   "sha": "d7f61b145120aa1e0be2606175652f1052636982",
+   "parents": [
+    "707319378bfe8ae719a9cfbf248966622bda61c8"
+   ],
+   "date": "2026-12-09T20:55:38+09:00",
+   "subject": "feat: /etf Telegram assistant for Korean and US ETFs",
+   "prs": [
+    1484
+   ],
+   "weight": 1,
+   "category": "etf_bot"
+  },
+  {
+   "sha": "707319378bfe8ae719a9cfbf248966622bda61c8",
+   "parents": [
+    "fbe0d997700d5f00a1e48209f7da07d2bc2e9cbf",
+    "02be4b2b52961dc26b84f1ba948c1de47da27e71"
+   ],
+   "date": "2026-12-09T20:26:11+09:00",
+   "subject": "Merge pull request #1483 from dragon1086/feat/us-nh52-reentry-add",
+   "prs": [
+    1483
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "02be4b2b52961dc26b84f1ba948c1de47da27e71",
+   "parents": [
+    "fbe0d997700d5f00a1e48209f7da07d2bc2e9cbf"
+   ],
+   "date": "2026-12-09T20:06:04+09:00",
+   "subject": "feat(reentry): US stop exits add a watch pinned to the 52-week new-high rule next to MA20R (user decision 2026-12-09)",
+   "prs": [
+    1483
+   ],
+   "weight": 1,
+   "category": "reentry"
+  },
+  {
+   "sha": "fbe0d997700d5f00a1e48209f7da07d2bc2e9cbf",
+   "parents": [
+    "b5edc1c81ecad6f11edf5b611a5a046ce4763922",
+    "f42f9dcb32836ca05931fda10ef5be2c518f9168"
+   ],
+   "date": "2026-12-09T19:01:32+09:00",
+   "subject": "Merge pull request #1482 from dragon1086/feat/etf-report-house-style",
+   "prs": [
+    1482
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "f42f9dcb32836ca05931fda10ef5be2c518f9168",
+   "parents": [
+    "b5edc1c81ecad6f11edf5b611a5a046ce4763922"
+   ],
+   "date": "2026-12-09T18:43:26+09:00",
+   "subject": "feat: build ETF reports with the company report's writers and layout",
+   "prs": [
+    1482
+   ],
+   "weight": 1,
+   "category": "etf_bot"
+  },
+  {
+   "sha": "b5edc1c81ecad6f11edf5b611a5a046ce4763922",
+   "parents": [
+    "fd4bb4abf93f510396ea2ca82777a94961efc29d",
+    "125b600192fa5dfd2d3117647ba0d48ea10cd82d"
+   ],
+   "date": "2026-12-09T18:19:32+09:00",
+   "subject": "Merge pull request #1481 from dragon1086/feat/etf-report",
+   "prs": [
+    1481
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "125b600192fa5dfd2d3117647ba0d48ea10cd82d",
+   "parents": [
+    "d9de3d2a3bc9928e2f952c0bc5e4de66dc592866"
+   ],
+   "date": "2026-12-09T18:00:08+09:00",
+   "subject": "fix: annotate the ETF report child process call for static analysis",
+   "prs": [
+    1481
+   ],
+   "weight": 1,
+   "category": "etf_bot"
+  },
+  {
+   "sha": "d9de3d2a3bc9928e2f952c0bc5e4de66dc592866",
+   "parents": [
+    "4144f91f283304427c610fbaebfa539d58896f74"
+   ],
+   "date": "2026-12-09T17:43:35+09:00",
+   "subject": "fix: read US ETF facts from KIS and SEC N-PORT instead of yfinance",
+   "prs": [
+    1481
+   ],
+   "weight": 1,
+   "category": "etf_bot"
+  },
+  {
+   "sha": "4144f91f283304427c610fbaebfa539d58896f74",
+   "parents": [
+    "fd4bb4abf93f510396ea2ca82777a94961efc29d"
+   ],
+   "date": "2026-12-09T17:09:01+09:00",
+   "subject": "feat: ETF/ETN reports for /report and /us_report",
+   "prs": [
+    1481
+   ],
+   "weight": 1,
+   "category": "etf_bot"
+  },
+  {
+   "sha": "fd4bb4abf93f510396ea2ca82777a94961efc29d",
+   "parents": [
+    "846c90371c7aeb4e096639d77f35479af6e3fe25",
+    "6ce147460f0fb3e99cc96ac9bc10f2b31a46ce07"
+   ],
+   "date": "2026-12-09T12:46:11+09:00",
+   "subject": "Merge pull request #1479 from dragon1086/feat/us-bear-rally-first-buy-rest",
+   "prs": [
+    1479
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "6ce147460f0fb3e99cc96ac9bc10f2b31a46ce07",
+   "parents": [
+    "82141dc80944b1183ebbe994c53e6afb2ba843aa",
+    "846c90371c7aeb4e096639d77f35479af6e3fe25"
+   ],
+   "date": "2026-12-09T12:25:54+09:00",
+   "subject": "Merge branch 'main' into feat/us-bear-rally-first-buy-rest",
+   "prs": [
+    1479
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "846c90371c7aeb4e096639d77f35479af6e3fe25",
+   "parents": [
+    "d49aff5008519c4e07dd13309740ce88da7bf219",
+    "e6d7768d15b4ac7fe39571839d6852c67183a738"
+   ],
+   "date": "2026-12-09T12:25:26+09:00",
+   "subject": "Merge pull request #1480 from dragon1086/fix/value-to-cap-ratio-ranking",
+   "prs": [
+    1480
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "e6d7768d15b4ac7fe39571839d6852c67183a738",
+   "parents": [
+    "d49aff5008519c4e07dd13309740ce88da7bf219"
+   ],
+   "date": "2026-12-09T12:08:48+09:00",
+   "subject": "fix: rank the value-to-cap trigger by ratio and drop down days",
+   "prs": [
+    1480
+   ],
+   "weight": 1,
+   "category": "screening_regime_data"
+  },
+  {
+   "sha": "82141dc80944b1183ebbe994c53e6afb2ba843aa",
+   "parents": [
+    "d49aff5008519c4e07dd13309740ce88da7bf219"
+   ],
+   "date": "2026-12-09T12:05:44+09:00",
+   "subject": "feat: rest US regular first buys in a bull-labelled session while the S&P 500 200-session average falls",
+   "prs": [
+    1479
+   ],
+   "weight": 1,
+   "category": "buy_rules"
+  },
+  {
+   "sha": "d49aff5008519c4e07dd13309740ce88da7bf219",
+   "parents": [
+    "0943a6eb6d8a85e9697658d042b31a62a7016931",
+    "724fa67566180566b4ba00c666bb995b69f4db0c"
+   ],
+   "date": "2026-12-07T10:46:41+09:00",
+   "subject": "Merge pull request #1476 from dragon1086/feat/kr-reentry-nh52",
+   "prs": [
+    1476
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "f2b515d028c45c843364c46f9e48e3b22361a75b",
+   "parents": [
+    "5fa0bf43ff898da33e42dc160e9f897a42bffcca"
+   ],
+   "date": "2026-12-07T10:40:56+09:00",
+   "subject": "docs: document guarded live-policy replay and evidence limits",
+   "prs": [
+    1477
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "5fa0bf43ff898da33e42dc160e9f897a42bffcca",
+   "parents": [
+    "0943a6eb6d8a85e9697658d042b31a62a7016931"
+   ],
+   "date": "2026-12-07T10:39:20+09:00",
+   "subject": "feat: replay the operational BTC demo policy with pinned settings",
+   "prs": [
+    1477
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "724fa67566180566b4ba00c666bb995b69f4db0c",
+   "parents": [
+    "0943a6eb6d8a85e9697658d042b31a62a7016931"
+   ],
+   "date": "2026-12-07T10:28:25+09:00",
+   "subject": "feat(reentry): KR stop-exit re-entry on the first new 252-session closing high (NH52, user decision 2026-12-07)",
+   "prs": [
+    1476
+   ],
+   "weight": 1,
+   "category": "reentry"
+  },
+  {
+   "sha": "0943a6eb6d8a85e9697658d042b31a62a7016931",
+   "parents": [
+    "92bf453ac1b7391abf9a350814143cadaf52d90f",
+    "e29a3a76a9109ddaa14965c2129910d8dcc95d38"
+   ],
+   "date": "2026-12-06T22:26:13+09:00",
+   "subject": "Merge pull request #1475 from dragon1086/feat/us-long-bear-first-buy-half",
+   "prs": [
+    1475
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "e29a3a76a9109ddaa14965c2129910d8dcc95d38",
+   "parents": [
+    "92bf453ac1b7391abf9a350814143cadaf52d90f"
+   ],
+   "date": "2026-12-06T22:09:16+09:00",
+   "subject": "feat: halve the US regular first buy while the S&P 500 is below its falling 200-session average",
+   "prs": [
+    1475
+   ],
+   "weight": 1,
+   "category": "buy_rules"
+  },
+  {
+   "sha": "92bf453ac1b7391abf9a350814143cadaf52d90f",
+   "parents": [
+    "856fccf154a6dd4813b9a437575487bfc88c2b3b",
+    "79284aa068ad856f3393cb418e1ebdae4823a6dd"
+   ],
+   "date": "2026-12-06T21:44:09+09:00",
+   "subject": "Merge pull request #1474 from dragon1086/feat/leader-first-buy-size",
+   "prs": [
+    1474
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "79284aa068ad856f3393cb418e1ebdae4823a6dd",
+   "parents": [
+    "856fccf154a6dd4813b9a437575487bfc88c2b3b"
+   ],
+   "date": "2026-12-06T21:23:49+09:00",
+   "subject": "feat: double the first leg of a KR regular first buy in the top-2 KOSPI market-cap names",
+   "prs": [
+    1474
+   ],
+   "weight": 1,
+   "category": "buy_rules"
+  },
+  {
+   "sha": "856fccf154a6dd4813b9a437575487bfc88c2b3b",
+   "parents": [
+    "1fed57ff61e392e95fa236a06dbe27eba459b87f",
+    "4541aede127df69922dc09736f2f9be7b1c27359"
+   ],
+   "date": "2026-12-06T16:37:54+09:00",
+   "subject": "Merge pull request #1473 from dragon1086/feat/deceptive-bull-first-buy-gate",
+   "prs": [
+    1473
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "4541aede127df69922dc09736f2f9be7b1c27359",
+   "parents": [
+    "1fed57ff61e392e95fa236a06dbe27eba459b87f"
+   ],
+   "date": "2026-12-06T16:16:46+09:00",
+   "subject": "feat: pause regular first buys after a narrow (KR) or extended (US) bull session",
+   "prs": [
+    1473
+   ],
+   "weight": 1,
+   "category": "buy_rules"
+  },
+  {
+   "sha": "1fed57ff61e392e95fa236a06dbe27eba459b87f",
+   "parents": [
+    "87786e151b035e3b1377926c25cddb0b7337095c",
+    "ff64403616b302002fe619a240a78485b1e7248c"
+   ],
+   "date": "2026-12-06T15:53:05+09:00",
+   "subject": "Merge pull request #1472 from dragon1086/feat/sell-fill-reconciled",
+   "prs": [
+    1472
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "ff64403616b302002fe619a240a78485b1e7248c",
+   "parents": [
+    "644f47d4d5e436d30f862e22ac4571b630d8051d",
+    "87786e151b035e3b1377926c25cddb0b7337095c"
+   ],
+   "date": "2026-12-06T15:32:31+09:00",
+   "subject": "Merge remote-tracking branch 'origin/main' into feat/sell-fill-reconciled",
+   "prs": [
+    1472
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "87786e151b035e3b1377926c25cddb0b7337095c",
+   "parents": [
+    "963a49d9e741ebf299b88958abee3d8504e6bfe8",
+    "89d2c961dcafe573104c46cff582c349aef34732"
+   ],
+   "date": "2026-12-06T15:24:27+09:00",
+   "subject": "Merge pull request #1471 from dragon1086/feat/virtual-capacity-ledger",
+   "prs": [
+    1471
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "644f47d4d5e436d30f862e22ac4571b630d8051d",
+   "parents": [
+    "0bccafcbab1856086d4d087f15298fb8a68f5aaf"
+   ],
+   "date": "2026-12-06T15:15:07+09:00",
+   "subject": "fix: write the buy and sell target queries as literals",
+   "prs": [
+    1472
+   ],
+   "weight": 1,
+   "category": "observability"
+  },
+  {
+   "sha": "0bccafcbab1856086d4d087f15298fb8a68f5aaf",
+   "parents": [
+    "963a49d9e741ebf299b88958abee3d8504e6bfe8"
+   ],
+   "date": "2026-12-06T15:08:48+09:00",
+   "subject": "feat: record broker-confirmed sell fills as exit.fill_reconciled",
+   "prs": [
+    1472
+   ],
+   "weight": 1,
+   "category": "observability"
+  },
+  {
+   "sha": "89d2c961dcafe573104c46cff582c349aef34732",
+   "parents": [
+    "963a49d9e741ebf299b88958abee3d8504e6bfe8"
+   ],
+   "date": "2026-12-06T15:06:16+09:00",
+   "subject": "feat: add the simulated virtual capacity ledger tool",
+   "prs": [
+    1471
+   ],
+   "weight": 1,
+   "category": "observability"
+  },
+  {
+   "sha": "963a49d9e741ebf299b88958abee3d8504e6bfe8",
+   "parents": [
+    "ec53f03ee3bc445d1aae2c4cf7ef060912fb40be",
+    "4f54617cdce8f62ac15a4fa9f5d55cea49fdd78b"
+   ],
+   "date": "2026-12-06T14:47:04+09:00",
+   "subject": "Merge pull request #1470 from dragon1086/feat/orderbook-snapshot-recorder",
+   "prs": [
+    1470
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "4f54617cdce8f62ac15a4fa9f5d55cea49fdd78b",
+   "parents": [
+    "5cd07058c0cd3b0d817e63e963637f3e95b46330"
+   ],
+   "date": "2026-12-06T14:26:21+09:00",
+   "subject": "fix: use literal holdings queries in the order book recorder",
+   "prs": [
+    1470
+   ],
+   "weight": 1,
+   "category": "observability"
+  },
+  {
+   "sha": "5cd07058c0cd3b0d817e63e963637f3e95b46330",
+   "parents": [
+    "ae884bf1a4a749a95bbde663c98a64a63b109bea",
+    "ec53f03ee3bc445d1aae2c4cf7ef060912fb40be"
+   ],
+   "date": "2026-12-06T13:59:42+09:00",
+   "subject": "Merge branch 'main' into feat/orderbook-snapshot-recorder",
+   "prs": [
+    1470
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "ec53f03ee3bc445d1aae2c4cf7ef060912fb40be",
+   "parents": [
+    "0f5b33eb4de7e9c4dfe2ae84d23e682687711d05",
+    "07d65b02070c87bc92091ebbe661227fde0d046b"
+   ],
+   "date": "2026-12-06T13:59:00+09:00",
+   "subject": "Merge pull request #1469 from dragon1086/feat/btc-prepared-entry-reaction-room",
+   "prs": [
+    1469
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "ae884bf1a4a749a95bbde663c98a64a63b109bea",
+   "parents": [
+    "068032e3371a9d7f2b0bae50563ef7cd21be4e87"
+   ],
+   "date": "2026-12-06T13:41:12+09:00",
+   "subject": "test: run the order book snapshot tests in CI",
+   "prs": [
+    1470
+   ],
+   "weight": 1,
+   "category": "observability"
+  },
+  {
+   "sha": "07d65b02070c87bc92091ebbe661227fde0d046b",
+   "parents": [
+    "c0525a06625fe2a9d680c0bbe9d190ce6eaa0fd3"
+   ],
+   "date": "2026-12-06T13:41:03+09:00",
+   "subject": "test: verify the reaction-room module in review provenance",
+   "prs": [
+    1469
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "068032e3371a9d7f2b0bae50563ef7cd21be4e87",
+   "parents": [
+    "0f5b33eb4de7e9c4dfe2ae84d23e682687711d05"
+   ],
+   "date": "2026-12-06T13:39:25+09:00",
+   "subject": "feat: add read-only order book snapshot recorder",
+   "prs": [
+    1470
+   ],
+   "weight": 1,
+   "category": "observability"
+  },
+  {
+   "sha": "c0525a06625fe2a9d680c0bbe9d190ce6eaa0fd3",
+   "parents": [
+    "bf7417f6205a0634f5a67b95aae71c47c73a3206"
+   ],
+   "date": "2026-12-06T13:28:46+09:00",
+   "subject": "feat: show limited reaction room in the BTC demo review",
+   "prs": [
+    1469
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "bf7417f6205a0634f5a67b95aae71c47c73a3206",
+   "parents": [
+    "0f5b33eb4de7e9c4dfe2ae84d23e682687711d05"
+   ],
+   "date": "2026-12-06T13:22:50+09:00",
+   "subject": "research: expose confirmed BTC entry room in calculated drafts",
+   "prs": [
+    1469
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "0f5b33eb4de7e9c4dfe2ae84d23e682687711d05",
+   "parents": [
+    "a94f7a195fa620abfe83546fb0049566809fa957",
+    "1eb32d98a57233838f24cf8281c26e6f754d4c4f"
+   ],
+   "date": "2026-12-05T23:18:01+09:00",
+   "subject": "Merge pull request #1467 from dragon1086/fix/btc-protect-residual-race",
+   "prs": [
+    1467
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "1eb32d98a57233838f24cf8281c26e6f754d4c4f",
+   "parents": [
+    "a13471e672a868770d8c9dcf403dbd817d54878f"
+   ],
+   "date": "2026-12-05T22:58:54+09:00",
+   "subject": "fix: settle fully reconciled BTC trades with unmatched residual exit",
+   "prs": [
+    1467
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "a13471e672a868770d8c9dcf403dbd817d54878f",
+   "parents": [
+    "593a155a3f916ecc9015e279381d9d3e4118161d"
+   ],
+   "date": "2026-12-05T22:52:33+09:00",
+   "subject": "fix: limit residual preflight to exact position evidence",
+   "prs": [
+    1467
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "593a155a3f916ecc9015e279381d9d3e4118161d",
+   "parents": [
+    "a94f7a195fa620abfe83546fb0049566809fa957"
+   ],
+   "date": "2026-12-05T22:50:53+09:00",
+   "subject": "fix: recheck BTC residual before emergency exit transport",
+   "prs": [
+    1467
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "a94f7a195fa620abfe83546fb0049566809fa957",
+   "parents": [
+    "84d1ad224bfbe4a4e7f019661f74f8d4b511204c",
+    "04be882f49b384217c5a1dd267e7e5baf8ed4d94"
+   ],
+   "date": "2026-12-05T20:59:02+09:00",
+   "subject": "Merge pull request #1465 from dragon1086/feat/remove-contrarian-trigger",
+   "prs": [
+    1465
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "04be882f49b384217c5a1dd267e7e5baf8ed4d94",
+   "parents": [
+    "84d1ad224bfbe4a4e7f019661f74f8d4b511204c"
+   ],
+   "date": "2026-12-05T20:39:41+09:00",
+   "subject": "feat: stop calling the Contrarian Value trigger in KR and US screening",
+   "prs": [
+    1465
+   ],
+   "weight": 1,
+   "category": "screening_regime_data"
+  },
+  {
+   "sha": "84d1ad224bfbe4a4e7f019661f74f8d4b511204c",
+   "parents": [
+    "6222603543fb19475ee1e1a11643a55e59605c12",
+    "da6020a61413be44351a9616f52d06446ed0371f"
+   ],
+   "date": "2026-12-05T20:34:00+09:00",
+   "subject": "Merge pull request #1463 from dragon1086/fix/buy-prompt-hygiene",
+   "prs": [
+    1463
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "da6020a61413be44351a9616f52d06446ed0371f",
+   "parents": [
+    "6222603543fb19475ee1e1a11643a55e59605c12"
+   ],
+   "date": "2026-12-05T17:51:48+09:00",
+   "subject": "fix: drop the always-unknown KR rank line and the sector-leader momentum contradiction from the BUY prompt",
+   "prs": [
+    1463
+   ],
+   "weight": 1,
+   "category": "buy_rules"
+  },
+  {
+   "sha": "6222603543fb19475ee1e1a11643a55e59605c12",
+   "parents": [
+    "868ebf12033a754cdc2b24be12af100f8164624c",
+    "2079872b3cf568d35a3b69d6496c9cfb879d627d"
+   ],
+   "date": "2026-12-05T02:03:45+09:00",
+   "subject": "Merge pull request #1462 from dragon1086/docs/harness-screening-buy-pair",
+   "prs": [
+    1462
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "2079872b3cf568d35a3b69d6496c9cfb879d627d",
+   "parents": [
+    "7929b5a89c693a920d02d9e6a1a8a4a0d0d82e35"
+   ],
+   "date": "2026-12-05T01:46:49+09:00",
+   "subject": "docs: state the research engine twin rule in the charter and hook",
+   "prs": [
+    1462
+   ],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "7929b5a89c693a920d02d9e6a1a8a4a0d0d82e35",
+   "parents": [
+    "868ebf12033a754cdc2b24be12af100f8164624c"
+   ],
+   "date": "2026-12-05T01:42:17+09:00",
+   "subject": "docs: review screening and the BUY decision as one pair",
+   "prs": [
+    1462
+   ],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "868ebf12033a754cdc2b24be12af100f8164624c",
+   "parents": [
+    "59719129f20414694aefb81929c9faa1befc0089",
+    "91a7e9c39fa4b68354908cfd360e0efedf35bd34"
+   ],
+   "date": "2026-12-04T18:52:34+09:00",
+   "subject": "Merge pull request #1460 from dragon1086/test/engine-contract-sector-cap",
+   "prs": [
+    1460
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "91a7e9c39fa4b68354908cfd360e0efedf35bd34",
+   "parents": [
+    "59719129f20414694aefb81929c9faa1befc0089"
+   ],
+   "date": "2026-12-04T18:33:43+09:00",
+   "subject": "test: pin the same-sector cap the research engine mirrors",
+   "prs": [
+    1460
+   ],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "59719129f20414694aefb81929c9faa1befc0089",
+   "parents": [
+    "501aa0a2a284997700013d4274cccaaa5595e574",
+    "ac32271dbcf141e51a5cad73f00acd73ebc5f322"
+   ],
+   "date": "2026-12-04T13:24:09+09:00",
+   "subject": "Merge pull request #1459 from dragon1086/feat/btc-pre-target-profit-protection",
+   "prs": [
+    1459
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "ac32271dbcf141e51a5cad73f00acd73ebc5f322",
+   "parents": [
+    "0677f30aeb6fc4a9fb4c81c373e398d8892a54d4"
+   ],
+   "date": "2026-12-04T13:07:59+09:00",
+   "subject": "fix: record unavailable BTC mark evidence",
+   "prs": [
+    1459
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "0677f30aeb6fc4a9fb4c81c373e398d8892a54d4",
+   "parents": [
+    "501aa0a2a284997700013d4274cccaaa5595e574"
+   ],
+   "date": "2026-12-04T13:03:28+09:00",
+   "subject": "feat: add opt-in pre-target BTC demo profit protection",
+   "prs": [
+    1459
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "501aa0a2a284997700013d4274cccaaa5595e574",
+   "parents": [
+    "3ba4123df57fa92807952cb67b363efcb2e52dee",
+    "898cd3f227dec62e5c404004a6a4bb19db1954d4"
+   ],
+   "date": "2026-12-04T12:03:25+09:00",
+   "subject": "Merge pull request #1457 from dragon1086/fix/btc-opposed-confirmed-entry",
+   "prs": [
+    1457
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "898cd3f227dec62e5c404004a6a4bb19db1954d4",
+   "parents": [
+    "3ba4123df57fa92807952cb67b363efcb2e52dee"
+   ],
+   "date": "2026-12-04T11:44:46+09:00",
+   "subject": "fix: guard BTC demo entries against confirmed opposing moves",
+   "prs": [
+    1457
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "3ba4123df57fa92807952cb67b363efcb2e52dee",
+   "parents": [
+    "3ab61d331607904e7d6505eaf2e172ff2cdf7582",
+    "27dcfdb8abec3ba4fa61f4e8e5f57cab7144c87a"
+   ],
+   "date": "2026-12-03T18:24:58+09:00",
+   "subject": "Merge pull request #1456 from dragon1086/fix/kr-fill-chaser-after-close",
+   "prs": [
+    1456
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "3ab61d331607904e7d6505eaf2e172ff2cdf7582",
+   "parents": [
+    "d9c259c5044d79917d8542b002998202a7b2a7d7",
+    "b2ec4676185dd14d0c57e380a50c60e887bf1849"
+   ],
+   "date": "2026-12-03T18:19:29+09:00",
+   "subject": "Merge pull request #1455 from dragon1086/feat/trading-model-gpt62-sol",
+   "prs": [
+    1455
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "27dcfdb8abec3ba4fa61f4e8e5f57cab7144c87a",
+   "parents": [
+    "d9c259c5044d79917d8542b002998202a7b2a7d7"
+   ],
+   "date": "2026-12-03T18:04:49+09:00",
+   "subject": "fix: KR fill chaser skips outside the regular session",
+   "prs": [
+    1456
+   ],
+   "weight": 1,
+   "category": "ops_security"
+  },
+  {
+   "sha": "b2ec4676185dd14d0c57e380a50c60e887bf1849",
+   "parents": [
+    "d9c259c5044d79917d8542b002998202a7b2a7d7"
+   ],
+   "date": "2026-12-03T17:59:56+09:00",
+   "subject": "feat: allow gpt-6.2-sol for BUY/SELL Codex decisions",
+   "prs": [
+    1455
+   ],
+   "weight": 1,
+   "category": "buy_rules"
+  },
+  {
+   "sha": "d9c259c5044d79917d8542b002998202a7b2a7d7",
+   "parents": [
+    "1c53e19718a3f07d6b45174313828e40eb614ee8",
+    "50fff5da2a7b1727529d619a311296e4b611701a"
+   ],
+   "date": "2026-12-03T12:02:05+09:00",
+   "subject": "Merge pull request #1454 from dragon1086/feat/us-first-buy-half-size",
+   "prs": [
+    1454
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "50fff5da2a7b1727529d619a311296e4b611701a",
+   "parents": [
+    "8deffd0ab8b51580323996aa9465d5056e701cd6",
+    "1c53e19718a3f07d6b45174313828e40eb614ee8"
+   ],
+   "date": "2026-12-03T11:38:27+09:00",
+   "subject": "Merge branch 'main' into feat/us-first-buy-half-size",
+   "prs": [
+    1454
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "1c53e19718a3f07d6b45174313828e40eb614ee8",
+   "parents": [
+    "ace8c26c3286d408ac88793a9a429d6a67dc194d",
+    "bf039873125410a06307c8ad762e1b4cc50d0d0f"
+   ],
+   "date": "2026-12-03T11:38:15+09:00",
+   "subject": "Merge pull request #1453 from dragon1086/feat/sideways-from-bull-first-buy-gate",
+   "prs": [
+    1453
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "bf039873125410a06307c8ad762e1b4cc50d0d0f",
+   "parents": [
+    "411ad40e20d9103e7b35b9f2ea9f8a31eb903244",
+    "ace8c26c3286d408ac88793a9a429d6a67dc194d"
+   ],
+   "date": "2026-12-03T11:20:03+09:00",
+   "subject": "Merge branch 'main' into feat/sideways-from-bull-first-buy-gate",
+   "prs": [
+    1453
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "8deffd0ab8b51580323996aa9465d5056e701cd6",
+   "parents": [
+    "ace8c26c3286d408ac88793a9a429d6a67dc194d"
+   ],
+   "date": "2026-12-03T11:18:22+09:00",
+   "subject": "feat: US regular first buy starts at half size",
+   "prs": [
+    1454
+   ],
+   "weight": 1,
+   "category": "buy_rules"
+  },
+  {
+   "sha": "411ad40e20d9103e7b35b9f2ea9f8a31eb903244",
+   "parents": [
+    "0aebb56b593e24e570832dc181628d7575fff144"
+   ],
+   "date": "2026-12-03T11:07:20+09:00",
+   "subject": "feat: pause regular first buys while sideways follows a bull run (KR/US)",
+   "prs": [
+    1453
+   ],
+   "weight": 1,
+   "category": "buy_rules"
+  },
+  {
+   "sha": "ace8c26c3286d408ac88793a9a429d6a67dc194d",
+   "parents": [
+    "0aebb56b593e24e570832dc181628d7575fff144",
+    "6cff4be1f11a6702b3bd365f2535d0dcb92afbce"
+   ],
+   "date": "2026-12-03T11:03:53+09:00",
+   "subject": "Merge pull request #1452 from dragon1086/feat/us-bull-add-rail",
+   "prs": [
+    1452
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "6cff4be1f11a6702b3bd365f2535d0dcb92afbce",
+   "parents": [
+    "0aebb56b593e24e570832dc181628d7575fff144"
+   ],
+   "date": "2026-12-03T10:46:05+09:00",
+   "subject": "feat: US bull add rail next to the AI add plans",
+   "prs": [
+    1452
+   ],
+   "weight": 1,
+   "category": "micro_split"
+  },
+  {
+   "sha": "0aebb56b593e24e570832dc181628d7575fff144",
+   "parents": [
+    "373b448f40adace254c34bcd45c7eabc048416aa",
+    "c6d28c0723482c8e472b7d4a5a4a7883a0973124"
+   ],
+   "date": "2026-12-03T02:04:54+09:00",
+   "subject": "Merge pull request #1451 from dragon1086/feat/bull-extended-breakout-target",
+   "prs": [
+    1451
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "c6d28c0723482c8e472b7d4a5a4a7883a0973124",
+   "parents": [
+    "373b448f40adace254c34bcd45c7eabc048416aa"
+   ],
+   "date": "2026-12-03T01:30:54+09:00",
+   "subject": "feat: bull-regime 2a target without the chase limit, half first size on that path",
+   "prs": [
+    1451
+   ],
+   "weight": 1,
+   "category": "buy_rules"
+  },
+  {
+   "sha": "373b448f40adace254c34bcd45c7eabc048416aa",
+   "parents": [
+    "6337ffc334e54ca2faf700414bf49f0d4bd2875a",
+    "6809483d0e6c3b5f271973821688477e71c48af1"
+   ],
+   "date": "2026-12-02T23:38:11+09:00",
+   "subject": "Merge pull request #1450 from dragon1086/fix/btc-audited-normal-resume",
+   "prs": [
+    1450
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "6809483d0e6c3b5f271973821688477e71c48af1",
+   "parents": [
+    "6337ffc334e54ca2faf700414bf49f0d4bd2875a"
+   ],
+   "date": "2026-12-02T23:19:11+09:00",
+   "subject": "fix(btc): restore normal demo risk with a bound incident receipt",
+   "prs": [
+    1450
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "6337ffc334e54ca2faf700414bf49f0d4bd2875a",
+   "parents": [
+    "b4fcdbc9cc31a60c68e8365926d4daf73e42ccd8",
+    "ba2fab1ff823fc864516bca6a2d330f72be59010"
+   ],
+   "date": "2026-12-02T20:20:53+09:00",
+   "subject": "Merge pull request #1449 from dragon1086/fix/btc-finance-cursor-validation",
+   "prs": [
+    1449
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "ba2fab1ff823fc864516bca6a2d330f72be59010",
+   "parents": [
+    "eb626762a04edc7cfdda1ef3b8a292da309bd1ac",
+    "b4fcdbc9cc31a60c68e8365926d4daf73e42ccd8"
+   ],
+   "date": "2026-12-02T20:01:34+09:00",
+   "subject": "Merge remote-tracking branch 'origin/main' into fix/btc-finance-cursor-validation",
+   "prs": [
+    1449
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "b4fcdbc9cc31a60c68e8365926d4daf73e42ccd8",
+   "parents": [
+    "ef583d92ea1154c328b597ed2feb2665eac7a5b2",
+    "f2067932fb6990f9d09dcf673b17a49b3726940d"
+   ],
+   "date": "2026-12-02T19:45:29+09:00",
+   "subject": "Merge pull request #1448 from dragon1086/fix/fallback-model-61sol",
+   "prs": [
+    1448
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "eb626762a04edc7cfdda1ef3b8a292da309bd1ac",
+   "parents": [
+    "ef583d92ea1154c328b597ed2feb2665eac7a5b2"
+   ],
+   "date": "2026-12-02T19:38:52+09:00",
+   "subject": "fix(btc): validate canonical finance cursors directly",
+   "prs": [
+    1449
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "f2067932fb6990f9d09dcf673b17a49b3726940d",
+   "parents": [
+    "3f7ed992cf28d8456990fb1f8dd2917d43bac48b"
+   ],
+   "date": "2026-12-02T19:32:30+09:00",
+   "subject": "test: expect gpt-6.1-sol in the legacy fallback request",
+   "prs": [
+    1448
+   ],
+   "weight": 1,
+   "category": "buy_rules"
+  },
+  {
+   "sha": "3f7ed992cf28d8456990fb1f8dd2917d43bac48b",
+   "parents": [
+    "ef583d92ea1154c328b597ed2feb2665eac7a5b2"
+   ],
+   "date": "2026-12-02T19:26:15+09:00",
+   "subject": "fix: use gpt-6.1-sol for the BUY/SELL fallback model",
+   "prs": [
+    1448
+   ],
+   "weight": 1,
+   "category": "buy_rules"
+  },
+  {
+   "sha": "ef583d92ea1154c328b597ed2feb2665eac7a5b2",
+   "parents": [
+    "832ba4449b62cdfac1c85ae6396b5c06b070a73b",
+    "631fef9ce02dc7df53f79d7a44972fca34ac7c63"
+   ],
+   "date": "2026-12-02T01:26:46+09:00",
+   "subject": "Merge pull request #1447 from dragon1086/feat/btc-approved-conditional-rearm",
+   "prs": [
+    1447
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "631fef9ce02dc7df53f79d7a44972fca34ac7c63",
+   "parents": [
+    "05dab58bfea215e0a34526f20042dd85bce0df94"
+   ],
+   "date": "2026-12-02T01:10:01+09:00",
+   "subject": "test(btc): include rearm receipts in runtime replay verification",
+   "prs": [
+    1447
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "05dab58bfea215e0a34526f20042dd85bce0df94",
+   "parents": [
+    "b0d9629c81c04efb0ff4daa058fe53bfc4b03ee6"
+   ],
+   "date": "2026-12-02T00:56:06+09:00",
+   "subject": "refactor(btc): use fixed rearm queries and a named broker resume path",
+   "prs": [
+    1447
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "b0d9629c81c04efb0ff4daa058fe53bfc4b03ee6",
+   "parents": [
+    "832ba4449b62cdfac1c85ae6396b5c06b070a73b"
+   ],
+   "date": "2026-12-02T00:49:21+09:00",
+   "subject": "feat(btc): resume approved conditional entries after price reset",
+   "prs": [
+    1447
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "832ba4449b62cdfac1c85ae6396b5c06b070a73b",
+   "parents": [
+    "f18295508c844a0b7b4ded82f248adeded5562a8",
+    "7a0be17ac66dc88f1a0a2b703499bc791dbf53d7"
+   ],
+   "date": "2026-12-02T00:24:35+09:00",
+   "subject": "Merge pull request #1446 from dragon1086/fix/btc-conditional-prewrite-outcome",
+   "prs": [
+    1446
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "7a0be17ac66dc88f1a0a2b703499bc791dbf53d7",
+   "parents": [
+    "8ae7b7140a3004b2ecd79d48e5ed53a7676f0939"
+   ],
+   "date": "2026-12-02T00:07:54+09:00",
+   "subject": "test: freeze runner hold event date",
+   "prs": [
+    1446
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "8ae7b7140a3004b2ecd79d48e5ed53a7676f0939",
+   "parents": [
+    "f18295508c844a0b7b4ded82f248adeded5562a8"
+   ],
+   "date": "2026-12-01T23:55:14+09:00",
+   "subject": "fix(btc): distinguish conditional entry prewrite rejection",
+   "prs": [
+    1446
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "f18295508c844a0b7b4ded82f248adeded5562a8",
+   "parents": [
+    "e3feabafa9d013d9bcb6e34019c08464026c9524"
+   ],
+   "date": "2026-11-30T20:05:52+09:00",
+   "subject": "docs: 109차 기록 — 하향식 스크리닝 5년 엔진 이식 불가(MISSING), 11개월 영향 작음",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "e3feabafa9d013d9bcb6e34019c08464026c9524",
+   "parents": [
+    "21a94d8c5d52752267124939c7c977f43153d191"
+   ],
+   "date": "2026-11-30T12:02:06+09:00",
+   "subject": "docs: 106차 기록 — 크기 쏠림 원인은 유니버스, 순위 변형 기각",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "21a94d8c5d52752267124939c7c977f43153d191",
+   "parents": [
+    "ebead4ab9c8d78153f8d6623f9ca70cf24452485"
+   ],
+   "date": "2026-11-30T11:48:15+09:00",
+   "subject": "docs: 105차 기록 — 2026 미국 진단, 실제 후보의 초대형주 쏠림 발견",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "ebead4ab9c8d78153f8d6623f9ca70cf24452485",
+   "parents": [
+    "922a68d8ae511d9e4a9e4572404cf165fbbf3b4b"
+   ],
+   "date": "2026-11-30T11:37:16+09:00",
+   "subject": "docs: 104차 기록 — 쉬는 돈 레인 기각",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "922a68d8ae511d9e4a9e4572404cf165fbbf3b4b",
+   "parents": [
+    "f2de170849c56c99448f32b10125e2353facc14b",
+    "4e7a98615141dd318955b83440893d227820b5a8"
+   ],
+   "date": "2026-11-30T10:57:51+09:00",
+   "subject": "Merge pull request #1445 from dragon1086/fix/btc-pending-plan-handoff",
+   "prs": [
+    1445
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "4e7a98615141dd318955b83440893d227820b5a8",
+   "parents": [
+    "f2de170849c56c99448f32b10125e2353facc14b"
+   ],
+   "date": "2026-11-30T10:41:03+09:00",
+   "subject": "feat: hand off verified BTC pending plan replacements",
+   "prs": [
+    1445
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "f2de170849c56c99448f32b10125e2353facc14b",
+   "parents": [
+    "0c9aadc30a22aaeb0afcc5f795b7b5916b4f9dd9"
+   ],
+   "date": "2026-11-30T09:55:31+09:00",
+   "subject": "docs: 103차 기록 — 미국 구조 진단, 지수 잣대 정정(+70.9), 쉬는 돈 레인 약한 후보",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "0c9aadc30a22aaeb0afcc5f795b7b5916b4f9dd9",
+   "parents": [
+    "f956a1287b293f4f481d8c5ccbeb7bd4623948b3"
+   ],
+   "date": "2026-11-30T01:40:44+09:00",
+   "subject": "docs: 102차 기록 — 101차 남은 측정, 상한 풀기 이득은 NVDA와 무관·수준은 의존",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "f956a1287b293f4f481d8c5ccbeb7bd4623948b3",
+   "parents": [
+    "bf2d003bc1d6f06f323f877399515502bcd3a3b0"
+   ],
+   "date": "2026-11-30T01:27:03+09:00",
+   "subject": "docs: H-1130-core-cap-by-market LIVE 반영 기록 (db-server 11/30)",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "bf2d003bc1d6f06f323f877399515502bcd3a3b0",
+   "parents": [
+    "09ac465d45392d75817ba6de4fb4f6458c4fb2cc",
+    "20481824d57fb58b76b3b2eb1c7a38fbf5a551b5"
+   ],
+   "date": "2026-11-30T00:17:28+09:00",
+   "subject": "Merge pull request #1444 from dragon1086/feat/core-hold-cap-by-market",
+   "prs": [
+    1444
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "20481824d57fb58b76b3b2eb1c7a38fbf5a551b5",
+   "parents": [
+    "bfa858c0fab9ee5fc11cc7fe9d533e5888b2fe30",
+    "09ac465d45392d75817ba6de4fb4f6458c4fb2cc"
+   ],
+   "date": "2026-11-30T00:00:54+09:00",
+   "subject": "Merge remote-tracking branch 'origin/main' into feat/core-hold-cap-by-market",
+   "prs": [
+    1444
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "09ac465d45392d75817ba6de4fb4f6458c4fb2cc",
+   "parents": [
+    "c650d2a831c7e46d5ef4d580d3e0d296f8c422ef",
+    "cd99e7645f9cb499afdd51e524760209abc88659"
+   ],
+   "date": "2026-11-29T23:56:16+09:00",
+   "subject": "Merge pull request #1443 from dragon1086/fix/weekly-report-gaps",
+   "prs": [
+    1443
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "c650d2a831c7e46d5ef4d580d3e0d296f8c422ef",
+   "parents": [
+    "b383f739f722ee654b4ba6492efb40148419c00f",
+    "2fa35acc64eb705c47d8ec8515e196f91da013d7"
+   ],
+   "date": "2026-11-29T23:50:46+09:00",
+   "subject": "Merge pull request #1442 from dragon1086/feat/inverse-us-pool-pad",
+   "prs": [
+    1442
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "bfa858c0fab9ee5fc11cc7fe9d533e5888b2fe30",
+   "parents": [
+    "b383f739f722ee654b4ba6492efb40148419c00f"
+   ],
+   "date": "2026-11-29T23:42:52+09:00",
+   "subject": "feat: per-market core long-term holding cap (CORE_HOLD_CAP_BY_MARKET)",
+   "prs": [
+    1444
+   ],
+   "weight": 1,
+   "category": "sell_hold"
+  },
+  {
+   "sha": "cd99e7645f9cb499afdd51e524760209abc88659",
+   "parents": [
+    "b383f739f722ee654b4ba6492efb40148419c00f"
+   ],
+   "date": "2026-11-29T23:39:36+09:00",
+   "subject": "fix: weekly runner report prices all candidates; no watchdog alert on US early close",
+   "prs": [
+    1443
+   ],
+   "weight": 1,
+   "category": "ops_security"
+  },
+  {
+   "sha": "2fa35acc64eb705c47d8ec8515e196f91da013d7",
+   "parents": [
+    "b383f739f722ee654b4ba6492efb40148419c00f"
+   ],
+   "date": "2026-11-29T23:31:01+09:00",
+   "subject": "feat: US inverse lane - buy limit 10% over the last close, shared pool option (INVERSE_LANE_POOL_US, default off)",
+   "prs": [
+    1442
+   ],
+   "weight": 1,
+   "category": "inverse"
+  },
+  {
+   "sha": "b383f739f722ee654b4ba6492efb40148419c00f",
+   "parents": [
+    "2a9ea0268adc1eeaf3da5437800015f72b082ed6"
+   ],
+   "date": "2026-11-29T23:26:16+09:00",
+   "subject": "docs: 101차 미국 지수 초과 다섯 방안 측정 기록",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "2a9ea0268adc1eeaf3da5437800015f72b082ed6",
+   "parents": [
+    "46e94601c400f7aba71539c3df65aaab4190d004"
+   ],
+   "date": "2026-11-29T18:28:02+09:00",
+   "subject": "docs: H-1128-market-trail 100차 정정 — US 차이는 MSTR 한 건 의존, 효과 0 근처",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "46e94601c400f7aba71539c3df65aaab4190d004",
+   "parents": [
+    "20fcec56891d529417ef49cae98d49ee77bd492c"
+   ],
+   "date": "2026-11-29T18:27:25+09:00",
+   "subject": "docs: 100차 기록 — #1439 미국·오전 휴식 값은 한 건(MSTR) 의존으로 정정",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "20fcec56891d529417ef49cae98d49ee77bd492c",
+   "parents": [
+    "a17bf837db790331b42bd0d04b5c8ee99ae981af"
+   ],
+   "date": "2026-11-29T17:30:14+09:00",
+   "subject": "docs: 97차 매수 지침 변형 AI 재생 짝 비교 기록",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "a17bf837db790331b42bd0d04b5c8ee99ae981af",
+   "parents": [
+    "aa191b1f14e6ac068acb3fafbdb7d99c05a95f67",
+    "d50d3ac2ffc04910571514416d7774dedd42327c"
+   ],
+   "date": "2026-11-29T16:55:07+09:00",
+   "subject": "Merge pull request #1441 from dragon1086/feat/inverse-kr-slot-integration",
+   "prs": [
+    1441
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "d50d3ac2ffc04910571514416d7774dedd42327c",
+   "parents": [
+    "aa191b1f14e6ac068acb3fafbdb7d99c05a95f67"
+   ],
+   "date": "2026-11-29T16:36:01+09:00",
+   "subject": "feat: inverse lane KR shared pool (INVERSE_LANE_POOL_KR, default off) - one stock-account slot per product, only while the account has room",
+   "prs": [
+    1441
+   ],
+   "weight": 1,
+   "category": "inverse"
+  },
+  {
+   "sha": "aa191b1f14e6ac068acb3fafbdb7d99c05a95f67",
+   "parents": [
+    "91d9a1d6ec377217b1e204865d2add592ef36eb4"
+   ],
+   "date": "2026-11-29T13:07:41+09:00",
+   "subject": "docs: H-1128-market-trail 99차 수리 엔진 재측정 — US 효과 소멸",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "91d9a1d6ec377217b1e204865d2add592ef36eb4",
+   "parents": [
+    "434ea441d45d9a7e484326cd78d7717fa5b47919"
+   ],
+   "date": "2026-11-29T13:07:04+09:00",
+   "subject": "docs: 99차 엔진 6건 수리 재측정 기록 (#1439 미국 부호 뒤집힘, 조정장 오전 휴식 손해)",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "434ea441d45d9a7e484326cd78d7717fa5b47919",
+   "parents": [
+    "9790f181f1b56d8f1a85ed18921b311de51e9f7e",
+    "d59cd0bfbeec860d761acd1e0f94b3e62a815646"
+   ],
+   "date": "2026-11-29T03:10:09+09:00",
+   "subject": "Merge pull request #1423 from dragon1086/feat/drk-direction-shadow",
+   "prs": [
+    1423
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "d59cd0bfbeec860d761acd1e0f94b3e62a815646",
+   "parents": [
+    "6cbd4a9d9ae9f20593b40a286d4758060fb361a0",
+    "9790f181f1b56d8f1a85ed18921b311de51e9f7e"
+   ],
+   "date": "2026-11-29T02:50:54+09:00",
+   "subject": "Merge branch 'main' into feat/drk-direction-shadow",
+   "prs": [
+    1423
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "9790f181f1b56d8f1a85ed18921b311de51e9f7e",
+   "parents": [
+    "7b3cc1d6651a356933adaa340d0289a4fbd9fe5d",
+    "d6b0a8163c6b56ccb65ff501c8c2dbb59c6b4010"
+   ],
+   "date": "2026-11-29T02:50:41+09:00",
+   "subject": "Merge pull request #1422 from dragon1086/feat/pulse-dd-unify-ohlc",
+   "prs": [
+    1422
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "d6b0a8163c6b56ccb65ff501c8c2dbb59c6b4010",
+   "parents": [
+    "57462470701e75d7d7fa1c50dc3488398074f5fd",
+    "7b3cc1d6651a356933adaa340d0289a4fbd9fe5d"
+   ],
+   "date": "2026-11-29T02:06:08+09:00",
+   "subject": "Merge branch 'main' into feat/pulse-dd-unify-ohlc",
+   "prs": [
+    1422
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "7b3cc1d6651a356933adaa340d0289a4fbd9fe5d",
+   "parents": [
+    "fcc569423a0e26e52caff20ad6f02e520613454e"
+   ],
+   "date": "2026-11-29T01:46:38+09:00",
+   "subject": "docs: 98차 장기 보유 두 후보 반영 전 검증 기록",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "6cbd4a9d9ae9f20593b40a286d4758060fb361a0",
+   "parents": [
+    "6f5dc87facc30f529da9f6afe2cb51d393d20847"
+   ],
+   "date": "2026-11-29T01:46:14+09:00",
+   "subject": "feat: align Dr. K shadow model with the book's chart examples (pp.322-333)",
+   "prs": [
+    1423
+   ],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "6f5dc87facc30f529da9f6afe2cb51d393d20847",
+   "parents": [
+    "640b87b145348fe141611c8f8747cbfa8f3448a4"
+   ],
+   "date": "2026-11-29T01:37:18+09:00",
+   "subject": "fix: drop unused import and make replay segment runs self-contained (Codacy F401/F821)",
+   "prs": [
+    1423
+   ],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "640b87b145348fe141611c8f8747cbfa8f3448a4",
+   "parents": [
+    "57462470701e75d7d7fa1c50dc3488398074f5fd"
+   ],
+   "date": "2026-11-29T01:37:17+09:00",
+   "subject": "feat: Dr. K market-direction model as an offline shadow baseline (no production reach)",
+   "prs": [
+    1423
+   ],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "57462470701e75d7d7fa1c50dc3488398074f5fd",
+   "parents": [
+    "fcc569423a0e26e52caff20ad6f02e520613454e"
+   ],
+   "date": "2026-11-29T01:36:58+09:00",
+   "subject": "fix: report distribution days from the Market Pulse machine; carry index high/low in DailyBar",
+   "prs": [
+    1422
+   ],
+   "weight": 1,
+   "category": "screening_regime_data"
+  },
+  {
+   "sha": "fcc569423a0e26e52caff20ad6f02e520613454e",
+   "parents": [
+    "5144561b098d17c4dcda0c4f80f371e6981c2cb7"
+   ],
+   "date": "2026-11-28T23:12:42+09:00",
+   "subject": "docs: 94차 매수 지침 AI 재생 선별력 결과 기록",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "5144561b098d17c4dcda0c4f80f371e6981c2cb7",
+   "parents": [
+    "ab4a0251520ad0f3ab37cacbf4788a8bd8c53ba1",
+    "8002f418a2ea03e5795edfdaf96ad6375afb6aa6"
+   ],
+   "date": "2026-11-28T18:57:16+09:00",
+   "subject": "Merge pull request #1440 from dragon1086/fix/btc-renewal-rejection-stage",
+   "prs": [
+    1440
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "8002f418a2ea03e5795edfdaf96ad6375afb6aa6",
+   "parents": [
+    "26c68a24a0b54e691092c89e268133c3fdbc9aef",
+    "ab4a0251520ad0f3ab37cacbf4788a8bd8c53ba1"
+   ],
+   "date": "2026-11-28T18:41:02+09:00",
+   "subject": "Merge remote-tracking branch 'origin/main' into fix/btc-renewal-rejection-stage",
+   "prs": [
+    1440
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "26c68a24a0b54e691092c89e268133c3fdbc9aef",
+   "parents": [
+    "e9587b0ac561ab822aa5edc61e8d1dd3410d4b3f"
+   ],
+   "date": "2026-11-28T18:40:08+09:00",
+   "subject": "fix: retain BTC order renewal rejection stage",
+   "prs": [
+    1440
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "ab4a0251520ad0f3ab37cacbf4788a8bd8c53ba1",
+   "parents": [
+    "f347ecfae4de86228858ce832ecb0f3e3a40e38f"
+   ],
+   "date": "2026-11-28T18:39:35+09:00",
+   "subject": "docs: H-1128-market-trail 96차 상한 엔진 재측정·US 반증 관찰 포인트",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "f347ecfae4de86228858ce832ecb0f3e3a40e38f",
+   "parents": [
+    "e9587b0ac561ab822aa5edc61e8d1dd3410d4b3f"
+   ],
+   "date": "2026-11-28T18:39:05+09:00",
+   "subject": "docs: 96차 — 장기 보유 상한·#1439 반영 엔진 재측정",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "e9587b0ac561ab822aa5edc61e8d1dd3410d4b3f",
+   "parents": [
+    "f0c18ca9dc623e94e6eabb2f6eaacb52cc69ff68"
+   ],
+   "date": "2026-11-28T04:35:41+09:00",
+   "subject": "docs: 95차 — 매도 규칙 재판정, 엔진의 장기 보유 상한 누락",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "f0c18ca9dc623e94e6eabb2f6eaacb52cc69ff68",
+   "parents": [
+    "9cfb6738539de831551631452e66a14cd902c28d",
+    "76cc1fcc7fb5a21bc2ba7ffdc4be4888ee0736f0"
+   ],
+   "date": "2026-11-28T02:39:46+09:00",
+   "subject": "Merge pull request #1439 from dragon1086/feat/sell-trail-market-bands",
+   "prs": [
+    1439
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "76cc1fcc7fb5a21bc2ba7ffdc4be4888ee0736f0",
+   "parents": [
+    "5440d2ce6f4064869c54a3e7fa420e70ecc2cfb7"
+   ],
+   "date": "2026-11-28T02:17:39+09:00",
+   "subject": "docs: register H-1128-market-trail (flags, hypothesis, lesson)",
+   "prs": [
+    1439
+   ],
+   "weight": 1,
+   "category": "sell_hold"
+  },
+  {
+   "sha": "5440d2ce6f4064869c54a3e7fa420e70ecc2cfb7",
+   "parents": [
+    "9cfb6738539de831551631452e66a14cd902c28d"
+   ],
+   "date": "2026-11-28T02:17:26+09:00",
+   "subject": "feat(sell): market-specific trail widths and KR intraday-high peak behind switches",
+   "prs": [
+    1439
+   ],
+   "weight": 1,
+   "category": "sell_hold"
+  },
+  {
+   "sha": "9cfb6738539de831551631452e66a14cd902c28d",
+   "parents": [
+    "486b99dc1b03a4d195344a282871cb15fb2cafe0",
+    "15a4f523d605eff4de36f57f3fc1f6a52ab9e889"
+   ],
+   "date": "2026-11-28T01:10:43+09:00",
+   "subject": "Merge pull request #1438 from dragon1086/fix/evaluate-user-price-lines",
+   "prs": [
+    1438
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "15a4f523d605eff4de36f57f3fc1f6a52ab9e889",
+   "parents": [
+    "0a1b17babedd4941d4c9582a88bd5e1d4f54a83f",
+    "486b99dc1b03a4d195344a282871cb15fb2cafe0"
+   ],
+   "date": "2026-11-28T00:54:12+09:00",
+   "subject": "Merge remote-tracking branch 'origin/main' into fix/evaluate-user-price-lines",
+   "prs": [
+    1438
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "486b99dc1b03a4d195344a282871cb15fb2cafe0",
+   "parents": [
+    "36bd72e731b43381c9ad014144cd65859a6b4de5",
+    "4b7933e4d0dd666a9b4a398db3570b5b52a21a91"
+   ],
+   "date": "2026-11-28T00:46:39+09:00",
+   "subject": "Merge pull request #1437 from dragon1086/fix/kr-settled-close-jobs",
+   "prs": [
+    1437
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "36bd72e731b43381c9ad014144cd65859a6b4de5",
+   "parents": [
+    "7d01b67819f5058c1e87b478ddba36cbd18a2048"
+   ],
+   "date": "2026-11-28T00:40:47+09:00",
+   "subject": "docs: 93차 — 실제 후보 엔진의 칸 점유와 한국 재진입 실제 가격대 재생",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "7d01b67819f5058c1e87b478ddba36cbd18a2048",
+   "parents": [
+    "89058fcc81925bf92b7b531cd9a3780893f054e5",
+    "7a6f969ecebb94510dfb5903bb9a84e0b2ceb85d"
+   ],
+   "date": "2026-11-28T00:40:29+09:00",
+   "subject": "Merge pull request #1436 from dragon1086/refactor/btc-loop-boundary-20261128",
+   "prs": [
+    1436
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "0a1b17babedd4941d4c9582a88bd5e1d4f54a83f",
+   "parents": [
+    "89058fcc81925bf92b7b531cd9a3780893f054e5"
+   ],
+   "date": "2026-11-28T00:34:20+09:00",
+   "subject": "fix(bot): give /evaluate holders a stop price and a protection line in plain terms",
+   "prs": [
+    1438
+   ],
+   "weight": 1,
+   "category": "messages_dashboard"
+  },
+  {
+   "sha": "4b7933e4d0dd666a9b4a398db3570b5b52a21a91",
+   "parents": [
+    "89058fcc81925bf92b7b531cd9a3780893f054e5"
+   ],
+   "date": "2026-11-28T00:28:53+09:00",
+   "subject": "fix: KR after-close jobs wait for KIS settled daily bars",
+   "prs": [
+    1437
+   ],
+   "weight": 1,
+   "category": "screening_regime_data"
+  },
+  {
+   "sha": "7a6f969ecebb94510dfb5903bb9a84e0b2ceb85d",
+   "parents": [
+    "89058fcc81925bf92b7b531cd9a3780893f054e5"
+   ],
+   "date": "2026-11-28T00:21:34+09:00",
+   "subject": "refactor: share BTC protection cycle with replay",
+   "prs": [
+    1436
+   ],
+   "weight": 1,
+   "category": "btc"
+  },
+  {
+   "sha": "89058fcc81925bf92b7b531cd9a3780893f054e5",
+   "parents": [
+    "77efb510f5cb84734764dcf8ff95480e78467188",
+    "89809608612103562574addc9b36afb098027b7d"
+   ],
+   "date": "2026-11-27T17:03:39+09:00",
+   "subject": "Merge pull request #1434 from dragon1086/feat/evaluate-align-core-logic",
+   "prs": [
+    1434
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "89809608612103562574addc9b36afb098027b7d",
+   "parents": [
+    "1eede988b90653f9b38cd3d0b17400f45c68f5c9",
+    "77efb510f5cb84734764dcf8ff95480e78467188"
+   ],
+   "date": "2026-11-27T16:47:26+09:00",
+   "subject": "Merge remote-tracking branch 'origin/main' into feat/evaluate-align-core-logic",
+   "prs": [
+    1434
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "77efb510f5cb84734764dcf8ff95480e78467188",
+   "parents": [
+    "065c98970e973c12adc4aa5d046a28e89aa33da5",
+    "eeacdfc149428d668458dadb890c3f7c2b398ac2"
+   ],
+   "date": "2026-11-27T16:47:21+09:00",
+   "subject": "Merge pull request #1435 from dragon1086/test/us-flow-fallback-nyse-sessions",
+   "prs": [
+    1435
+   ],
+   "weight": 1,
+   "category": "merge"
+  },
+  {
+   "sha": "eeacdfc149428d668458dadb890c3f7c2b398ac2",
+   "parents": [
+    "065c98970e973c12adc4aa5d046a28e89aa33da5"
+   ],
+   "date": "2026-11-27T16:28:45+09:00",
+   "subject": "test: build the US dated flow-fallback fixture from NYSE sessions",
+   "prs": [
+    1435
+   ],
+   "weight": 1,
+   "category": "screening_regime_data"
+  },
+  {
+   "sha": "065c98970e973c12adc4aa5d046a28e89aa33da5",
+   "parents": [
+    "491dac5be2afd73d05ac2e8b5335508262059c61"
+   ],
+   "date": "2026-11-27T16:11:27+09:00",
+   "subject": "docs: 92차 정정 — 실제 보유 수는 당시 기능 기준으로 읽는다",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  },
+  {
+   "sha": "1eede988b90653f9b38cd3d0b17400f45c68f5c9",
+   "parents": [
+    "491dac5be2afd73d05ac2e8b5335508262059c61"
+   ],
+   "date": "2026-11-27T16:09:22+09:00",
+   "subject": "feat(bot): ground /evaluate and /us_evaluate in the trading loop's regime, trend and thresholds",
+   "prs": [
+    1434
+   ],
+   "weight": 1,
+   "category": "messages_dashboard"
+  },
+  {
+   "sha": "491dac5be2afd73d05ac2e8b5335508262059c61",
+   "parents": [
+    "88111caf9b363aa58759d81fed3a2ed7efb54781"
+   ],
+   "date": "2026-11-27T13:27:33+09:00",
+   "subject": "docs: research lessons — holding swap and slot-shortage alternatives, real account rarely full (round 92)",
+   "prs": [],
+   "weight": 1,
+   "category": "harness_research"
+  }
+ ],
+ "prs": [
+  {
+   "additions": 6,
+   "baseRefName": "main",
+   "changedFiles": 1,
+   "deletions": 2,
+   "headRefName": "test/us-flow-fallback-nyse-sessions",
+   "mergeCommit": {
+    "oid": "77efb510f5cb84734764dcf8ff95480e78467188"
+   },
+   "mergedAt": "2026-11-27T07:47:22Z",
+   "number": 1435,
+   "state": "MERGED",
+   "title": "test: US 과거 수급 대체 테스트를 NYSE 거래일로 생성",
+   "category": "screening_regime_data"
+  },
+  {
+   "additions": 340,
+   "baseRefName": "main",
+   "changedFiles": 4,
+   "deletions": 49,
+   "headRefName": "feat/evaluate-align-core-logic",
+   "mergeCommit": {
+    "oid": "89058fcc81925bf92b7b531cd9a3780893f054e5"
+   },
+   "mergedAt": "2026-11-27T08:03:39Z",
+   "number": 1434,
+   "state": "MERGED",
+   "title": "feat(bot): /evaluate가 본 매매 로직의 국면·추세·기준으로 판단",
+   "category": "messages_dashboard"
+  },
+  {
+   "additions": 100,
+   "baseRefName": "main",
+   "changedFiles": 5,
+   "deletions": 33,
+   "headRefName": "refactor/btc-loop-boundary-20261128",
+   "mergeCommit": {
+    "oid": "7d01b67819f5058c1e87b478ddba36cbd18a2048"
+   },
+   "mergedAt": "2026-11-27T15:40:29Z",
+   "number": 1436,
+   "state": "MERGED",
+   "title": "refactor: share BTC protection cycle with replay",
+   "category": "btc"
+  },
+  {
+   "additions": 5,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 4,
+   "headRefName": "fix/kr-settled-close-jobs",
+   "mergeCommit": {
+    "oid": "486b99dc1b03a4d195344a282871cb15fb2cafe0"
+   },
+   "mergedAt": "2026-11-27T15:46:40Z",
+   "number": 1437,
+   "state": "MERGED",
+   "title": "fix: KR after-close jobs wait for KIS settled daily bars",
+   "category": "screening_regime_data"
+  },
+  {
+   "additions": 32,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 5,
+   "headRefName": "fix/evaluate-user-price-lines",
+   "mergeCommit": {
+    "oid": "9cfb6738539de831551631452e66a14cd902c28d"
+   },
+   "mergedAt": "2026-11-27T16:10:43Z",
+   "number": 1438,
+   "state": "MERGED",
+   "title": "fix(bot): give /evaluate holders a stop price and a protection line in plain terms",
+   "category": "messages_dashboard"
+  },
+  {
+   "additions": 150,
+   "baseRefName": "main",
+   "changedFiles": 15,
+   "deletions": 27,
+   "headRefName": "feat/sell-trail-market-bands",
+   "mergeCommit": {
+    "oid": "f0c18ca9dc623e94e6eabb2f6eaacb52cc69ff68"
+   },
+   "mergedAt": "2026-11-27T17:39:47Z",
+   "number": 1439,
+   "state": "MERGED",
+   "title": "feat(sell): market-specific trail widths and KR intraday-high peak (switches)",
+   "category": "sell_hold"
+  },
+  {
+   "additions": 51,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 4,
+   "headRefName": "fix/btc-renewal-rejection-stage",
+   "mergeCommit": {
+    "oid": "5144561b098d17c4dcda0c4f80f371e6981c2cb7"
+   },
+   "mergedAt": "2026-11-28T09:57:16Z",
+   "number": 1440,
+   "state": "MERGED",
+   "title": "fix: retain BTC order renewal rejection stage",
+   "category": "btc"
+  },
+  {
+   "additions": 219,
+   "baseRefName": "main",
+   "changedFiles": 7,
+   "deletions": 276,
+   "headRefName": "feat/pulse-dd-unify-ohlc",
+   "mergeCommit": {
+    "oid": "9790f181f1b56d8f1a85ed18921b311de51e9f7e"
+   },
+   "mergedAt": "2026-11-28T17:50:41Z",
+   "number": 1422,
+   "state": "MERGED",
+   "title": "fix: unify report distribution days with the Market Pulse gate value; add index high/low to DailyBar",
+   "category": "screening_regime_data"
+  },
+  {
+   "additions": 1522,
+   "baseRefName": "main",
+   "changedFiles": 4,
+   "deletions": 0,
+   "headRefName": "feat/drk-direction-shadow",
+   "mergeCommit": {
+    "oid": "434ea441d45d9a7e484326cd78d7717fa5b47919"
+   },
+   "mergedAt": "2026-11-28T18:10:09Z",
+   "number": 1423,
+   "state": "MERGED",
+   "title": "feat: Dr. K market-direction model as an offline shadow baseline (no production reach)",
+   "category": "harness_research"
+  },
+  {
+   "additions": 107,
+   "baseRefName": "main",
+   "changedFiles": 11,
+   "deletions": 6,
+   "headRefName": "feat/inverse-kr-slot-integration",
+   "mergeCommit": {
+    "oid": "a17bf837db790331b42bd0d04b5c8ee99ae981af"
+   },
+   "mergedAt": "2026-11-29T07:55:08Z",
+   "number": 1441,
+   "state": "MERGED",
+   "title": "feat: 인버스 레인 한국 칸 통합 (INVERSE_LANE_POOL_KR, 기본 꺼짐)",
+   "category": "inverse"
+  },
+  {
+   "additions": 63,
+   "baseRefName": "main",
+   "changedFiles": 8,
+   "deletions": 7,
+   "headRefName": "feat/inverse-us-pool-pad",
+   "mergeCommit": {
+    "oid": "c650d2a831c7e46d5ef4d580d3e0d296f8c422ef"
+   },
+   "mergedAt": "2026-11-29T14:50:46Z",
+   "number": 1442,
+   "state": "MERGED",
+   "title": "feat: 미국 인버스 지정가 여유 +10% · 칸 통합 옵션 (INVERSE_LANE_POOL_US, 기본 꺼짐)",
+   "category": "inverse"
+  },
+  {
+   "additions": 24,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 2,
+   "headRefName": "fix/weekly-report-gaps",
+   "mergeCommit": {
+    "oid": "09ac465d45392d75817ba6de4fb4f6458c4fb2cc"
+   },
+   "mergedAt": "2026-11-29T14:56:17Z",
+   "number": 1443,
+   "state": "MERGED",
+   "title": "fix: weekly runner report prices all candidates; no watchdog alert on US early close",
+   "category": "ops_security"
+  },
+  {
+   "additions": 66,
+   "baseRefName": "main",
+   "changedFiles": 5,
+   "deletions": 5,
+   "headRefName": "feat/core-hold-cap-by-market",
+   "mergeCommit": {
+    "oid": "bf2d003bc1d6f06f323f877399515502bcd3a3b0"
+   },
+   "mergedAt": "2026-11-29T15:17:29Z",
+   "number": 1444,
+   "state": "MERGED",
+   "title": "feat: 시장별 장기 보유 상한 스위치 (CORE_HOLD_CAP_BY_MARKET, 기본 변화 없음)",
+   "category": "sell_hold"
+  },
+  {
+   "additions": 303,
+   "baseRefName": "main",
+   "changedFiles": 4,
+   "deletions": 8,
+   "headRefName": "fix/btc-pending-plan-handoff",
+   "mergeCommit": {
+    "oid": "922a68d8ae511d9e4a9e4572404cf165fbbf3b4b"
+   },
+   "mergedAt": "2026-11-30T01:57:52Z",
+   "number": 1445,
+   "state": "MERGED",
+   "title": "Hand off verified BTC pending plan replacements",
+   "category": "btc"
+  },
+  {
+   "additions": 63,
+   "baseRefName": "main",
+   "changedFiles": 6,
+   "deletions": 1,
+   "headRefName": "fix/btc-conditional-prewrite-outcome",
+   "mergeCommit": {
+    "oid": "832ba4449b62cdfac1c85ae6396b5c06b070a73b"
+   },
+   "mergedAt": "2026-12-01T15:24:36Z",
+   "number": 1446,
+   "state": "MERGED",
+   "title": "fix(btc): distinguish conditional entry prewrite rejection",
+   "category": "btc"
+  },
+  {
+   "additions": 470,
+   "baseRefName": "main",
+   "changedFiles": 10,
+   "deletions": 6,
+   "headRefName": "feat/btc-approved-conditional-rearm",
+   "mergeCommit": {
+    "oid": "ef583d92ea1154c328b597ed2feb2665eac7a5b2"
+   },
+   "mergedAt": "2026-12-01T16:26:46Z",
+   "number": 1447,
+   "state": "MERGED",
+   "title": "feat(btc): resume approved conditional entries after price reset",
+   "category": "btc"
+  },
+  {
+   "additions": 7,
+   "baseRefName": "main",
+   "changedFiles": 5,
+   "deletions": 7,
+   "headRefName": "fix/fallback-model-61sol",
+   "mergeCommit": {
+    "oid": "b4fcdbc9cc31a60c68e8365926d4daf73e42ccd8"
+   },
+   "mergedAt": "2026-12-02T10:45:29Z",
+   "number": 1448,
+   "state": "MERGED",
+   "title": "fix: BUY/SELL 예비 모델을 gpt-6.1-sol로",
+   "category": "buy_rules"
+  },
+  {
+   "additions": 70,
+   "baseRefName": "main",
+   "changedFiles": 4,
+   "deletions": 12,
+   "headRefName": "fix/btc-finance-cursor-validation",
+   "mergeCommit": {
+    "oid": "6337ffc334e54ca2faf700414bf49f0d4bd2875a"
+   },
+   "mergedAt": "2026-12-02T11:20:54Z",
+   "number": 1449,
+   "state": "MERGED",
+   "title": "fix(btc): validate canonical finance cursors directly",
+   "category": "btc"
+  },
+  {
+   "additions": 213,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 31,
+   "headRefName": "fix/btc-audited-normal-resume",
+   "mergeCommit": {
+    "oid": "373b448f40adace254c34bcd45c7eabc048416aa"
+   },
+   "mergedAt": "2026-12-02T14:38:12Z",
+   "number": 1450,
+   "state": "MERGED",
+   "title": "fix(btc): restore normal demo risk with a bound incident receipt",
+   "category": "btc"
+  },
+  {
+   "additions": 153,
+   "baseRefName": "main",
+   "changedFiles": 8,
+   "deletions": 23,
+   "headRefName": "feat/bull-extended-breakout-target",
+   "mergeCommit": {
+    "oid": "0aebb56b593e24e570832dc181628d7575fff144"
+   },
+   "mergedAt": "2026-12-02T17:04:54Z",
+   "number": 1451,
+   "state": "MERGED",
+   "title": "feat: bull-regime 2a target without the chase limit, half first size on that path",
+   "category": "buy_rules"
+  },
+  {
+   "additions": 450,
+   "baseRefName": "main",
+   "changedFiles": 7,
+   "deletions": 11,
+   "headRefName": "feat/us-bull-add-rail",
+   "mergeCommit": {
+    "oid": "ace8c26c3286d408ac88793a9a429d6a67dc194d"
+   },
+   "mergedAt": "2026-12-03T02:03:54Z",
+   "number": 1452,
+   "state": "MERGED",
+   "title": "feat: US bull add rail next to the AI add plans",
+   "category": "micro_split"
+  },
+  {
+   "additions": 404,
+   "baseRefName": "main",
+   "changedFiles": 11,
+   "deletions": 1,
+   "headRefName": "feat/sideways-from-bull-first-buy-gate",
+   "mergeCommit": {
+    "oid": "1c53e19718a3f07d6b45174313828e40eb614ee8"
+   },
+   "mergedAt": "2026-12-03T02:38:15Z",
+   "number": 1453,
+   "state": "MERGED",
+   "title": "feat: pause regular first buys while sideways follows a bull run (KR/US)",
+   "category": "buy_rules"
+  },
+  {
+   "additions": 93,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 4,
+   "headRefName": "feat/us-first-buy-half-size",
+   "mergeCommit": {
+    "oid": "d9c259c5044d79917d8542b002998202a7b2a7d7"
+   },
+   "mergedAt": "2026-12-03T03:02:05Z",
+   "number": 1454,
+   "state": "MERGED",
+   "title": "feat: US regular first buy starts at half size",
+   "category": "buy_rules"
+  },
+  {
+   "additions": 9,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 2,
+   "headRefName": "feat/trading-model-gpt62-sol",
+   "mergeCommit": {
+    "oid": "3ab61d331607904e7d6505eaf2e172ff2cdf7582"
+   },
+   "mergedAt": "2026-12-03T09:19:30Z",
+   "number": 1455,
+   "state": "MERGED",
+   "title": "feat: allow gpt-6.2-sol for BUY/SELL Codex decisions",
+   "category": "buy_rules"
+  },
+  {
+   "additions": 25,
+   "baseRefName": "main",
+   "changedFiles": 2,
+   "deletions": 0,
+   "headRefName": "fix/kr-fill-chaser-after-close",
+   "mergeCommit": {
+    "oid": "3ba4123df57fa92807952cb67b363efcb2e52dee"
+   },
+   "mergedAt": "2026-12-03T09:24:59Z",
+   "number": 1456,
+   "state": "MERGED",
+   "title": "fix: KR fill chaser skips outside the regular session",
+   "category": "ops_security"
+  },
+  {
+   "additions": 143,
+   "baseRefName": "main",
+   "changedFiles": 5,
+   "deletions": 5,
+   "headRefName": "fix/btc-opposed-confirmed-entry",
+   "mergeCommit": {
+    "oid": "501aa0a2a284997700013d4274cccaaa5595e574"
+   },
+   "mergedAt": "2026-12-04T03:03:26Z",
+   "number": 1457,
+   "state": "MERGED",
+   "title": "Guard BTC demo entries against confirmed opposing moves",
+   "category": "btc"
+  },
+  {
+   "additions": 284,
+   "baseRefName": "main",
+   "changedFiles": 5,
+   "deletions": 8,
+   "headRefName": "feat/btc-pre-target-profit-protection",
+   "mergeCommit": {
+    "oid": "59719129f20414694aefb81929c9faa1befc0089"
+   },
+   "mergedAt": "2026-12-04T04:24:10Z",
+   "number": 1459,
+   "state": "MERGED",
+   "title": "Protect favorable BTC demo positions before the first target",
+   "category": "btc"
+  },
+  {
+   "additions": 13,
+   "baseRefName": "main",
+   "changedFiles": 1,
+   "deletions": 2,
+   "headRefName": "test/engine-contract-sector-cap",
+   "mergeCommit": {
+    "oid": "868ebf12033a754cdc2b24be12af100f8164624c"
+   },
+   "mergedAt": "2026-12-04T09:52:35Z",
+   "number": 1460,
+   "state": "MERGED",
+   "title": "test: pin the sector cap mirrored by the research engine",
+   "category": "harness_research"
+  },
+  {
+   "additions": 26,
+   "baseRefName": "main",
+   "changedFiles": 6,
+   "deletions": 1,
+   "headRefName": "docs/harness-screening-buy-pair",
+   "mergeCommit": {
+    "oid": "6222603543fb19475ee1e1a11643a55e59605c12"
+   },
+   "mergedAt": "2026-12-04T17:03:46Z",
+   "number": 1462,
+   "state": "MERGED",
+   "title": "docs: pair screening with BUY and keep the research engine a twin",
+   "category": "harness_research"
+  },
+  {
+   "additions": 27,
+   "baseRefName": "main",
+   "changedFiles": 8,
+   "deletions": 18,
+   "headRefName": "fix/buy-prompt-hygiene",
+   "mergeCommit": {
+    "oid": "84d1ad224bfbe4a4e7f019661f74f8d4b511204c"
+   },
+   "mergedAt": "2026-12-05T11:34:01Z",
+   "number": 1463,
+   "state": "MERGED",
+   "title": "fix: remove the always-unknown rank line and the sector-leader momentum contradiction from the BUY prompt",
+   "category": "buy_rules"
+  },
+  {
+   "additions": 39,
+   "baseRefName": "main",
+   "changedFiles": 12,
+   "deletions": 60,
+   "headRefName": "feat/remove-contrarian-trigger",
+   "mergeCommit": {
+    "oid": "a94f7a195fa620abfe83546fb0049566809fa957"
+   },
+   "mergedAt": "2026-12-05T11:59:02Z",
+   "number": 1465,
+   "state": "MERGED",
+   "title": "feat: stop calling the Contrarian Value trigger (KR/US screening + BUY prompt)",
+   "category": "screening_regime_data"
+  },
+  {
+   "additions": 161,
+   "baseRefName": "main",
+   "changedFiles": 2,
+   "deletions": 3,
+   "headRefName": "fix/btc-protect-residual-race",
+   "mergeCommit": {
+    "oid": "0f5b33eb4de7e9c4dfe2ae84d23e682687711d05"
+   },
+   "mergedAt": "2026-12-05T14:18:02Z",
+   "number": 1467,
+   "state": "MERGED",
+   "title": "Reconcile BTC emergency residual exits",
+   "category": "btc"
+  },
+  {
+   "additions": 196,
+   "baseRefName": "main",
+   "changedFiles": 9,
+   "deletions": 10,
+   "headRefName": "feat/btc-prepared-entry-reaction-room",
+   "mergeCommit": {
+    "oid": "ec53f03ee3bc445d1aae2c4cf7ef060912fb40be"
+   },
+   "mergedAt": "2026-12-06T04:59:01Z",
+   "number": 1469,
+   "state": "MERGED",
+   "title": "Show confirmed reaction room in BTC demo entry drafts",
+   "category": "btc"
+  },
+  {
+   "additions": 453,
+   "baseRefName": "main",
+   "changedFiles": 4,
+   "deletions": 0,
+   "headRefName": "feat/orderbook-snapshot-recorder",
+   "mergeCommit": {
+    "oid": "963a49d9e741ebf299b88958abee3d8504e6bfe8"
+   },
+   "mergedAt": "2026-12-06T05:47:05Z",
+   "number": 1470,
+   "state": "MERGED",
+   "title": "feat: 호가 스냅샷 기록기 (조회·저장 전용)",
+   "category": "observability"
+  },
+  {
+   "additions": 833,
+   "baseRefName": "main",
+   "changedFiles": 4,
+   "deletions": 0,
+   "headRefName": "feat/virtual-capacity-ledger",
+   "mergeCommit": {
+    "oid": "87786e151b035e3b1377926c25cddb0b7337095c"
+   },
+   "mergedAt": "2026-12-06T06:24:28Z",
+   "number": 1471,
+   "state": "MERGED",
+   "title": "feat: 가상 대형 계좌 장부 도구 (가상 체결 기록, 매매 경로 변경 없음)",
+   "category": "observability"
+  },
+  {
+   "additions": 574,
+   "baseRefName": "main",
+   "changedFiles": 7,
+   "deletions": 40,
+   "headRefName": "feat/sell-fill-reconciled",
+   "mergeCommit": {
+    "oid": "1fed57ff61e392e95fa236a06dbe27eba459b87f"
+   },
+   "mergedAt": "2026-12-06T06:53:05Z",
+   "number": 1472,
+   "state": "MERGED",
+   "title": "feat: 매도 체결 확정 기록 (exit.fill_reconciled)",
+   "category": "observability"
+  },
+  {
+   "additions": 970,
+   "baseRefName": "main",
+   "changedFiles": 19,
+   "deletions": 14,
+   "headRefName": "feat/deceptive-bull-first-buy-gate",
+   "mergeCommit": {
+    "oid": "856fccf154a6dd4813b9a437575487bfc88c2b3b"
+   },
+   "mergedAt": "2026-12-06T07:37:55Z",
+   "number": 1473,
+   "state": "MERGED",
+   "title": "feat: 속기 쉬운 강세에서 정규 첫 매수 쉼 (한국 좁은 강세·미국 늦은 강세)",
+   "category": "buy_rules"
+  },
+  {
+   "additions": 558,
+   "baseRefName": "main",
+   "changedFiles": 14,
+   "deletions": 31,
+   "headRefName": "feat/leader-first-buy-size",
+   "mergeCommit": {
+    "oid": "92bf453ac1b7391abf9a350814143cadaf52d90f"
+   },
+   "mergedAt": "2026-12-06T12:44:10Z",
+   "number": 1474,
+   "state": "MERGED",
+   "title": "feat: 코스피 시가총액 1~2위 종목의 정규 첫 매수 2배 (KR, 종목 상한 2칸)",
+   "category": "buy_rules"
+  },
+  {
+   "additions": 409,
+   "baseRefName": "main",
+   "changedFiles": 10,
+   "deletions": 9,
+   "headRefName": "feat/us-long-bear-first-buy-half",
+   "mergeCommit": {
+    "oid": "0943a6eb6d8a85e9697658d042b31a62a7016931"
+   },
+   "mergedAt": "2026-12-06T13:26:14Z",
+   "number": 1475,
+   "state": "MERGED",
+   "title": "feat: 미국 긴 약세장 보험 — 내려가는 200일선 아래에서는 정규 첫 매수 절반",
+   "category": "buy_rules"
+  },
+  {
+   "additions": 520,
+   "baseRefName": "main",
+   "changedFiles": 16,
+   "deletions": 43,
+   "headRefName": "feat/kr-reentry-nh52",
+   "mergeCommit": {
+    "oid": "d49aff5008519c4e07dd13309740ce88da7bf219"
+   },
+   "mergedAt": "2026-12-07T01:46:42Z",
+   "number": 1476,
+   "state": "MERGED",
+   "title": "feat(reentry): 한국 손절 종목 재진입 신호를 52주 신고가 첫날로 교체 (NH52, 사용자 승인 LIVE)",
+   "category": "reentry"
+  },
+  {
+   "additions": 77,
+   "baseRefName": "main",
+   "changedFiles": 4,
+   "deletions": 14,
+   "headRefName": "fix/value-to-cap-ratio-ranking",
+   "mergeCommit": {
+    "oid": "846c90371c7aeb4e096639d77f35479af6e3fe25"
+   },
+   "mergedAt": "2026-12-09T03:25:26Z",
+   "number": 1480,
+   "state": "MERGED",
+   "title": "fix: rank the value-to-cap trigger by ratio and drop down days",
+   "category": "screening_regime_data"
+  },
+  {
+   "additions": 192,
+   "baseRefName": "main",
+   "changedFiles": 9,
+   "deletions": 6,
+   "headRefName": "feat/us-bear-rally-first-buy-rest",
+   "mergeCommit": {
+    "oid": "fd4bb4abf93f510396ea2ca82777a94961efc29d"
+   },
+   "mergedAt": "2026-12-09T03:46:11Z",
+   "number": 1479,
+   "state": "MERGED",
+   "title": "feat: rest US regular first buys in a bull-labelled session while the S&P 500 200-session average falls",
+   "category": "buy_rules"
+  },
+  {
+   "additions": 691,
+   "baseRefName": "main",
+   "changedFiles": 13,
+   "deletions": 12,
+   "headRefName": "feat/etf-report",
+   "mergeCommit": {
+    "oid": "b5edc1c81ecad6f11edf5b611a5a046ce4763922"
+   },
+   "mergedAt": "2026-12-09T09:19:33Z",
+   "number": 1481,
+   "state": "MERGED",
+   "title": "feat: ETF/ETN reports for /report and /us_report",
+   "category": "etf_bot"
+  },
+  {
+   "additions": 453,
+   "baseRefName": "main",
+   "changedFiles": 5,
+   "deletions": 147,
+   "headRefName": "feat/etf-report-house-style",
+   "mergeCommit": {
+    "oid": "fbe0d997700d5f00a1e48209f7da07d2bc2e9cbf"
+   },
+   "mergedAt": "2026-12-09T10:01:33Z",
+   "number": 1482,
+   "state": "MERGED",
+   "title": "feat: build ETF reports with the company report's writers and layout",
+   "category": "etf_bot"
+  },
+  {
+   "additions": 328,
+   "baseRefName": "main",
+   "changedFiles": 14,
+   "deletions": 49,
+   "headRefName": "feat/us-nh52-reentry-add",
+   "mergeCommit": {
+    "oid": "707319378bfe8ae719a9cfbf248966622bda61c8"
+   },
+   "mergedAt": "2026-12-09T11:26:12Z",
+   "number": 1483,
+   "state": "MERGED",
+   "title": "feat(reentry): US stop exits add a 52-week new-high re-entry next to MA20R",
+   "category": "reentry"
+  },
+  {
+   "additions": 1058,
+   "baseRefName": "main",
+   "changedFiles": 10,
+   "deletions": 10,
+   "headRefName": "feat/etf-bot-command",
+   "mergeCommit": {
+    "oid": "d1f909bc05f12ba3af592980e484d66250bc5f58"
+   },
+   "mergedAt": "2026-12-09T12:49:38Z",
+   "number": 1484,
+   "state": "MERGED",
+   "title": "feat: /etf Telegram assistant for Korean and US ETFs",
+   "category": "etf_bot"
+  },
+  {
+   "additions": 6,
+   "baseRefName": "main",
+   "changedFiles": 1,
+   "deletions": 5,
+   "headRefName": "fix/etf-holdings-coverage-note",
+   "mergeCommit": {
+    "oid": "742eed67484016e1edecd53176e809c256821a74"
+   },
+   "mergedAt": "2026-12-09T13:18:30Z",
+   "number": 1485,
+   "state": "MERGED",
+   "title": "fix: state which Korean ETFs have no holdings data in /etf",
+   "category": "etf_bot"
+  },
+  {
+   "additions": 32,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 6,
+   "headRefName": "fix/sec-nport-html-index",
+   "mergeCommit": {
+    "oid": "a45f245b8fb35ccb30687d76b129caafbac96a8b"
+   },
+   "mergedAt": "2026-12-09T14:35:37Z",
+   "number": 1486,
+   "state": "MERGED",
+   "title": "fix: read the latest N-PORT from the SEC HTML filing list",
+   "category": "etf_bot"
+  },
+  {
+   "additions": 79,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 7,
+   "headRefName": "feat/etf-answer-tone-index-proxy",
+   "mergeCommit": {
+    "oid": "99486b01a46151e04584ff4bc4134716d20f6812"
+   },
+   "mergedAt": "2026-12-09T15:10:37Z",
+   "number": 1487,
+   "state": "MERGED",
+   "title": "feat: /etf answers lead with facts; same-index US holdings as reference",
+   "category": "etf_bot"
+  },
+  {
+   "additions": 56,
+   "baseRefName": "main",
+   "changedFiles": 4,
+   "deletions": 12,
+   "headRefName": "fix/nport-large-funds",
+   "mergeCommit": {
+    "oid": "d8a9eb1b418b8ebac7d063e71b9bd9cf262a0f1f"
+   },
+   "mergedAt": "2026-12-09T15:29:28Z",
+   "number": 1488,
+   "state": "MERGED",
+   "title": "fix: read large N-PORT filings; stop the SEC roll only on a refusal",
+   "category": "etf_bot"
+  },
+  {
+   "additions": 28,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 2,
+   "headRefName": "fix/nport-transient-retry",
+   "mergeCommit": {
+    "oid": "96584a701d31130edc0a607b7e019141e5bc9dce"
+   },
+   "mergedAt": "2026-12-09T16:27:46Z",
+   "number": 1489,
+   "state": "MERGED",
+   "title": "fix: keep full holdings of US theme funds; retry transient SEC errors",
+   "category": "etf_bot"
+  },
+  {
+   "additions": 98,
+   "baseRefName": "main",
+   "changedFiles": 7,
+   "deletions": 5,
+   "headRefName": "docs/research-tool-boundary",
+   "mergeCommit": {
+    "oid": "9d785714d20ee9e26b6fad8e20df02136ec93d56"
+   },
+   "mergedAt": "2026-12-10T10:26:36Z",
+   "number": 1491,
+   "state": "MERGED",
+   "title": "docs: research tool boundary — main-engine verdicts, simplified engines in sync",
+   "category": "harness_research"
+  },
+  {
+   "additions": 36,
+   "baseRefName": "main",
+   "changedFiles": 2,
+   "deletions": 0,
+   "headRefName": "fix/btc-conditional-expiry-guidance",
+   "mergeCommit": {
+    "oid": "dd509dbc7967b14b366d162324aaa4af1b1ea12c"
+   },
+   "mergedAt": "2026-12-10T11:47:19Z",
+   "number": 1490,
+   "state": "MERGED",
+   "title": "Align BTC conditional entry expiry guidance",
+   "category": "btc"
+  },
+  {
+   "additions": 89,
+   "baseRefName": "main",
+   "changedFiles": 7,
+   "deletions": 1,
+   "headRefName": "docs/backtest-trust-report",
+   "mergeCommit": {
+    "oid": "a90b3973d396b73a78513bb67750df8852a7b3d0"
+   },
+   "mergedAt": "2026-12-10T14:56:46Z",
+   "number": 1492,
+   "state": "MERGED",
+   "title": "docs: add the backtest trust report to the harness",
+   "category": "harness_research"
+  },
+  {
+   "additions": 275,
+   "baseRefName": "main",
+   "changedFiles": 14,
+   "deletions": 41,
+   "headRefName": "feat/btc-operational-replay-twin",
+   "mergeCommit": {
+    "oid": "cf06e8c366712b753484f8c726f7ebf6b3d04de6"
+   },
+   "mergedAt": "2026-12-11T05:40:29Z",
+   "number": 1477,
+   "state": "MERGED",
+   "title": "Use the BTC demo policy in native replay",
+   "category": "btc"
+  },
+  {
+   "additions": 1,
+   "baseRefName": "main",
+   "changedFiles": 1,
+   "deletions": 1,
+   "headRefName": "fix/backup-snapshot-timeout",
+   "mergeCommit": {
+    "oid": "2fa26a974c320887f49b94f15e76d37497908213"
+   },
+   "mergedAt": "2026-12-11T16:20:01Z",
+   "number": 1494,
+   "state": "MERGED",
+   "title": "fix: give the nightly DB snapshot two hours on slower backup storage",
+   "category": "ops_security"
+  },
+  {
+   "additions": 32,
+   "baseRefName": "main",
+   "changedFiles": 2,
+   "deletions": 0,
+   "headRefName": "fix/snapshot-hold-read-snapshot",
+   "mergeCommit": {
+    "oid": "9bd58ef88e2ecdb4629c9ea7e23c3dd6306acd92"
+   },
+   "mergedAt": "2026-12-11T17:53:49Z",
+   "number": 1495,
+   "state": "MERGED",
+   "title": "fix: pin one read snapshot so live writes cannot restart the nightly DB copy",
+   "category": "ops_security"
+  },
+  {
+   "additions": 112,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 8,
+   "headRefName": "fix/snapshot-scratch-dir",
+   "mergeCommit": {
+    "oid": "a4f3e051501cc065a11c44bf459270b8718daf08"
+   },
+   "mergedAt": "2026-12-12T00:44:31Z",
+   "number": 1496,
+   "state": "MERGED",
+   "title": "fix: run the nightly snapshot's random-read checks on the local disk",
+   "category": "ops_security"
+  },
+  {
+   "additions": 26,
+   "baseRefName": "main",
+   "changedFiles": 4,
+   "deletions": 126,
+   "headRefName": "fix/drop-backend-offsite-backup",
+   "mergeCommit": {
+    "oid": "80c86796bf935818d576db4f04d758792d97f701"
+   },
+   "mergedAt": "2026-12-12T01:54:21Z",
+   "number": 1498,
+   "state": "MERGED",
+   "title": "fix: keep nightly DB backups on db-server block storage only",
+   "category": "ops_security"
+  },
+  {
+   "additions": 107,
+   "baseRefName": "main",
+   "changedFiles": 12,
+   "deletions": 15,
+   "headRefName": "fix/btc-match-reaction-review-20261212",
+   "mergeCommit": {
+    "oid": "9e2ee212fb7e01ccf896663596a75cf0ba7c0367"
+   },
+   "mergedAt": "2026-12-12T02:14:36Z",
+   "number": 1499,
+   "state": "MERGED",
+   "title": "Keep BTC review evidence consistent across live and replay checks",
+   "category": "btc"
+  },
+  {
+   "additions": 92,
+   "baseRefName": "main",
+   "changedFiles": 5,
+   "deletions": 13,
+   "headRefName": "fix/btc-direction-parity-20261212",
+   "mergeCommit": {
+    "oid": "59ac58954aba84db80bdba06da5926a929bc90e1"
+   },
+   "mergedAt": "2026-12-12T02:31:42Z",
+   "number": 1500,
+   "state": "MERGED",
+   "title": "Make BTC holding guidance and optional layout selection symmetric",
+   "category": "btc"
+  },
+  {
+   "additions": 56,
+   "baseRefName": "main",
+   "changedFiles": 5,
+   "deletions": 0,
+   "headRefName": "feat/screening-input-snapshot",
+   "mergeCommit": {
+    "oid": "fa4219ef001df7c7659eb93a72a3e6d7bb5ce49e"
+   },
+   "mergedAt": "2026-12-12T02:59:27Z",
+   "number": 1497,
+   "state": "MERGED",
+   "title": "feat: keep each trigger batch's market frames for screening replay",
+   "category": "observability"
+  },
+  {
+   "additions": 230,
+   "baseRefName": "main",
+   "changedFiles": 9,
+   "deletions": 18,
+   "headRefName": "feat/us-sustained-bear-pause",
+   "mergeCommit": {
+    "oid": "96deba08e8995ec2014ff56450e7fe5e2c5f16cd"
+   },
+   "mergedAt": "2026-12-12T04:00:47Z",
+   "number": 1501,
+   "state": "MERGED",
+   "title": "feat: US sustained-bear pause and late-bull pause on the 200-session average",
+   "category": "buy_rules"
+  },
+  {
+   "additions": 46,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 15,
+   "headRefName": "fix/btc-stream-verified-cursors-20261212",
+   "mergeCommit": {
+    "oid": "aece8a0f287dd793096e7a0b850bc7d47d69957c"
+   },
+   "mergedAt": "2026-12-12T05:16:24Z",
+   "number": 1503,
+   "state": "MERGED",
+   "title": "Stream verified BTC finance cursors without a temporary sort",
+   "category": "btc"
+  },
+  {
+   "additions": 44,
+   "baseRefName": "main",
+   "changedFiles": 6,
+   "deletions": 11,
+   "headRefName": "fix/screening-input-run-id",
+   "mergeCommit": {
+    "oid": "0b5691cffe698db73d5c8fdf2e8eb76b0636d569"
+   },
+   "mergedAt": "2026-12-12T05:49:42Z",
+   "number": 1502,
+   "state": "MERGED",
+   "title": "fix: stamp one run id on a batch's screening inputs and its ledger rows",
+   "category": "observability"
+  },
+  {
+   "additions": 9,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 5,
+   "headRefName": "docs/charter-market-specific-rules",
+   "mergeCommit": {
+    "oid": "43fabf9254f9f43fd931a1ee8090134db74aa1ea"
+   },
+   "mergedAt": "2026-12-12T15:32:08Z",
+   "number": 1504,
+   "state": "MERGED",
+   "title": "docs: trading rules are designed and judged per market",
+   "category": "harness_research"
+  },
+  {
+   "additions": 195,
+   "baseRefName": "main",
+   "changedFiles": 7,
+   "deletions": 12,
+   "headRefName": "feat/btc-confirmed-close-protection-20261213",
+   "mergeCommit": {
+    "oid": "adf5b9cf1bf8121c329d50c96f982e0ba9e9563e"
+   },
+   "mergedAt": "2026-12-12T16:25:05Z",
+   "number": 1505,
+   "state": "MERGED",
+   "title": "feat: protect qualifying BTC demo holdings on a confirmed close",
+   "category": "btc"
+  },
+  {
+   "additions": 147,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 6,
+   "headRefName": "feat/btc-first-close-fee-continuity-20261213",
+   "mergeCommit": {
+    "oid": "39467292ff79a5b40a5d82a313588e9ac896b2dc"
+   },
+   "mergedAt": "2026-12-12T17:06:42Z",
+   "number": 1506,
+   "state": "MERGED",
+   "title": "feat: preserve verified demo fee evidence for first-close protection",
+   "category": "btc"
+  },
+  {
+   "additions": 124,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 10,
+   "headRefName": "fix/btc-cursor-io-20261213",
+   "mergeCommit": {
+    "oid": "1a67550d4c3be6e31a79b9deba929d6b472d5af2"
+   },
+   "mergedAt": "2026-12-13T00:16:21Z",
+   "number": 1507,
+   "state": "MERGED",
+   "title": "fix: reduce scheduled SQLite snapshot contention",
+   "category": "ops_security"
+  },
+  {
+   "additions": 161,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 6,
+   "headRefName": "fix/btc-protection-latency-20261213",
+   "mergeCommit": {
+    "oid": "815fcdd5f80a7f6f580064d8f594d6c088e95a86"
+   },
+   "mergedAt": "2026-12-13T01:25:18Z",
+   "number": 1508,
+   "state": "MERGED",
+   "title": "fix: reduce redundant reads on unchanged BTC demo holds",
+   "category": "btc"
+  },
+  {
+   "additions": 311,
+   "baseRefName": "main",
+   "changedFiles": 2,
+   "deletions": 0,
+   "headRefName": "feat/btc-reduction-sizing-review-20261213",
+   "mergeCommit": {
+    "oid": "f641b5c22106a7899a84a5f7d55e9089a258b439"
+   },
+   "mergedAt": "2026-12-13T14:59:29Z",
+   "number": 1509,
+   "state": "MERGED",
+   "title": "feat: separate BTC reduction size review from action selection",
+   "category": "btc"
+  },
+  {
+   "additions": 39,
+   "baseRefName": "main",
+   "changedFiles": 2,
+   "deletions": 2,
+   "headRefName": "fix/kr-buy-hold-reason",
+   "mergeCommit": {
+    "oid": "b7e55ba37917cd6cb82ea306aa484c7ef5528111"
+   },
+   "mergedAt": "2026-12-14T08:00:49Z",
+   "number": 1510,
+   "state": "MERGED",
+   "title": "fix(kr): 매수 보류 알림에 실제 차단 사유 표시",
+   "category": "messages_dashboard"
+  },
+  {
+   "additions": 465,
+   "baseRefName": "main",
+   "changedFiles": 15,
+   "deletions": 51,
+   "headRefName": "feat/kr-account-slots",
+   "mergeCommit": {
+    "oid": "dbfc069489e737640ccb653ecafa2bd9ceaf4d63"
+   },
+   "mergedAt": "2026-12-14T11:30:12Z",
+   "number": 1511,
+   "state": "MERGED",
+   "title": "feat: KR account slot switch KR_ACCOUNT_SLOTS (default off)",
+   "category": "buy_rules"
+  },
+  {
+   "additions": 145,
+   "baseRefName": "main",
+   "changedFiles": 7,
+   "deletions": 3,
+   "headRefName": "feat/reentry-reopen-on-stop",
+   "mergeCommit": {
+    "oid": "5175d4acfc212aac560bb82a316f89ad51708f3a"
+   },
+   "mergedAt": "2026-12-14T13:30:22Z",
+   "number": 1512,
+   "state": "MERGED",
+   "title": "feat: optional per-stop NH52 re-entry watch (REENTRY_V3_REOPEN_ON_STOP_MARKETS, default off)",
+   "category": "reentry"
+  },
+  {
+   "additions": 386,
+   "baseRefName": "main",
+   "changedFiles": 10,
+   "deletions": 8,
+   "headRefName": "feat/btc-hold-options-20261214",
+   "mergeCommit": {
+    "oid": "00e532e8f923c49242f3553d546a8c8149cedd49"
+   },
+   "mergedAt": "2026-12-14T13:54:28Z",
+   "number": 1513,
+   "state": "MERGED",
+   "title": "feat: compare BTC holding paths before drafting",
+   "category": "btc"
+  },
+  {
+   "additions": 473,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 0,
+   "headRefName": "feat/btc-hourly-reclaim-review",
+   "mergeCommit": {
+    "oid": "28a0398e9ca0fabe24e2916531ee771ed320d9cf"
+   },
+   "mergedAt": "2026-12-14T17:16:30Z",
+   "number": 1514,
+   "state": "MERGED",
+   "title": "feat: replay BTC breakout protection after a confirmed holding review",
+   "category": "btc"
+  },
+  {
+   "additions": 280,
+   "baseRefName": "main",
+   "changedFiles": 13,
+   "deletions": 36,
+   "headRefName": "fix/slot-wording-messages-dashboard",
+   "mergeCommit": {
+    "oid": "97f921ef22608e496d13bc5c6343351c0e69f9f1"
+   },
+   "mergedAt": "2026-12-15T01:53:45Z",
+   "number": 1515,
+   "state": "MERGED",
+   "title": "fix: separate money slots from the holding-count limit in portfolio message and dashboard",
+   "category": "messages_dashboard"
+  },
+  {
+   "additions": 29,
+   "baseRefName": "main",
+   "changedFiles": 5,
+   "deletions": 7,
+   "headRefName": "feat/us-reopen-on-stop-pinned",
+   "mergeCommit": {
+    "oid": "8fbb10d5c77b1077a7f27cbe0f64427bfe9e98d0"
+   },
+   "mergedAt": "2026-12-15T02:46:32Z",
+   "number": 1516,
+   "state": "MERGED",
+   "title": "feat: let the per-stop re-entry switch reach the US pinned new-high watch",
+   "category": "reentry"
+  },
+  {
+   "additions": 24,
+   "baseRefName": "main",
+   "changedFiles": 4,
+   "deletions": 7,
+   "headRefName": "fix/cumulative-return-account-slots",
+   "mergeCommit": {
+    "oid": "563e10260d8c69d39b69f64827c73e38dd63f0af"
+   },
+   "mergedAt": "2026-12-15T03:04:57Z",
+   "number": 1517,
+   "state": "MERGED",
+   "title": "fix: count 15-slot trades at their account share in cumulative returns",
+   "category": "messages_dashboard"
+  },
+  {
+   "additions": 128,
+   "baseRefName": "main",
+   "changedFiles": 6,
+   "deletions": 12,
+   "headRefName": "feat/core-hold-prove-by-market",
+   "mergeCommit": {
+    "oid": "fdb2a5220e8e9e8fbb8c60a48c95817288a7e297"
+   },
+   "mergedAt": "2026-12-15T10:51:34Z",
+   "number": 1518,
+   "state": "MERGED",
+   "title": "feat: per-market proof point for staged trust (CORE_HOLD_PROVE_BY_MARKET, default unchanged)",
+   "category": "sell_hold"
+  },
+  {
+   "additions": 48,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 30,
+   "headRefName": "fix/us-calendar-year-end",
+   "mergeCommit": {
+    "oid": "0b6f5dbeff17919d644465f3ef5ca7f2dd845dda"
+   },
+   "mergedAt": "2026-12-15T11:44:57Z",
+   "number": 1519,
+   "state": "MERGED",
+   "title": "fix: use the NYSE calendar for US year-end next-day and early-close checks",
+   "category": "ops_security"
+  },
+  {
+   "additions": 366,
+   "baseRefName": "main",
+   "changedFiles": 19,
+   "deletions": 34,
+   "headRefName": "feat/raised-stop-close-judged",
+   "mergeCommit": {
+    "oid": "c37d3ce185371ea92b61775b9e22bc0afea41cc0"
+   },
+   "mergedAt": "2026-12-15T23:01:09Z",
+   "number": 1520,
+   "state": "MERGED",
+   "title": "feat: judge a raised stop at the close behind SELL_RAISED_STOP_CLOSE_MARKETS (default off)",
+   "category": "sell_hold"
+  },
+  {
+   "additions": 215,
+   "baseRefName": "main",
+   "changedFiles": 13,
+   "deletions": 58,
+   "headRefName": "fix/btc-causal-replay-20261216",
+   "mergeCommit": {
+    "oid": "e9cd9b26e2421e0ef2aca15bc0073f8e093d6f40"
+   },
+   "mergedAt": "2026-12-15T23:01:30Z",
+   "number": 1521,
+   "state": "MERGED",
+   "title": "fix: BTC 백테스트의 시세·펀딩 시각 경계와 성과 검증 보강",
+   "category": "btc"
+  },
+  {
+   "additions": 7,
+   "baseRefName": "main",
+   "changedFiles": 2,
+   "deletions": 1,
+   "headRefName": "fix/feature-status-legacy-close-window",
+   "mergeCommit": {
+    "oid": "f734584bc6bc9946e202515d7c61a27e406b4c93"
+   },
+   "mergedAt": "2026-12-15T23:20:30Z",
+   "number": 1522,
+   "state": "MERGED",
+   "title": "fix: feature_status accepts the legacy close-window cron name",
+   "category": "ops_security"
+  },
+  {
+   "additions": 323,
+   "baseRefName": "main",
+   "changedFiles": 4,
+   "deletions": 10,
+   "headRefName": "feat/btc-first-defense-replay-20261216",
+   "mergeCommit": {
+    "oid": "1f129b1f734e37c3c7ec6a6f8fbef9b6a09a20b2"
+   },
+   "mergedAt": "2026-12-16T04:02:18Z",
+   "number": 1523,
+   "state": "MERGED",
+   "title": "feat: BTC 보유 초안의 잔량 경로를 오프라인에서 비교",
+   "category": "btc"
+  },
+  {
+   "additions": 44,
+   "baseRefName": "main",
+   "changedFiles": 2,
+   "deletions": 4,
+   "headRefName": "fix/btc-review-contract-consistency-20261216",
+   "mergeCommit": {
+    "oid": "798972b0697cb93766967149925c6f93c0d982e9"
+   },
+   "mergedAt": "2026-12-16T05:56:19Z",
+   "number": 1524,
+   "state": "MERGED",
+   "title": "fix: BTC 검토 지침을 선택 가능 동작과 비용 계산에 맞춤",
+   "category": "btc"
+  },
+  {
+   "additions": 141,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 19,
+   "headRefName": "fix/btc-flat-restore-proof-20261217",
+   "mergeCommit": {
+    "oid": "8dcfa283351303752cf955d06900274690cd5675"
+   },
+   "mergedAt": "2026-12-16T22:55:07Z",
+   "number": 1525,
+   "state": "MERGED",
+   "title": "fix: BTC 감축 후 손절과 익절 주문 복원이 겹칠 때 최종 정산 복구",
+   "category": "btc"
+  },
+  {
+   "additions": 147,
+   "baseRefName": "main",
+   "changedFiles": 4,
+   "deletions": 2,
+   "headRefName": "feat/nasdaq-ma-band-alert",
+   "mergeCommit": {
+    "oid": "9313e04997be0d202481278a4cead2ffcf1fd0cc"
+   },
+   "mergedAt": "2026-12-16T23:28:28Z",
+   "number": 1526,
+   "state": "MERGED",
+   "title": "feat: Nasdaq 200/1000-day band alert to the maintenance chat",
+   "category": "ops_security"
+  },
+  {
+   "additions": 13,
+   "baseRefName": "main",
+   "changedFiles": 2,
+   "deletions": 0,
+   "headRefName": "fix/us-inverse-exchange-code",
+   "mergeCommit": {
+    "oid": "913f7f26349866222c9c8f987a222ac1bbbfc561"
+   },
+   "mergedAt": "2026-12-17T01:55:16Z",
+   "number": 1527,
+   "state": "MERGED",
+   "title": "fix: map US quote exchange codes to order codes for reserved orders",
+   "category": "ops_security"
+  },
+  {
+   "additions": 75,
+   "baseRefName": "main",
+   "changedFiles": 5,
+   "deletions": 4,
+   "headRefName": "feat/inverse-lane-ops-alert",
+   "mergeCommit": {
+    "oid": "e6b82c5749cf140f26c3a049b779a75bdb2bc3d8"
+   },
+   "mergedAt": "2026-12-17T04:18:33Z",
+   "number": 1528,
+   "state": "MERGED",
+   "title": "feat: inverse lane live actions to the maintenance chat; reconcile skips lane ETFs",
+   "category": "inverse"
+  },
+  {
+   "additions": 16,
+   "baseRefName": "main",
+   "changedFiles": 2,
+   "deletions": 0,
+   "headRefName": "fix/inverse-alert-load-env",
+   "mergeCommit": {
+    "oid": "5848ec18ecb08136f0bf4831711ef5b4de11a85a"
+   },
+   "mergedAt": "2026-12-17T04:39:21Z",
+   "number": 1529,
+   "state": "MERGED",
+   "title": "fix: inverse lane alert loads .env before sending",
+   "category": "inverse"
+  },
+  {
+   "additions": 43,
+   "baseRefName": "main",
+   "changedFiles": 2,
+   "deletions": 1,
+   "headRefName": "fix/proxy-translation-timeout",
+   "mergeCommit": {
+    "oid": "4a6560b44e2b2caf9854f6fae61643c69c2d6277"
+   },
+   "mergedAt": "2026-12-17T08:35:22Z",
+   "number": 1530,
+   "state": "MERGED",
+   "title": "fix(proxy): 일본어 번역 PDF가 300초에서 잘리던 문제",
+   "category": "messages_dashboard"
+  },
+  {
+   "additions": 25,
+   "baseRefName": "main",
+   "changedFiles": 2,
+   "deletions": 2,
+   "headRefName": "fix/kr-history-deadline",
+   "mergeCommit": {
+    "oid": "bd66144cf44067d86c69e3efea8cba2ca8b71f35"
+   },
+   "mergedAt": "2026-12-18T01:30:06Z",
+   "number": 1531,
+   "state": "MERGED",
+   "title": "fix(kr-snapshot): 1500s deadline for the cold previous-day KIS history fetch",
+   "category": "ops_security"
+  },
+  {
+   "additions": 134,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 14,
+   "headRefName": "feat/orderbook-universe",
+   "mergeCommit": {
+    "oid": "7898456ded0e43871f147aaf2d5ccacb463b5dec"
+   },
+   "mergedAt": "2026-12-18T09:50:50Z",
+   "number": 1532,
+   "state": "MERGED",
+   "title": "feat(orderbook): record the KR screening universe in the quote snapshots",
+   "category": "observability"
+  },
+  {
+   "additions": 82,
+   "baseRefName": "main",
+   "changedFiles": 4,
+   "deletions": 0,
+   "headRefName": "feat/kr-history-prewarm",
+   "mergeCommit": {
+    "oid": "81306759e201c8366f81865c0d4821358b1a084b"
+   },
+   "mergedAt": "2026-12-18T10:34:17Z",
+   "number": 1533,
+   "state": "MERGED",
+   "title": "feat(kr-snapshot): warm the previous-session price cache before the open",
+   "category": "ops_security"
+  },
+  {
+   "additions": 506,
+   "baseRefName": "main",
+   "changedFiles": 3,
+   "deletions": 0,
+   "headRefName": "feat/btc-recovery-stop-review-20261219",
+   "mergeCommit": {
+    "oid": "9a2cb803538c9c355d9170b7e4a14db310ddff0c"
+   },
+   "mergedAt": "2026-12-18T23:52:43Z",
+   "number": 1534,
+   "state": "MERGED",
+   "title": "Review BTC residual protection using recorded decisions and fills",
+   "category": "btc"
+  },
+  {
+   "additions": 219,
+   "baseRefName": "main",
+   "changedFiles": 2,
+   "deletions": 8,
+   "headRefName": "fix/btc-monitor-cursor-latency-20261219",
+   "mergeCommit": {
+    "oid": "dab36f286596ee92c329d4001b24d61ab19a0c80"
+   },
+   "mergedAt": "2026-12-19T01:34:12Z",
+   "number": 1535,
+   "state": "MERGED",
+   "title": "Overlap BTC cursor index reads with flat account capture",
+   "category": "btc"
+  },
+  {
+   "additions": 674,
+   "baseRefName": "main",
+   "changedFiles": 10,
+   "deletions": 202,
+   "headRefName": "feat/btc-demo-residual-guard",
+   "mergeCommit": {
+    "oid": "5fffa3fce5f35af497acb908dd30ff194a6320a4"
+   },
+   "mergedAt": "2026-12-19T03:44:28Z",
+   "number": 1536,
+   "state": "MERGED",
+   "title": "Add an opt-in demo residual protection window after confirmed reductions",
+   "category": "btc"
+  },
+  {
+   "additions": 231,
+   "baseRefName": "main",
+   "changedFiles": 10,
+   "deletions": 10,
+   "headRefName": "feat/btc-demo-breakout-limit",
+   "mergeCommit": {
+    "oid": "1c60708c598e6db78980cce01fc7d089ac34cf5c"
+   },
+   "mergedAt": "2026-12-19T12:58:03Z",
+   "number": 1538,
+   "state": "MERGED",
+   "title": "feat: bound demo breakout sizing before calculated selection",
+   "category": "btc"
+  }
+ ]
+}
