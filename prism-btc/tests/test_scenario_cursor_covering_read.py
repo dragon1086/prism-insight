@@ -112,3 +112,167 @@ def test_monitor_reads_every_cursor_without_sort_and_uses_last_insert_per_epoch(
     assert 'COVERING INDEX llm_scenario_broker_cursor_cover' in plan
     for order in (sorted(rows), sorted(rows, reverse=True)):
         assert epoch._verified_latest_cursors(order, {'first', 'second'}) == {'first': last, 'second': other}
+
+
+def test_read_ahead_overlaps_flat_capture_without_supplying_evidence(live, monkeypatch):
+    import threading
+    from live import scenario_broker as adapter
+
+    broker, _ = live
+    conn = broker.conn
+    conn.execute('PRAGMA journal_mode=WAL')
+    conn.execute("UPDATE llm_scenario_state SET body=?", (json.dumps(dict(active=None)),))
+    conn.commit()
+    broker._incident_epoch_bound = "test"
+    reading, finished = threading.Event(), threading.Event()
+    seen = []
+
+    def read(path, stop):
+        seen.append(path)
+        reading.set()
+        if stop.wait(3):
+            finished.set()
+
+    def capture():
+        assert reading.wait(2)
+        return dict(exchange_flat=True, open_orders=[], legacy_fenced=False)
+
+    def verify(b):
+        assert finished.wait(2)
+        assert b is broker
+        seen.append("verified")
+
+    monkeypatch.setattr(adapter, "_read_cursor_pages", read)
+    monkeypatch.setattr(broker, "capture_account", capture)
+    monkeypatch.setattr(broker, "_daily", lambda _: None)
+    monkeypatch.setattr(epoch, "monitor", verify)
+    assert broker.reconcile()['protection_confirmed']
+    assert seen == [adapter.database_path(conn), "verified"]
+
+
+def test_hint_reads_only_the_partial_index_and_never_replaces_the_scan(live, monkeypatch):
+    import sqlite3
+    import threading
+    from live import scenario_broker as adapter
+
+    broker, _ = live
+    conn = broker.conn
+    conn.execute('PRAGMA journal_mode=WAL')
+    path = adapter.database_path(conn)
+    valid = json.dumps(_stored_cursor("test"), sort_keys=True)
+    conn.execute("INSERT INTO llm_scenario_broker_evidence VALUES(?,?,?)", (epoch.FINANCE_CURSOR, 1, valid))
+    conn.commit()
+    statements = []
+    connect = sqlite3.connect
+
+    def observe(database, **kwargs):
+        assert database == path.as_uri() + "?mode=ro" and kwargs["uri"] and kwargs["timeout"] == 0
+        reader = connect(database, **kwargs)
+        reader.set_trace_callback(statements.append)
+        return reader
+
+    monkeypatch.setattr(sqlite3, 'connect', observe)
+    assert adapter._read_cursor_pages(path, threading.Event()) is None
+    sql, = [q for q in statements if "llm_scenario_broker_evidence" in q]
+    plan = ' '.join(r[-1] for r in conn.execute("EXPLAIN QUERY PLAN " + sql))
+    assert "COVERING INDEX llm_scenario_broker_cursor_cover" in plan and "TEMP B-TREE" not in plan
+    # A late insert and a change to an old row must both be visible to the authoritative scan.
+    conn.execute("UPDATE llm_scenario_broker_evidence SET body='{}' WHERE kind=?", (epoch.FINANCE_CURSOR,))
+    conn.execute("INSERT INTO llm_scenario_broker_evidence VALUES(?,?,?)", (epoch.FINANCE_CURSOR, 2, valid))
+    conn.commit()
+    with pytest.raises(ValueError, match='finance_cursor_corrupt'):
+        epoch._verified_latest_cursors(epoch._cursor_rows(conn), {"test"})
+
+
+@pytest.mark.parametrize("case", ["active", "read_only", "no_epoch", "already_started"])
+def test_read_ahead_skips_unrelated_or_active_accounts(live, monkeypatch, case):
+    from live import scenario_broker as adapter
+
+    broker, _ = live
+    broker._incident_epoch_bound = "test"
+    if case != "active":
+        monkeypatch.setattr(broker, "_active", lambda: None)
+    if case == "read_only":
+        broker.execution_enabled = False
+    if case == "no_epoch":
+        broker._incident_epoch_bound = None
+    if case == "already_started":
+        broker._cursor_hint_started = True
+    monkeypatch.setattr(adapter.threading, 'Thread', lambda **kw: pytest.fail('unexpected reader'))
+    with adapter._flat_cursor_read_ahead(broker):
+        assert not broker.conn.in_transaction
+
+
+def test_no_scan_after_cancel_or_without_wal_or_index(live, monkeypatch):
+    import sqlite3
+    import threading
+    from live import scenario_broker as adapter
+
+    broker, _ = live
+    path = adapter.database_path(broker.conn)
+    seen = []
+    connect = sqlite3.connect
+
+    def trace(*args, **kwargs):
+        reader = connect(*args, **kwargs)
+        reader.set_trace_callback(seen.append)
+        return reader
+
+    monkeypatch.setattr(sqlite3, "connect", trace)
+    stop = threading.Event()
+    stop.set()
+    adapter._read_cursor_pages(path, stop)
+    assert not seen
+    adapter._read_cursor_pages(path, threading.Event())
+    assert not any("broker_evidence" in sql for sql in seen)
+    broker.conn.execute("PRAGMA journal_mode=WAL")
+    broker.conn.execute("DROP INDEX llm_scenario_broker_cursor_cover")
+    adapter._read_cursor_pages(path, threading.Event())
+    assert not any("broker_evidence" in sql for sql in seen)
+    missing = path.with_name("missing.sqlite")
+    adapter._read_cursor_pages(missing, threading.Event())
+    assert not missing.exists()
+
+
+def test_thread_unavailable_does_not_change_monitor_or_capture_errors(live, monkeypatch):
+    from live import scenario_broker as adapter
+
+    broker, _ = live
+    broker._incident_epoch_bound = "test"
+    monkeypatch.setattr(broker, "_active", lambda: None)
+    called = []
+
+    def unavailable(*args, **kwargs):
+        called.append("start")
+        raise RuntimeError("cannot start thread")
+
+    monkeypatch.setattr(adapter.threading, 'Thread', unavailable)
+    with pytest.raises(LookupError, match="account"):
+        with adapter._flat_cursor_read_ahead(broker):
+            raise LookupError("account")
+    assert called == ["start"]
+
+
+def test_read_ahead_cannot_delay_a_failed_capture(live, monkeypatch):
+    import threading
+    from live import scenario_broker as adapter
+
+    broker, _ = live
+    broker._incident_epoch_bound = "test"
+    monkeypatch.setattr(broker, "_active", lambda: None)
+    entered, release, finished = threading.Event(), threading.Event(), threading.Event()
+
+    def worker(path, stop):
+        entered.set()
+        if release.wait(3) and stop.is_set():
+            finished.set()
+
+    monkeypatch.setattr(adapter, "_read_cursor_pages", worker)
+    try:
+        with pytest.raises(LookupError, match='capture'):
+            with adapter._flat_cursor_read_ahead(broker):
+                assert entered.wait(2)
+                raise LookupError('capture')
+    finally:
+        release.set()
+    assert finished.wait(2)

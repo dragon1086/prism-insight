@@ -14,8 +14,10 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import sqlite3
+import threading
 import time
-from contextlib import suppress
+from contextlib import closing, contextmanager, suppress
 from contextvars import ContextVar
 
 from core.scenario_limit_prices import POLICY_VERSION, observed_quotes
@@ -33,6 +35,48 @@ _MONITOR_METHODS = frozenset({
     'get_wallet_balance', 'get_account_info', 'get_risk_limit', 'get_tickers',
     'get_funding_rate_history', 'get_instruments_info',
 })
+
+
+def _read_cursor_pages(path, stop):
+    """Best-effort OS page-cache hint. No account data or result crosses threads."""
+    try:
+        if stop.is_set():
+            return
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0)) as reader:
+            reader.execute("PRAGMA query_only=ON")
+            if reader.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
+                return
+            reader.set_progress_handler(stop.is_set, 256)
+            if not stop.is_set():
+                # Pin the partial index. An unavailable index must not cause a table scan.
+                reader.execute(
+                    "SELECT count(*) FROM llm_scenario_broker_evidence "
+                    "INDEXED BY llm_scenario_broker_cursor_cover "
+                    "WHERE kind='incident_epoch_finance_cursor_v1'"
+                ).fetchone()
+    except (OSError, sqlite3.Error, ValueError):
+        return  # Missing, busy or interrupted. The monitor still checks every row.
+
+
+@contextmanager
+def _flat_cursor_read_ahead(broker):
+    stop = None
+    if broker.execution_enabled and getattr(broker, "_incident_epoch_bound", None):
+        try:
+            if not getattr(broker, "_cursor_hint_started", False) and broker._active() is None:
+                path = database_path(broker.conn)
+                stop = threading.Event()
+                worker = threading.Thread(target=_read_cursor_pages, args=(path, stop),
+                                          name="btc-cursor-read-ahead")
+                worker.start()
+                broker._cursor_hint_started = True
+        except (OSError, sqlite3.Error, ValueError, RuntimeError):
+            pass  # An optional hint cannot block protection or alter the decision.
+    try:
+        yield
+    finally:
+        if stop is not None:
+            stop.set()
 
 
 class BrokerNotReady(ValueError):
@@ -128,7 +172,7 @@ Exhausted pagination proves only a complete response, NOT financial finality.
 class ScenarioDemoBroker(ScenarioExecution):
     environment = "demo"
     lane = "MAIN"
-    capabilities = frozenset()
+    capabilities: frozenset[str] = frozenset()
     execution_blockers = ("explicit_execution_enablement_required",)
 
     def __init__(self, conn, *, session=None, expected_main_uid, clock=time.time, execution_enabled=False, convergence_entry_enabled=False, entry_economics_enabled=False, entry_fee_reference_enabled=False, prepared_entry_plans_enabled=False):
@@ -798,13 +842,16 @@ class ScenarioDemoBroker(ScenarioExecution):
         return terminal, accounting, fresh
 
     def reconcile(self):
-        observed=self.capture_account()
-        active=self._active()
-        from live.scenario_provenance import bind
-        bind(active.get("scenario_id") if active else None)
-        if not active:
-            if self.execution_enabled:
+        # Only overlap the account reads. Never wait for or reuse the hint:
+        # monitor() starts its usual deadline and validates its own snapshot.
+        with _flat_cursor_read_ahead(self):
+            observed=self.capture_account()
+            active=self._active()
+            from live.scenario_provenance import bind
+            bind(active.get("scenario_id") if active else None)
+            if not active and self.execution_enabled:
                 self._daily(observed)
+        if not active:
             flat_verified=bool(self.execution_enabled and
                 observed["exchange_flat"] and not observed["open_orders"] and not observed["legacy_fenced"])
             from live.scenario_incident_epoch import monitor
