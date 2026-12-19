@@ -229,7 +229,9 @@ def _manifest():
                     'live/scenario_preview.py', 'engine/scenario_snapshot.py',
                     'engine/scenario_ma_context.py',
                     'engine/indicators.py']
-    execution_files = ['live/scenario_execution.py', 'live/scenario_accounting.py', 'live/scenario_immediate_reduce.py',
+    from live import scenario_profit_protection, scenario_residual_protection, scenario_demo_policy  # noqa: F401
+    execution_files = ['live/scenario_profit_protection.py', 'live/scenario_residual_protection.py',
+                       'live/scenario_demo_policy.py', 'live/scenario_execution.py', 'live/scenario_accounting.py', 'live/scenario_immediate_reduce.py',
                        'core/scenario_limit_prices.py', 'core/llm_scenario.py',
                        'core/scenario_stop_policy.py']
     sources, policy, execution, parity = {}, {}, {}, {}
@@ -245,7 +247,10 @@ def _manifest():
             judgment_parity[name] = _loaded_parity(name, source)
         elif name in execution_files:
             execution[name] = ast.dump(tree, include_attributes=False)
-            execution_parity[name] = _loaded_parity(name, source)
+            if name == 'live/scenario_profit_protection.py':
+                # FirstClose is a dataclass. Its generated methods do not have source code objects.
+                selected_names = {n.name for n in tree.body if isinstance(n, ast.FunctionDef)}
+            execution_parity[name] = _loaded_parity(name, source, selected_names)
         else:
             context_name = '_context' if 'runtime' in name else 'context'
             execution_names = ({'_tick', '_reconcile', '_context', '_enabled', '_valid_open_entry', '_apply_review',

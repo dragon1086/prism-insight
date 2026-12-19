@@ -170,7 +170,7 @@ class ScenarioRuntime:
                  research_review_mode="legacy", entry_contract_enabled=False, pending_renewal_enabled=False,
                  entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False,
                  opposed_entry_room_ratio=None, pre_target_protection=None, prepared_reaction_room_enabled=False, first_close_slots=0,
-                 holding_comparison_fraction=None):
+                 holding_comparison_fraction=None, residual_window=None):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
@@ -178,6 +178,8 @@ class ScenarioRuntime:
         self.approved_rearm_enabled = approved_rearm_enabled is True
         self.opposed_entry_room_ratio = opposed_entry_room_ratio
         self.pre_target_protection = pre_target_protection
+        self.residual_window = residual_window if (pre_target_protection is not None and
+            calculated_review_enabled and entry_contract_enabled and convergence_entry_enabled) else None
         self.holding_comparison_fraction = holding_comparison_fraction
         self.first_close_slots = first_close_slots if pre_target_protection is not None and calculated_review_enabled else 0
         if type(convergence_entry_enabled) is not bool:
@@ -1226,6 +1228,9 @@ class ScenarioRuntime:
                     if profit_bar is not None and state["active"]:
                         from live.scenario_profit_protection import apply
                         profit_reason = apply(self, state, fresh, profit_bar, self.pre_target_protection)
+                    if self.residual_window and state["active"] and profit_reason is None:
+                        from live.scenario_profit_protection import apply_residual
+                        profit_reason = apply_residual(self, state, snap, ctx, fresh, payload, version)
                     self._save(state)
                     return {"status": "wait", **({"reason": profit_reason} if profit_reason else {}), **({"review_update_receipt": receipt} if receipt else {}),
                             **({'management_quarantine': fresh['management_quarantine']} if fresh.get('management_quarantine') else {})}

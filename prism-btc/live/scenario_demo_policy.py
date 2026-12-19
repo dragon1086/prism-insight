@@ -12,7 +12,19 @@ SETTING_KEYS = (
     "BTC_PRE_TARGET_PROTECTION_EXIT_SLIPPAGE_BPS",
     "BTC_PRE_TARGET_FIRST_CLOSE_SLOTS",
     "BTC_HOLDING_COMPARISON_FRACTION",
+    "BTC_RESIDUAL_PROTECTION_WINDOW",
 )
+
+
+def _residual_window(raw):
+    # Disabled without an explicit bounded window. Never block existing protection.
+    if not isinstance(raw, str) or len(raw) > 40:
+        return None
+    fields = raw.split(":")
+    if len(fields) != 2 or not all(x.isascii() and x.isdigit() for x in fields):
+        return None
+    start, end = map(int, fields)
+    return (start, end) if 0 < start < end else None
 
 
 def decision_protection_options(environment):
@@ -27,6 +39,7 @@ def decision_protection_options(environment):
     return dict(
         holding_comparison_fraction=fraction if 0 < fraction < 1 else None,
         first_close_slots=int(raw),
+        residual_window=_residual_window(environment.get("BTC_RESIDUAL_PROTECTION_WINDOW")),
         opposed_entry_room_ratio=configured_room_ratio(environment.get(SETTING_KEYS[0])),
         pre_target_protection=settings(environment),
     )

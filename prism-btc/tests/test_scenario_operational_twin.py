@@ -16,7 +16,7 @@ from tests.test_scenario_replay import inputs
 
 
 def observed_settings():
-    return dict(zip(SETTING_KEYS, ("1", "0.9", "5", "2", None), strict=True))
+    return dict(zip(SETTING_KEYS, ("1", "0.9", "5", "2", None, None), strict=True))
 
 
 def test_twin_contract_uses_live_arguments_and_rejects_implicit_settings():
@@ -55,7 +55,8 @@ def test_twin_mark_endpoint_has_only_completed_exact_candles():
         completed_mark_bar(broker, {"as_of_ms": anchor})
 
 
-def test_operational_twin_runs_native_review_and_frozen_replay(tmp_path):
+@pytest.mark.parametrize("with_window", [False, True])
+def test_operational_twin_runs_native_review_and_frozen_replay(tmp_path, with_window):
     bundle, market = inputs(300_000)
 
     def wait(**request):
@@ -72,8 +73,12 @@ def test_operational_twin_runs_native_review_and_frozen_replay(tmp_path):
         return SimpleNamespace(text=json.dumps(dict(wait_proposal={k:values[k] for k in branch["required"]},
                                                    candidates=[], no_candidate_reason="Synthetic native fixture.")))
 
+    settings = observed_settings()
+    if with_window:
+        start = bundle["start_ms"] // 1000
+        settings["BTC_RESIDUAL_PROTECTION_WINDOW"] = f"{start}:{start + 300}"
     kwargs = dict(tape_path=tmp_path/"tape.gz", policy_profile=OPERATIONAL_REPLAY_PROFILE,
-                  demo_settings=observed_settings())
+                  demo_settings=settings)
     with network_boundary("frozen") as blocked:
         live_style = run_replay(bundle, market, tmp_path/"one", mode="fixture",
                                 model_generator=wait, clock_monotonic=lambda:0., **kwargs)
