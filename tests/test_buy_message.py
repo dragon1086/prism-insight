@@ -1,3 +1,4 @@
+import pytest
 """Shared KR/US buy message: Korean, compact, no repeated SELL-policy template."""
 from firebase_bridge import detect_market, detect_type
 from messaging.korean_trading_message import render_korean_trading_message
@@ -30,6 +31,13 @@ def _us(**kwargs):
         trigger_win_rate="📡 실제 매매: 58건, 승률 33%, PF 1.61 / 관찰 후보: 30일 상승 비율 43% (n=443)")
     defaults.update(kwargs)
     return render_korean_trading_message(render_buy_message(**defaults))
+
+
+@pytest.fixture(autouse=True)
+def _season2_layout(monkeypatch):
+    """These cases pin the pre-2027 layout; the Season 3 case below switches it on."""
+    from prism_core import season
+    monkeypatch.setattr(season, "season3_active", lambda now=None: False)
 
 
 def test_us_buy_message_is_korean_and_compact():
@@ -74,3 +82,11 @@ def test_missing_prices_are_shown_as_unknown_without_a_percentage():
                               scenario={"rationale": "근거"})
     assert "🎯 목표가 미확인\n" in text and "⛔ 손절가 미확인 (장중 이탈 시 즉시 매도)" in text
     assert "🏷 업종 미확인 · 단기" in text
+
+
+def test_season3_buy_message_hides_the_target_price(monkeypatch):
+    from prism_core import season
+    monkeypatch.setattr(season, "season3_active", lambda now=None: True)
+    text = render_buy_message(market="KR", company_name="삼성전자", ticker="005930", current_price=70000,
+                              scenario={"target_price": 77000, "stop_loss": 66500, "sector": "반도체", "rationale": "근거"})
+    assert "목표가" not in text and "⛔ 손절가 66,500원" in text

@@ -98,7 +98,9 @@ def render_buy_message(*, market: str, company_name: str, ticker: str, current_p
     else:
         lines = [f"📈 신규 매수 | {company_name} ({ticker})",
                  f"💵 매수가 {_price(current_price, market)}"]
-    lines.append(f"🎯 목표가 {_price(target, market)}" + (f" ({target_pct})" if target_pct else ""))
+    from prism_core.season import season3_active
+    if not season3_active():  # Season 3 public messages show no target price (reads as a promised return)
+        lines.append(f"🎯 목표가 {_price(target, market)}" + (f" ({target_pct})" if target_pct else ""))
     lines.append(f"⛔ 손절가 {_price(stop, market)} ("
                  + (f"{stop_pct}, " if stop_pct else "") + "장중 이탈 시 즉시 매도)")
     lines.append(f"🏷 {sector} · {period}")

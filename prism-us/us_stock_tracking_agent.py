@@ -3277,7 +3277,9 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                         direction = "downward"
                     else:
                         direction = "maintained"
-                    update_message += f"목표가: ${target_price_num:,.2f}로 {_DIRECTION_KO[direction]}조정\n"
+                    from prism_core.season import season3_active
+                    if not season3_active():  # Season 3 public messages show no target price
+                        update_message += f"목표가: ${target_price_num:,.2f}로 {_DIRECTION_KO[direction]}조정\n"
                     logger.info(f"{ticker} Target price AI {direction} adjustment: ${target_price_num:,.2f} (prev: ${old_target_price:,.2f})")
 
             # Adjust stop-loss
@@ -4282,6 +4284,12 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
             # Half-slot pilots / partial owned campaigns count by the slot fraction they occupied.
             self.cursor.execute("SELECT profit_rate, scenario FROM us_trading_history WHERE account_key = ?", (self._account_scope()[0],))
             total_profit = weighted_profit_sum((row[0], row[1]) for row in self.cursor.fetchall())
+            from prism_core import season as season3
+            s3 = season3.season3_active()
+            if s3:
+                self.cursor.execute("SELECT profit_rate FROM us_trading_history WHERE account_key = ? AND sell_date >= ?",
+                                    (self._account_scope()[0], season3.SEASON3_START))
+                s3_stats = season3.closed_trade_stats(row[0] for row in self.cursor.fetchall())
 
             # Number of trades
             self.cursor.execute("SELECT COUNT(*) FROM us_trading_history WHERE account_key = ?", (self._account_scope()[0],))
@@ -4293,6 +4301,8 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
 
             # Generate message (Korean as default - same as Korean stock version)
             message = f"📊 프리즘 US 시뮬레이터 | 실시간 포트폴리오 ({datetime.now().strftime('%Y-%m-%d %H:%M')})\n\n"
+            if s3:
+                message += "시즌3 · 가상 운용 기록(실계좌와 다를 수 있음)\n\n"
 
             # 1. Portfolio summary
             from prism_core.micro_split_live import allocation_line, capacity_message, used_slots
@@ -4357,7 +4367,8 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
 
                     message += f"- {company_name}({ticker}) [{sector}]\n"
                     message += f"  매수가: ${buy_price:,.2f} / 현재가: ${current_price:,.2f}\n"
-                    message += f"  목표가: ${target_price:,.2f} / 손절가: ${stop_loss:,.2f}\n"
+                    message += (f"  손절가: ${stop_loss:,.2f}\n" if s3
+                                else f"  목표가: ${target_price:,.2f} / 손절가: ${stop_loss:,.2f}\n")
                     message += f"  수익률: {arrow} {profit_rate:.2f}% / 보유기간: {days_passed}일\n"
                     message += allocation_line(scenario_str, profit_rate=profit_rate, current_price=current_price,
                                                market="US", language="ko", indent="  ")
@@ -4374,24 +4385,28 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
             else:
                 message += "현재 보유 종목이 없습니다.\n\n"
 
-            # 3. Trading history statistics
-            message += "🔸 매매 이력 통계\n"
-            message += f"- 총 거래 건수: {total_trades}건\n"
-            message += f"- 수익 거래: {successful_trades}건\n"
-            message += f"- 손실 거래: {total_trades - successful_trades}건\n"
-
-            if total_trades > 0:
-                message += f"- 승률: {(successful_trades / total_trades * 100):.2f}%\n"
+            if s3:
+                message += season3.trade_stats_block(s3_stats)
+                message += season3.SIMULATOR_DISCLAIMER
             else:
-                message += "- 승률: 0.00%\n"
+                # 3. Trading history statistics
+                message += "🔸 매매 이력 통계\n"
+                message += f"- 총 거래 건수: {total_trades}건\n"
+                message += f"- 수익 거래: {successful_trades}건\n"
+                message += f"- 손실 거래: {total_trades - successful_trades}건\n"
 
-            message += f"- 누적 수익률: {total_profit:.2f}%\n\n"
+                if total_trades > 0:
+                    message += f"- 승률: {(successful_trades / total_trades * 100):.2f}%\n"
+                else:
+                    message += "- 승률: 0.00%\n"
 
-            # 4. Enhanced Disclaimer
-            message += "📝 주의사항:\n"
-            message += "- 본 리포트는 AI 기반 시뮬레이션 결과이며 실제 매매와 무관합니다.\n"
-            message += "- 본 정보는 참고용이며, 투자 결정과 책임은 전적으로 투자자에게 있습니다.\n"
-            message += "- 본 채널은 종목 추천 및 매매 방이 아닙니다."
+                message += f"- 누적 수익률: {total_profit:.2f}%\n\n"
+
+                # 4. Enhanced Disclaimer
+                message += "📝 주의사항:\n"
+                message += "- 본 리포트는 AI 기반 시뮬레이션 결과이며 실제 매매와 무관합니다.\n"
+                message += "- 본 정보는 참고용이며, 투자 결정과 책임은 전적으로 투자자에게 있습니다.\n"
+                message += "- 본 채널은 종목 추천 및 매매 방이 아닙니다."
 
             return message
 
