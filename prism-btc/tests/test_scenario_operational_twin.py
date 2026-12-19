@@ -16,7 +16,7 @@ from tests.test_scenario_replay import inputs
 
 
 def observed_settings():
-    return dict(zip(SETTING_KEYS, ("1", "0.9", "5", "2", None, None), strict=True))
+    return dict(zip(SETTING_KEYS, ("1", "0.9", "5", "2", None, None, None), strict=True))
 
 
 def test_twin_contract_uses_live_arguments_and_rejects_implicit_settings():
@@ -77,6 +77,7 @@ def test_operational_twin_runs_native_review_and_frozen_replay(tmp_path, with_wi
     if with_window:
         start = bundle["start_ms"] // 1000
         settings["BTC_RESIDUAL_PROTECTION_WINDOW"] = f"{start}:{start + 300}"
+        settings["BTC_BREAKOUT_SIZE_TRIAL"] = f"{start}:{start + 300}:0.5:0.001"
     kwargs = dict(tape_path=tmp_path/"tape.gz", policy_profile=OPERATIONAL_REPLAY_PROFILE,
                   demo_settings=settings)
     with network_boundary("frozen") as blocked:
