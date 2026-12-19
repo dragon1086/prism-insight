@@ -1,4 +1,4 @@
-"""Research-only model allocation to quantity adapter. No execution authority.
+"""Model allocation to quantity adapter. No execution authority.
 
 The model owns prices, confidence and allocations. This module only computes
 quantities, reserves all existing exposure and rejects infeasible proposals.
@@ -94,6 +94,66 @@ def _worst_unit_risk(plan, context, anchor):
             + (_chase_risk_price(plan, context, anchor) - Decimal(str(anchor))) * slope)
 
 
+def bind_breakout_cap(trial, state, snapshot, context, now):
+    """Compute an optional limit from closed bars, before presenting executable sizes."""
+    from core.scenario_opposed_entry import _confirmed
+    context.pop("breakout_cap", None)
+    start, end, fraction, friction = trial
+    if (not start <= now < end or "breakout_size_attempt" in state or state.get("active")
+            or state.get("pending_plan_handoff") or context.get("recovery_observing")
+            or context.get("scenario_id") is not None or context.get("positions") != []
+            or context.get("pending_entries") != [] or snapshot.get("valid") is not True):
+        return
+    try:
+        if not start * 1000 <= snapshot["as_of_ms"] <= now * 1000:
+            return
+        hour, half = [_confirmed(snapshot, frame, width, 3)
+                      for frame, width in (("1h", 3600000), ("30m", 1800000))]
+        for bar in hour + half:
+            for key in ("high", "low", "close", "ma10", "ma35"):
+                _number(bar[key], key, positive=True)
+            if not bar["low"] <= bar["close"] <= bar["high"]:
+                return
+        a, b = hour[-2:]
+        c = half[-1]
+        closes = {x["close_time_ms"]: x["close"] for x in hour}
+        if any(closes.get(x["close_time_ms"], x["close"]) != x["close"] for x in half):
+            return
+        for side, d, field in (("LONG", 1, "high"), ("SHORT", -1, "low")):
+            gaps = [d * (bar["ma10"] - bar["ma35"]) for bar in half]
+            if not gaps[0] > gaps[1] > gaps[2] > 0:
+                continue
+            if any(d * bars[-1]["close"] <= max(d * p[field] for p in bars[:-1])
+                   for bars in (hour, half)):
+                continue
+            wick = d * (Decimal(str(c[field])) - Decimal(str(c["close"])))
+            if (d * (b["ma10"] - a["ma10"]) > 0 and d * (b["ma10"] - b["ma35"]) > 0
+                    and wick <= Decimal(friction) * Decimal(str(c["close"]))):
+                continue
+            context["breakout_cap"] = dict(side=side, edge=c[field], fraction=fraction)
+    except (ArithmeticError, KeyError, TypeError, ValueError, IndexError):
+        return
+
+
+def _trial_quantity(plan, context, quantity, step, minimum):
+    limit = context.get("breakout_cap")
+    if (not limit or plan["action"] != "OPEN" or len(plan["entries"]) != 1
+            or plan["side"] != limit["side"] or plan.get("partial_stops")
+            or not plan.get("take_profits") or context.get("positions") != []
+            or context.get("pending_entries") != [] or context.get("scenario_id") is not None):
+        return quantity
+    row = plan["entries"][0]
+    d = 1 if plan["side"] == "LONG" else -1
+    if row.get("trigger_price") is not None or d * (row["price"] - limit["edge"]) <= 0:
+        return quantity
+    from core.llm_scenario import target_quantities
+    smaller = quantity * Decimal(limit["fraction"]) // step * step
+    if not minimum <= smaller < quantity:
+        return quantity
+    quotas = target_quantities(smaller, plan["take_profits"], step, full_exit=True)
+    return smaller if quotas and min(quotas) >= minimum else quantity
+
+
 def allocate_entry_risk(proposal, context):
     """Return (ordinary quantity proposal, auditable allocation receipt).
 
@@ -159,6 +219,10 @@ def allocate_entry_risk(proposal, context):
         steps = min(Decimal(str(raw_quantity / float(step))).to_integral_value(),
                     (cap / unit / step).to_integral_value(rounding=ROUND_FLOOR))
         quantity = steps * step
+        limited = _trial_quantity(plan, context, quantity, step, minimum)
+        if limited < quantity:
+            receipt["breakout_size"] = dict(original=float(quantity), quantity=float(limited))
+            quantity = limited
         if quantity <= 0 or quantity < minimum or quantity * Decimal(str(row["price"])) < min_notional:
             raise EconomicProposalRejection("allocation_below_minimum", dict(
                 allocation_receipt=receipt, entry_id=row["id"], quantity=float(quantity),
