@@ -170,7 +170,7 @@ class ScenarioRuntime:
                  research_review_mode="legacy", entry_contract_enabled=False, pending_renewal_enabled=False,
                  entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False,
                  opposed_entry_room_ratio=None, pre_target_protection=None, prepared_reaction_room_enabled=False, first_close_slots=0,
-                 holding_comparison_fraction=None, residual_window=None):
+                 holding_comparison_fraction=None, residual_window=None, size_trial=None):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
@@ -178,6 +178,11 @@ class ScenarioRuntime:
         self.approved_rearm_enabled = approved_rearm_enabled is True
         self.opposed_entry_room_ratio = opposed_entry_room_ratio
         self.pre_target_protection = pre_target_protection
+        from live.scenario_demo_policy import CALCULATED_REVIEW_MODE
+        self.size_trial = size_trial if (research_review_mode == CALCULATED_REVIEW_MODE
+            and calculated_review_enabled and entry_contract_enabled
+            and convergence_entry_enabled and getattr(broker, "environment", None) == "demo"
+            and getattr(broker, "lane", None) == "MAIN") else None
         self.residual_window = residual_window if (pre_target_protection is not None and
             calculated_review_enabled and entry_contract_enabled and convergence_entry_enabled) else None
         self.holding_comparison_fraction = holding_comparison_fraction
@@ -499,7 +504,7 @@ class ScenarioRuntime:
         for key in ('pending_wait_policy_version', 'pending_renewal_version', 'pending_renewal_offer', 'pending_wait',
                     'entry_contract_version', 'registered_entry_contract', 'entry_contract_status',
                     'entry_contract_failure_rule', 'entry_contract_observation', 'previous_thesis_assessment',
-                    'entry_convergence', 'entry_goal_source', 'entry_goal_untrusted', 'entry_goal_decision_slot', 'immediate_reduce_version',
+                    'breakout_cap', 'entry_convergence', 'entry_goal_source', 'entry_goal_untrusted', 'entry_goal_decision_slot', 'immediate_reduce_version',
                     'explanation_contract_version', 'explanation_source', 'holding_comparison_fraction'):
             ctx.pop(key, None)
         if ('immediate_reduce_v1' in self.broker.capabilities
@@ -914,6 +919,9 @@ class ScenarioRuntime:
                 if self.convergence_entry_enabled:
                     from core.scenario_convergence import entry_convergence
                     ctx['entry_convergence'] = entry_convergence(snap)
+                    if self.size_trial:
+                        from live.scenario_risk_allocation import bind_breakout_cap
+                        bind_breakout_cap(self.size_trial, current, snap, ctx, now)
                     if (self.calculated_review_enabled and ctx.get('scenario_id') is None
                             and ctx.get('positions') == [] and ctx.get('pending_entries') == []
                             and ctx.get('accounting_status') == 'confirmed'
@@ -1068,6 +1076,8 @@ class ScenarioRuntime:
                 fresh = self._context(state)
                 if self.convergence_entry_enabled:
                     fresh['entry_convergence'] = entry_convergence(snap)
+                    if self.size_trial:
+                        bind_breakout_cap(self.size_trial, state, snap, fresh, self.clock())
                 contract_exit = self._entry_contract_exit(state, fresh, slot)
                 if contract_exit is not None:
                     return contract_exit
@@ -1158,6 +1168,8 @@ class ScenarioRuntime:
                         commit_context = self._context(state, observed_at=commit_at)
                         if self.convergence_entry_enabled:
                             commit_context['entry_convergence'] = entry_convergence(snap)
+                            if self.size_trial:
+                                bind_breakout_cap(self.size_trial, state, snap, commit_context, self.clock())
                         contract_exit = self._entry_contract_exit(state, commit_context, slot)
                         if contract_exit is not None:
                             return contract_exit
@@ -1259,6 +1271,16 @@ class ScenarioRuntime:
                         "created_at": commit_at if self.calculated_review_enabled else self.clock(), "expires_at": validated["expires_at"],
                         "stop_policy": {"version": 1, "initial_hard_stop": validated["hard_stop"],
                                         "initial_action_id": validated["action_id"]}}
+                    if self.size_trial and fresh.get("breakout_cap") and validated["action"] == "OPEN":
+                        selected = review_envelope["outcome"]["result"]["selected"]
+                        sizing = (selected.get("allocation_receipt") or {}).get("breakout_size")
+                        if sizing:
+                            if (probe or handoff or "breakout_size_attempt" in state
+                                    or not self.size_trial[0] <= commit_at < self.size_trial[1]
+                                    or validated["entries"][0]["quantity"] != sizing["quantity"]):
+                                raise ValueError("breakout_trial_changed")
+                            state["breakout_size_attempt"] = dict(sizing, slot=slot, action_id=ident)
+                            state["active"]["breakout_sized"] = True
                     if self.first_close_slots and not handoff and not probe:
                         from live.scenario_profit_protection import bind_entry_fees, first_close_anchor
                         anchor = first_close_anchor(snap, validated)

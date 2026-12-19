@@ -609,6 +609,7 @@ def _base_model_payload(snapshot, context, response_contract, *, calculated_cand
     model_context = deepcopy(context)
     model_context.pop('seen_action_ids', None)
     model_context.pop('holding_comparison_fraction', None)
+    model_context.pop('breakout_cap', None)
     model_context.pop('entry_goal_source', None)
     model_context.pop('entry_goal_decision_slot', None)
     model_context.pop('explanation_source', None)

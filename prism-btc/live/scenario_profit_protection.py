@@ -273,7 +273,8 @@ def apply_residual(runtime, state, snapshot, context, fresh, proposal, version):
 
     broker, active = runtime.broker, state["active"]
     try:
-        if (not runtime.residual_window or not active or "residual_protection_attempt" in state
+        if (not runtime.residual_window or not active or active.get("breakout_sized")
+                or "residual_protection_attempt" in state
                 or active.get("pre_target_protection") or not broker.execution_enabled
                 or broker.environment != "demo" or broker.lane != "MAIN"
                 or context.get("new_risk_blocked") is not False or fresh.get("new_risk_blocked") is not False

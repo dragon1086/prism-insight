@@ -49,14 +49,14 @@ _ERROR_TYPES = {"Exception", "ValueError", "RuntimeError", "PermissionError", "T
 def run_once(conn, broker, *, execute=False, protect_only=False,
              snapshot=collect_snapshot, proposal=propose, calculated_review=False, entry_contract_enabled=False,
              convergence_entry_enabled=False, opposed_entry_room_ratio=None, pre_target_protection=None, first_close_slots=0,
-             holding_comparison_fraction=None, residual_window=None):
+             holding_comparison_fraction=None, residual_window=None, size_trial=None):
     with run_capture(conn):
         return _run_once(conn, broker, execute=execute, protect_only=protect_only,
                          snapshot=snapshot, proposal=proposal, calculated_review=calculated_review,
                          entry_contract_enabled=entry_contract_enabled, convergence_entry_enabled=convergence_entry_enabled,
                          opposed_entry_room_ratio=opposed_entry_room_ratio, pre_target_protection=pre_target_protection,
                          first_close_slots=first_close_slots, holding_comparison_fraction=holding_comparison_fraction,
-                         residual_window=residual_window)
+                         residual_window=residual_window, size_trial=size_trial)
 
 
 def _provider_retry_at(conn, now):
@@ -90,7 +90,7 @@ def _provider_retry_at(conn, now):
 def _run_once(conn, broker, *, execute=False, protect_only=False,
               snapshot=collect_snapshot, proposal=propose, calculated_review=False, entry_contract_enabled=False,
              convergence_entry_enabled=False, opposed_entry_room_ratio=None, pre_target_protection=None, first_close_slots=0,
-             holding_comparison_fraction=None, residual_window=None):
+             holding_comparison_fraction=None, residual_window=None, size_trial=None):
     if type(convergence_entry_enabled) is not bool:
         raise ValueError('convergence_entry_flag_must_be_bool')
     if convergence_entry_enabled:
@@ -132,7 +132,7 @@ def _run_once(conn, broker, *, execute=False, protect_only=False,
         prepared_reaction_room_enabled=calculated_review and PREPARED_REACTION_ROOM_ENABLED,
         opposed_entry_room_ratio=opposed_entry_room_ratio,
         pre_target_protection=pre_target_protection, first_close_slots=first_close_slots,
-        holding_comparison_fraction=holding_comparison_fraction, residual_window=residual_window,
+        holding_comparison_fraction=holding_comparison_fraction, residual_window=residual_window, size_trial=size_trial,
         calculated_review_propose=operational_calculated_propose if calculated_review else None,
         research_review_mode=CALCULATED_REVIEW_MODE if calculated_review else "legacy")
     return runtime.tick()

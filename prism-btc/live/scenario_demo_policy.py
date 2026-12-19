@@ -13,6 +13,7 @@ SETTING_KEYS = (
     "BTC_PRE_TARGET_FIRST_CLOSE_SLOTS",
     "BTC_HOLDING_COMPARISON_FRACTION",
     "BTC_RESIDUAL_PROTECTION_WINDOW",
+    "BTC_BREAKOUT_SIZE_TRIAL",
 )
 
 
@@ -27,6 +28,21 @@ def _residual_window(raw):
     return (start, end) if 0 < start < end else None
 
 
+def _size_trial(raw):
+    from decimal import Decimal, InvalidOperation
+    if not isinstance(raw, str) or len(raw) > 40:
+        return None
+    try:
+        start, end, fraction, friction = raw.split(":")
+        window = _residual_window(start + ":" + end)
+        if (window and all(n.isascii() and n.replace(".", "", 1).isdigit()
+                           and 0 < Decimal(n) < 1 for n in (fraction, friction))):
+            return (*window, fraction, friction)
+    except (ValueError, InvalidOperation):
+        pass
+    return None
+
+
 def decision_protection_options(environment):
     raw = environment.get("BTC_PRE_TARGET_FIRST_CLOSE_SLOTS") or "0"
     if raw not in {str(n) for n in range(7)}:
@@ -39,6 +55,7 @@ def decision_protection_options(environment):
     return dict(
         holding_comparison_fraction=fraction if 0 < fraction < 1 else None,
         first_close_slots=int(raw),
+        size_trial=_size_trial(environment.get("BTC_BREAKOUT_SIZE_TRIAL")),
         residual_window=_residual_window(environment.get("BTC_RESIDUAL_PROTECTION_WINDOW")),
         opposed_entry_room_ratio=configured_room_ratio(environment.get(SETTING_KEYS[0])),
         pre_target_protection=settings(environment),
