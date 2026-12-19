@@ -208,3 +208,350 @@ def test_database_review_is_read_only_and_bounded(tmp_path):
     assert not later["missing"] and len(later["steps"]) == 2
     assert early["steps"] == later["steps"][:1]
     assert path.read_bytes() == original
+
+
+def trial(d=1):
+    from types import SimpleNamespace
+    from live.scenario_execution import ScenarioExecution
+    from live.scenario_profit_protection import apply_residual
+
+    snap, ctx, proposal, check, now, fills = sample(d)
+    clock = [now]
+    fresh = check["context"]
+    for c in (ctx, fresh):
+        c.update(
+            quantity_step=0.1,
+            new_risk_blocked=False,
+            input_id="i",
+            immediate_reduce_available=True,
+            immediate_reduce_result=dict(status="COMPLETE"),
+        )
+    active = check["active"]
+    active["created_at"] = T - 4000
+    state = dict(version=5, active=active, breaker=check["breaker"])
+    children = []
+    for t, kind, direction, qty, px in fills:
+        execution = dict(
+            execTime=str(t),
+            orderId=kind,
+            symbol="BTCUSDT",
+            execType="Trade",
+            execId=kind,
+            side="Buy" if direction == 1 else "Sell",
+            execQty=str(qty),
+            execPrice=str(px),
+        )
+        children.append(
+            dict(
+                kind=kind,
+                scenario_id="s",
+                status="TERMINAL",
+                order_id=kind,
+                evidence=dict(executions=[execution]),
+            )
+        )
+    stop = active["hard_stop"]
+    account = dict(
+        position=dict(size=1, side="Buy" if d == 1 else "Sell", stopLoss=stop),
+        account_version="a",
+        legacy_fenced=False,
+        captured_at=now,
+        mark_price=100 + d * 3,
+        open_orders=[
+            dict(
+                stopOrderType="StopLoss",
+                triggerBy="MarkPrice",
+                orderType="Market",
+                reduceOnly=True,
+                triggerPrice=stop,
+                qty="1",
+                side="Sell" if d == 1 else "Buy",
+            )
+        ],
+    )
+    writes, persisted = [], []
+
+    class Broker(ScenarioExecution):
+        execution_enabled = True
+        environment = "demo"
+        lane = "MAIN"
+
+        def children(self, scenario):
+            assert scenario == "s"
+            return children
+
+        def capture_account(self):
+            return deepcopy(account)
+
+        def _write(self, method, *, _before_send, _single_attempt, **params):
+            assert _single_attempt and method == "set_trading_stop"
+            assert params["slTriggerBy"] == "MarkPrice" and params["tpslMode"] == "Full"
+            assert persisted[-1]["residual_protection_attempt"]["status"] == "ATTEMPTED"
+            _before_send()
+            writes.append(params)
+            if self.lose_ack:
+                raise TimeoutError()
+            account["position"]["stopLoss"] = account["open_orders"][0]["triggerPrice"] = params["stopLoss"]
+
+    broker = Broker()
+    broker.lose_ack = False
+    runtime = SimpleNamespace(
+        broker=broker,
+        clock=lambda: clock[0],
+        _save=lambda s: persisted.append(deepcopy(s)),
+        residual_window=(T - 5000, T + 5000),
+        pre_target_protection=(Decimal(1), Decimal(".0005")),
+    )
+
+    def run():
+        return apply_residual(runtime, state, snap, ctx, fresh, proposal, 5)
+
+    return SimpleNamespace(**locals())
+
+
+@pytest.mark.parametrize("d", [1, -1])
+def test_one_tightening_in_window_even_after_restart(d):
+    a = trial(d)
+    assert a.run() == "pre_target_protection_confirmed"
+    assert a.active["hard_stop"] == 100 - d * 5.1
+    assert a.state["residual_protection_attempt"]["status"] == "CONFIRMED"
+    assert len(a.writes) == 1
+    a.state.clear()
+    a.state.update(deepcopy(a.persisted[-1]))
+    a.state["active"].pop("pre_target_protection")
+    assert a.run() is None and len(a.writes) == 1
+
+
+def test_unconfirmed_update_is_not_retried():
+    a = trial()
+    a.broker.lose_ack = True
+    assert a.run() == "pre_target_protection_unconfirmed"
+    assert a.persisted[-1]["residual_protection_attempt"]["status"] == "ATTEMPTED"
+    assert a.run() is None and len(a.writes) == 1
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "disabled",
+        "before",
+        "expired",
+        "wrong_lane",
+        "identity",
+        "active",
+        "unknown",
+        "fee",
+        "increased",
+        "partial",
+        "stop",
+        "quarantine",
+        "unprotected",
+        "failed",
+        "block",
+        "legacy",
+        "fresh",
+        "revision",
+        "later",
+        "duplicate",
+        "unrelated",
+        "bad_tick",
+        "unsettled",
+        "unrestored",
+        "failed_reduction",
+        "goal",
+        "future_fill",
+    ],
+)
+def test_trial_skips_unverified_updates(fault):
+    a = trial()
+    if fault == "disabled":
+        a.runtime.residual_window = None
+    if fault == "before":
+        a.runtime.residual_window = (T - 5, T + 5000)
+    if fault == "expired":
+        a.runtime.residual_window = (T - 5000, T + 10)
+    if fault == "wrong_lane":
+        a.broker.lane = "other"
+    if fault == "identity":
+        a.account["account_version"] = "other"
+    if fault == "active":
+        a.active["scenario_id"] = "different"
+    if fault == "unknown":
+        a.children[1]["status"] = "UNKNOWN"
+    if fault == "fee":
+        a.fresh["observed_execution_fee_evidence"] = {}
+    if fault == "increased":
+        a.account["position"]["size"] = 2
+    if fault == "partial":
+        a.children[1]["kind"] = "partial_sl"
+    if fault == "stop":
+        a.account["position"]["stopLoss"] = 99
+    if fault == "quarantine":
+        a.ctx["management_quarantine_block"] = True
+    if fault == "unprotected":
+        a.account["open_orders"] = []
+    if fault == "failed":
+        a.proposal["thesis_assessment"]["status"] = "FAILED"
+    if fault == "block":
+        a.fresh["new_risk_blocked"] = True
+    if fault == "legacy":
+        a.account["legacy_fenced"] = True
+    if fault == "fresh":
+        a.fresh["account_captured_at"] -= 15
+    if fault == "revision":
+        a.state["version"] += 1
+    if fault == "later":
+        a.account["captured_at"] = T + 9999
+    if fault == "duplicate":
+        a.children.append(a.children[1])
+    if fault == "unrelated":
+        a.children[1]["scenario_id"] = "other"
+    if fault == "bad_tick":
+        a.fresh["price_tick"] = 0.2
+    if fault == "unrestored":
+        a.ctx["immediate_reduce_available"] = False
+    if fault == "failed_reduction":
+        a.fresh["immediate_reduce_result"] = {"status": "RESTORE_FAILED"}
+    if fault == "goal":
+        a.fresh["entry_goal_untrusted"] = True
+    if fault == "future_fill":
+        a.children[1]["evidence"]["executions"][0]["execTime"] = str((T + 20) * 1000)
+    if fault == "unsettled":
+        a.ctx["accounting_status"] = "partial"
+    if fault == "active":
+        a.broker.children = lambda _: a.children
+    assert a.run() is None and not a.writes and not a.persisted
+
+
+def test_deadline_checked_immediately_before_send():
+    a = trial()
+
+    def persist(s):
+        a.persisted.append(deepcopy(s))
+        a.clock[0] += 15
+
+    a.runtime._save = persist
+    assert a.run() == "pre_target_protection_unconfirmed"
+    assert not a.writes
+    assert a.state["residual_protection_attempt"]["status"] == "ATTEMPTED"
+
+
+def test_demo_window_default_off_and_no_implicit_rearm():
+    from live.scenario_demo_policy import decision_protection_options
+
+    key = "BTC_RESIDUAL_PROTECTION_WINDOW"
+    for value in (
+        None,
+        "",
+        "0:9",
+        "x:9",
+        "4:2",
+        "1:2:3",
+        "1:1",
+        "1:9999999999999999999999999999999999999999999",
+    ):
+        assert decision_protection_options({key: value})["residual_window"] is None
+    assert decision_protection_options({key: "20:40"})["residual_window"] == (20, 40)
+
+
+def test_native_wait_only_after_validation_and_durable_on_restart(tmp_path):
+    from types import SimpleNamespace
+    from live.scenario_runtime import ScenarioRuntime
+    from live.scenario_review_adapter import make_calculated_review_proposer
+    from live.scenario_demo_policy import decision_protection_options
+    from tests.test_scenario_review_runtime import Broker, wire
+    from tests.test_scenario_entry_contract_runtime import definition
+    from tests.test_scenario_runtime import proposal, terminal
+
+    obj = trial()
+    broker = Broker(T - 4000)
+    now = [T - 4000]
+    path = tmp_path / "demo.sqlite"
+    conn = sqlite3.connect(path)
+    first = ScenarioRuntime(
+        conn,
+        broker,
+        lambda s, c: dict(proposal(s, c), entry_contract=definition(), thesis_assessment=None),
+        lambda: dict(valid=True, as_of_ms=now[0] * 1000),
+        clock=lambda: now[0],
+        entry_contract_enabled=True,
+    )
+    assert first.tick()["status"] == "intent_pending"
+    now[0] = T + 10
+    for child in obj.children:
+        child["scenario_id"] = "scenario-1"
+        child["evidence"]["executions"][0]["execQty"] = str(
+            int(child["evidence"]["executions"][0]["execQty"]) / 2
+        )
+    broker.ctx.update(obj.ctx)
+    broker.ctx.update(
+        account_captured_at=now[0],
+        positions=[dict(price=100, quantity=0.5)],
+        entry_thesis=dict(
+            status="VERIFIED", side="LONG", first_fill_at=T - 3000, observed_at=now[0], current_mark=103
+        ),
+    )
+    broker.ctx.pop("scenario_id", None)
+    broker.ctx.pop("input_id", None)
+    broker.execution_enabled = True
+    broker.children = lambda _: obj.children
+    broker.capture_account = obj.broker.capture_account
+    obj.account["position"]["size"] = 0.5
+    broker._verify_protection = obj.broker._verify_protection
+    broker._ensure_protection = obj.broker._ensure_protection
+    broker.reconcile = lambda: dict(intents=[terminal()])
+    captured = {}
+
+    def generate(**request):
+        data = dict(
+            wire(captured, "WAIT"),
+            entry_contract=None,
+            thesis_assessment=dict(
+                contract_id=captured["registered_entry_contract"]["contract_id"],
+                status="INTACT",
+                reason="test",
+            ),
+        )
+        return SimpleNamespace(
+            text=json.dumps(dict(wait_proposal=data, candidates=[], no_candidate_reason="observe"))
+        )
+
+    adapter = make_calculated_review_proposer(generate=generate, clock=lambda: now[0])
+
+    def review_input(s, c, *, record):
+        captured.update(deepcopy(c))
+        return adapter(s, c, record=record)
+
+    opts = decision_protection_options(
+        dict(
+            BTC_RESIDUAL_PROTECTION_WINDOW=f"{T - 5000}:{T + 5000}",
+            BTC_PRE_TARGET_PROTECTION_TRIGGER_R="1",
+            BTC_PRE_TARGET_PROTECTION_EXIT_SLIPPAGE_BPS="5",
+        )
+    )
+    runtime = ScenarioRuntime(
+        conn,
+        broker,
+        None,
+        lambda: deepcopy(obj.snap),
+        clock=lambda: now[0],
+        entry_contract_enabled=True,
+        convergence_entry_enabled=True,
+        calculated_review_enabled=True,
+        calculated_review_propose=review_input,
+        **opts,
+    )
+
+    def save(s):
+        obj.persisted.append(deepcopy(s))
+        ScenarioRuntime._save(runtime, s)
+
+    runtime._save = save
+    outcome = runtime.tick()
+    assert outcome.get("reason") == "pre_target_protection_confirmed", outcome
+    assert len(obj.writes) == 1 and runtime.tick()["status"] == "duplicate_slot"
+    conn.close()
+    with sqlite3.connect(path) as reopened:
+        state = json.loads(reopened.execute("SELECT body FROM llm_scenario_state").fetchone()[0])
+        assert state["residual_protection_attempt"]["status"] == "CONFIRMED"
+        assert state["active"]["hard_stop"] == 94.9

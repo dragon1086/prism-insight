@@ -608,7 +608,7 @@ class ScenarioExecution:
             and o.get("side")== ("Sell" if expected=="Buy" else "Buy")
             for o in observed["open_orders"])
 
-    def _ensure_protection(self, observed, stop, side):
+    def _ensure_protection(self, observed, stop, side, *, before_send=None):
         if self._verify_protection(observed,stop,side):
             return observed
         if observed["position"].get("side")!=("Buy" if side=="LONG" else "Sell"):
@@ -619,8 +619,9 @@ class ScenarioExecution:
         desired = decimal(stop)
         if actual>0:
             desired = max(actual,desired) if side=="LONG" else min(actual,desired)
+        once = {} if before_send is None else dict(_single_attempt=True, _before_send=before_send)
         self._write("set_trading_stop",category="linear",symbol="BTCUSDT",positionIdx=0,
-            tpslMode="Full",stopLoss=text_number(desired),slTriggerBy="MarkPrice",slOrderType="Market")
+            tpslMode="Full",stopLoss=text_number(desired),slTriggerBy="MarkPrice",slOrderType="Market", **once)
         fresh = self.capture_account()
         if not self._verify_protection(fresh,desired,side):
             approved = self._active() or {}

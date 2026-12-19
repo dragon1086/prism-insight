@@ -1,4 +1,4 @@
-"""Optional one-shot native protection for untouched positions before the first TP."""
+"""Optional one-shot native protection after an approved holding review."""
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
 
@@ -216,14 +216,8 @@ def apply(runtime, state, context, bar, policy):
         if wanted is None:
             return None
         stop, qty = wanted
-        observed = broker.capture_account()
-        pos = observed["position"]
-        sign = 1 if active["side"] == "LONG" else -1
-        if (observed.get("account_version") != context["account_version"]
-                or observed.get("legacy_fenced") is not False or decimal(pos["size"]) != qty
-                or decimal(pos["stopLoss"]) != decimal(active["hard_stop"])
-                or sign*(decimal(observed["mark_price"])-stop) <= 0
-                or not broker._verify_protection(observed, active["hard_stop"], active["side"])):
+        observed = _protected_capture(broker, active, context, qty, stop)
+        if observed is None:
             return None
         if entry_fees is not None:
             verified_taker_rate(entry_fees, runtime.clock())
@@ -236,11 +230,30 @@ def apply(runtime, state, context, bar, policy):
         audit["basis"] = "confirmed_entry_close"
         if entry_fees is not None:
             audit["fee_basis"] = "verified_at_open_and_hold"
+    return _tighten(runtime, state, observed, stop, qty, audit)
+
+
+def _protected_capture(broker, active, context, qty, stop):
+    observed = broker.capture_account()
+    pos = observed["position"]
+    sign = 1 if active["side"] == "LONG" else -1
+    if (observed.get("account_version") != context["account_version"]
+            or observed.get("legacy_fenced") is not False or decimal(pos["size"]) != qty
+            or decimal(pos["stopLoss"]) != decimal(active["hard_stop"])
+            or sign*(decimal(observed["mark_price"])-stop) <= 0
+            or not broker._verify_protection(observed, active["hard_stop"], active["side"])):
+        return None
+    return observed
+
+
+def _tighten(runtime, state, observed, stop, qty, audit, before_send=None):
+    broker, active = runtime.broker, state["active"]
     active["pre_target_protection"] = audit
     state["version"] += 1
     runtime._save(state)  # Do not retry an ambiguous native update.
     try:
-        fresh = broker._ensure_protection(observed, stop, active["side"])
+        options = {} if before_send is None else {"before_send": before_send}
+        fresh = broker._ensure_protection(observed, stop, active["side"], **options)
         position = fresh["position"]
         if (decimal(position["size"]) == qty and decimal(position["stopLoss"]) == stop
                 and broker._verify_protection(fresh, stop, active["side"])):
@@ -252,3 +265,77 @@ def apply(runtime, state, context, bar, policy):
     runtime._save(state)
     return ("pre_target_protection_confirmed" if audit["status"] == "CONFIRMED"
             else "pre_target_protection_unconfirmed")
+
+
+def apply_residual(runtime, state, snapshot, context, fresh, proposal, version):
+    """One bounded demo attempt after a verified reduction and an approved WAIT."""
+    from live.scenario_residual_protection import evaluate_wait, execution_rows
+
+    broker, active = runtime.broker, state["active"]
+    try:
+        if (not runtime.residual_window or not active or "residual_protection_attempt" in state
+                or active.get("pre_target_protection") or not broker.execution_enabled
+                or broker.environment != "demo" or broker.lane != "MAIN"
+                or context.get("new_risk_blocked") is not False or fresh.get("new_risk_blocked") is not False
+                or active.get("entry_contract_failure") or active.get("entry_contract_model_failure")
+                or (active.get("last_thesis_assessment") or {}).get("status") == "FAILED"):
+            return None
+        if any(c.get("immediate_reduce_available") is not True
+               or (c.get("immediate_reduce_result") or {}).get("status") != "COMPLETE"
+               or c.get("entry_goal_untrusted") for c in (context, fresh)):
+            return None
+        start, end = runtime.residual_window
+        now = runtime.clock()
+        if not start <= active["created_at"] <= context["now"] <= now < end:
+            return None
+        children = broker.children(active["scenario_id"])
+        if not any(x["kind"] == "reduce" for x in children):
+            return None
+        if any(x["kind"] not in {"entry", "reduce", "tp", "native_sl"} or not x.get("evidence")
+               or x["status"] not in {"TERMINAL", "LIVE"}
+               or (x["kind"] in {"entry", "reduce"} and x["status"] != "TERMINAL")
+               or x["scenario_id"] != active["scenario_id"] for x in children):
+            return None
+        if any(not x.get("order_id") or any(int(f["execTime"]) > now * 1000 or
+                x["kind"] not in {"entry", "reduce"} for f in x["evidence"]["executions"])
+                for x in children):
+            return None
+        fills = execution_rows(((x["kind"], x["order_id"], x["evidence"]["executions"])
+                                for x in children), now * 1000)
+        if not fills or fills[0][0] < active["created_at"] * 1000:
+            return None
+        recheck = dict(active=active, context=fresh, breaker=state["breaker"],
+                       input_id=fresh["input_id"], input_account_version=context["account_version"],
+                       input_state_version=version, current_state_version=state["version"],
+                       recovery_observing_requested=bool(context.get("recovery_observing")))
+        levels = evaluate_wait(snapshot, context, proposal, recheck, now, fills,
+                               slippage_bps=runtime.pre_target_protection[1] * 10000)
+        if levels is None:
+            return None
+        stop, qty = decimal(levels["price"]), decimal(levels["size"])
+        if stop % decimal(fresh["price_tick"]) or qty % decimal(fresh["quantity_step"]):
+            return None
+        observed = _protected_capture(broker, active, fresh, qty, stop)
+        if observed is None:
+            return None
+
+        def check_time():
+            at = runtime.clock()
+            if not (now <= at < min(end, proposal["expires_at"], (levels["close_ms"] + HALF_HOUR_MS)/1000)
+                    and at // 300 == snapshot["as_of_ms"] // 300000
+                    and 0 <= at - fresh["account_captured_at"] <= 10
+                    and 0 <= at - observed["captured_at"] <= 10
+                    and 0 <= at - snapshot["as_of_ms"]/1000 <= 120):
+                raise ValueError("residual_review_expired")
+            for item in (context, fresh):
+                verified_taker_rate(item["observed_execution_fee_evidence"], at)
+
+        check_time()
+    except (KeyError, ValueError, TypeError, ArithmeticError, IndexError, AttributeError):
+        return None
+
+    audit = dict(basis="residual_recovery", close_ms=levels["close_ms"], requested_stop=str(stop),
+                 previous_stop=levels["previous_stop"], status="ATTEMPTED", scenario_id=active["scenario_id"])
+    # The account-level marker survives closing the position, restarts and window expiry.
+    state["residual_protection_attempt"] = audit
+    return _tighten(runtime, state, observed, stop, qty, audit, before_send=check_time)
