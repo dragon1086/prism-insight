@@ -106,3 +106,78 @@ def test_account_report_season3_layout():
     assert text.rstrip().endswith("개별 투자 상담을 제공하지 않습니다.")
     old = reporter.create_portfolio_message([], summary, [], {})
     assert "*시즌2*" in old and "시즌 수익" in old
+
+
+def _nav_conn(tmp_path, rows):
+    from prism_core import account_nav as nav
+    conn = sqlite3.connect(tmp_path / "nav.sqlite")
+    nav.ensure_schema(conn)
+    for r in rows:
+        conn.execute(nav.UPSERT_SQL, ["kr", r["date"], "KRW", r["total_assets"], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                                      r["external_flow"], "x", "{}", None, "t"])
+    return conn
+
+
+def test_dashboard_block_is_off_before_the_season(tmp_path):
+    before = dt.datetime(2026, 12, 31, 12, 0, tzinfo=season.KST)
+    assert season.dashboard_block(_nav_conn(tmp_path, _rows()), "kr", {}, [], "2025-09-29", now=before) is None
+
+
+def test_dashboard_block_account_curve_months_and_trade_stats(tmp_path):
+    rows = _rows() + [{"date": "2027-02-01", "total_assets": 14_994_000.0 * 1.02, "external_flow": 0.0}]
+    closes = {"KOSPI": {"2026-12-30": 100.0, "2027-01-04": 101.0, "2027-01-05": 99.0, "2027-02-01": 110.0},
+              "KOSDAQ": {"2026-12-30": 50.0, "2027-01-05": 55.0}}
+    trades = [{"sell_date": "2025-09-28 10:00:00", "profit_rate": 50.0},   # before the previous season
+              {"sell_date": "2025-10-02 10:00:00", "profit_rate": 10.0},
+              {"sell_date": "2026-12-30 14:00:00", "profit_rate": -5.0},
+              {"sell_date": "2027-01-05 10:00:00", "profit_rate": 8.0}]
+    block = season.dashboard_block(_nav_conn(tmp_path, rows), "kr", closes, trades, "2025-09-29",
+                                   now=dt.datetime(2027, 2, 2, tzinfo=season.KST))
+    assert block["index_names"] == ["KOSPI", "KOSDAQ"]
+    assert block["account"]["twr_pct"] == pytest.approx(1.0045 * 1.02 * 100 - 100)  # +0.45% in Jan, +2% in Feb
+    # The 12-31 holiday snapshot is the base row; the period names the 12-30 close it carries
+    assert [p["date"] for p in block["curve"]] == [r["date"] for r in rows[1:]]
+    assert block["account"]["base_date"] == "2026-12-30"
+    assert block["curve"][0]["account"] == 0 and block["curve"][-1]["idx1"] == pytest.approx(10.0)
+    assert block["curve"][1]["idx2"] == pytest.approx(0.0)   # KOSDAQ has no 01-04 close: carries 12-30
+    assert [m["month"] for m in block["monthly"]] == ["2027-01", "2027-02"]
+    assert block["monthly"][0]["return_pct"] == pytest.approx(0.45)
+    assert block["monthly"][1]["return_pct"] == pytest.approx(2.0)
+    assert block["risk"] is None  # under 60 sessions
+    assert (block["simulator_stats"]["count"], block["simulator_stats"]["wins"]) == (1, 1)
+    prev = block["previous"]
+    assert (prev["count"], prev["from"], prev["to"]) == (2, "2025-10-02", "2026-12-30")
+    json.dumps(block)
+
+
+def test_dashboard_risk_beta_and_volatility():
+    import math
+    bench, curve, g = {}, [], 1.0
+    for i in range(70):
+        date = (dt.date(2027, 1, 1) + dt.timedelta(days=i)).isoformat()
+        r = 0.01 * math.sin(i)
+        bench[date] = 100 * math.prod(1 + 0.01 * math.sin(k) for k in range(1, i + 1))
+        if i:
+            g *= 1 + 2 * r
+        curve.append({"date": date, "twr_pct": (g - 1) * 100})
+    risk = season._risk(curve, bench)
+    assert risk["sessions"] == 69 and risk["beta"] == pytest.approx(2.0)
+    assert risk["volatility_pct"] == pytest.approx(2 * risk["benchmark_volatility_pct"])
+
+
+def test_hide_target_prices_strips_row_and_scenario():
+    rows = [{"ticker": "A", "target_price": 130, "stop_loss": 93,
+             "scenario": {"target_price": 130, "expected_return_pct": 30, "target_provenance": "x", "stop_loss": 93}},
+            {"new_target_price": 120, "scenario": "not a dict"}]
+    rows[0]["scenario"]["trading_scenarios"] = {"hold_conditions": [
+        "목표 기준 267,000원에 도달하면 추적손절을 적용합니다.", "목표가·주요 저항선 도달은 매도 사유가 아닙니다."]}
+    rows[0]["rationale"] = "목표가 $250 상향, 목표 수익률 +20%, 손절가 93원"
+    rows[0]["reason"] = "247.40달러 목표의 R/R 1.6, 누적 목표 비중 55%"
+    season.hide_target_prices(rows)
+    assert rows[0]["scenario"]["trading_scenarios"]["hold_conditions"] == [
+        "목표가(표시 안 함)에 도달하면 추적손절을 적용합니다.", "목표가·주요 저항선 도달은 매도 사유가 아닙니다."]
+    assert rows[0]["rationale"] == "목표가(표시 안 함) 상향, 목표가(표시 안 함), 손절가 93원"
+    assert rows[0]["reason"] == "목표가(표시 안 함)의 R/R 1.6, 누적 목표 비중 55%"
+    del rows[0]["scenario"]["trading_scenarios"], rows[0]["rationale"], rows[0]["reason"]
+    assert rows[0] == {"ticker": "A", "stop_loss": 93, "scenario": {"stop_loss": 93}}
+    assert rows[1] == {"scenario": "not a dict"}

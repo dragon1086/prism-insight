@@ -4,7 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { HelpCircle } from "lucide-react"
-import type { Trade, Summary, PrismPerformance, MarketCondition, Market } from "@/types/dashboard"
+import type { Trade, Summary, PrismPerformance, MarketCondition, Market, Season3Block } from "@/types/dashboard"
+import { AccountRiskCard, PreviousSeasonCard, Season3Notice } from "@/components/season3-panels"
 import { useLanguage } from "@/components/language-provider"
 import { formatCurrency as formatCurrencyUtil } from "@/lib/currency"
 
@@ -14,10 +15,13 @@ interface TradingHistoryPageProps {
   prismPerformance?: PrismPerformance[]
   marketCondition?: MarketCondition[]
   market?: Market
+  /** Season 3: list and statistics cover trades closed since its start; no summed-return curve */
+  season3?: Season3Block | null
 }
 
-export function TradingHistoryPage({ history, summary, prismPerformance = [], marketCondition = [], market = "KR" }: TradingHistoryPageProps) {
+export function TradingHistoryPage({ history: allHistory, summary, prismPerformance = [], marketCondition = [], market = "KR", season3 }: TradingHistoryPageProps) {
   const { t, language } = useLanguage()
+  const history = season3 ? allHistory.filter((trade) => (trade.sell_date || "").slice(0, 10) >= season3.start) : allHistory
 
   const formatCurrency = (value: number) => {
     return formatCurrencyUtil(value, market, language as "ko" | "en")
@@ -36,7 +40,13 @@ export function TradingHistoryPage({ history, summary, prismPerformance = [], ma
     })
   }
 
-  const { total_trades, win_rate, avg_profit_rate, avg_holding_days } = summary.trading
+  const { total_trades, win_rate, avg_holding_days } = season3
+    ? {
+        total_trades: history.length,
+        win_rate: history.length ? (history.filter((trade) => trade.profit_rate > 0).length / history.length) * 100 : 0,
+        avg_holding_days: history.length ? history.reduce((sum, trade) => sum + trade.holding_days, 0) / history.length : 0,
+      }
+    : summary.trading
 
   // 최고/최저 수익 종목
   const bestTrade = history.reduce((best, trade) => 
@@ -77,7 +87,7 @@ export function TradingHistoryPage({ history, summary, prismPerformance = [], ma
     acc[period].count += 1
     acc[period].avgProfit = acc[period].total / acc[period].count
 
-    if (trade.profit_rate >= 0) {
+    if (trade.profit_rate > 0) {
       acc[period].winTotal += trade.profit_rate
       acc[period].winCount += 1
       acc[period].avgWin = acc[period].winTotal / acc[period].winCount
@@ -94,8 +104,8 @@ export function TradingHistoryPage({ history, summary, prismPerformance = [], ma
   }>)
 
   // 수익 거래와 손실 거래 분리
-  const winningTrades = history.filter(t => t.profit_rate >= 0)
-  const losingTrades = history.filter(t => t.profit_rate < 0)
+  const winningTrades = history.filter(t => t.profit_rate > 0)
+  const losingTrades = history.filter(t => t.profit_rate <= 0)
 
   // 평균 수익률 (수익 거래만)
   const avgWinRate = winningTrades.length > 0
@@ -127,7 +137,7 @@ export function TradingHistoryPage({ history, summary, prismPerformance = [], ma
   )
 
   sortedHistory.forEach(trade => {
-    if (trade.profit_rate >= 0) {
+    if (trade.profit_rate > 0) {
       currentWinStreak++
       currentLossStreak = 0
       maxConsecutiveWins = Math.max(maxConsecutiveWins, currentWinStreak)
@@ -398,7 +408,13 @@ export function TradingHistoryPage({ history, summary, prismPerformance = [], ma
       <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:justify-between">
         <div>
           <h2 className="text-lg font-semibold tracking-tight text-foreground">{t("trading.title")}</h2>
-          <p className="text-sm text-muted-foreground">{t("trading.description")}</p>
+          <p className="text-sm text-muted-foreground">
+            {season3
+              ? language === "ko"
+                ? `프리즘 시뮬레이터(가상 운용, 자금 10칸 기준)의 시즌3 청산 매매 (${season3.start} 이후). 매매별 수익률이며 계좌 수익률과 다릅니다.`
+                : `PRISM simulator (virtual, 10-slot capital) trades closed in season 3 (since ${season3.start}). Per-trade returns, not an account return.`
+              : t("trading.description")}
+          </p>
         </div>
         <span className="text-xs text-muted-foreground font-mono tabular-nums">
           {t("trading.totalTrades")} {total_trades || 0}{t("trading.tradeCount")}
@@ -429,7 +445,7 @@ export function TradingHistoryPage({ history, summary, prismPerformance = [], ma
           t("trading.riskRewardDesc"),
           { text: t("trading.riskRewardTooltip"), lines: [["text-success", t("trading.riskRewardGood")], [AMBER, t("trading.riskRewardNeutral")], ["text-destructive", t("trading.riskRewardBad")]] },
         )}
-        {kpi(
+        {!season3 && kpi(
           t("trading.mdd"),
           prismMDD > 0 ? `-${prismMDD.toFixed(2)}%` : "0%",
           tierTone(prismMDD <= 10, prismMDD <= 20),
@@ -439,6 +455,8 @@ export function TradingHistoryPage({ history, summary, prismPerformance = [], ma
         {kpi(t("trading.maxWinStreak"), `${maxConsecutiveWins}${t("trading.consecutive")}`, "text-foreground", t("trading.maxWinStreakDesc"))}
         {kpi(t("trading.avgHoldingDays"), `${(avg_holding_days || 0).toFixed(0)}${t("common.days")}`, "text-foreground", t("trading.daysFromBuyToSell"))}
       </div>
+
+      {season3 && <AccountRiskCard s3={season3} />}
 
       {/* 위험조정 성과 지표 (알파, 베타, 샤프비율, 정보비율) */}
       {(prismPerformance.length > 0 && marketCondition.length > 0 && dataPoints > 0) && (
@@ -602,6 +620,7 @@ export function TradingHistoryPage({ history, summary, prismPerformance = [], ma
                     <dt className="text-xs text-muted-foreground mb-0.5">{t("trading.sellPrice")}</dt>
                     <dd className="font-mono tabular-nums text-[13px] text-foreground">{formatCurrency(trade.sell_price)}</dd>
                   </div>
+                  {trade.scenario?.target_price != null && (<>
                   <div>
                     <dt className="text-xs text-muted-foreground mb-0.5">{t("trading.aiTargetPrice")}</dt>
                     <dd className="font-mono tabular-nums text-[13px] text-success">
@@ -616,6 +635,7 @@ export function TradingHistoryPage({ history, summary, prismPerformance = [], ma
                         : "-"}
                     </dd>
                   </div>
+                  </>)}
                 </dl>
 
                 {/* AI 시나리오 */}
@@ -703,6 +723,9 @@ export function TradingHistoryPage({ history, summary, prismPerformance = [], ma
           </CardContent>
         </Card>
       )}
+
+      {season3 && <PreviousSeasonCard s3={season3} />}
+      {season3 && <Season3Notice kind="simulator" />}
     </div>
   )
 }

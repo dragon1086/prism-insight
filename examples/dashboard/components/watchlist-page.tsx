@@ -207,10 +207,12 @@ export function WatchlistPage({ watchlist, market = "KR" }: WatchlistPageProps) 
                           <dt className="text-xs text-muted-foreground">{t("watchlist.currentPrice")}</dt>
                           <dd className={`${NUM} mt-0.5 font-medium text-foreground`}>{formatCurrency(stock.current_price)}</dd>
                         </div>
-                        <div className="min-w-0">
-                          <dt className="text-xs text-muted-foreground">{t("watchlist.targetPrice")}</dt>
-                          <dd className={`${NUM} mt-0.5 font-medium text-success`}>{formatCurrency(stock.target_price)}</dd>
-                        </div>
+                        {stock.target_price != null && (
+                          <div className="min-w-0">
+                            <dt className="text-xs text-muted-foreground">{t("watchlist.targetPrice")}</dt>
+                            <dd className={`${NUM} mt-0.5 font-medium text-success`}>{formatCurrency(stock.target_price)}</dd>
+                          </div>
+                        )}
                         <div className="min-w-0">
                           <dt className="text-xs text-muted-foreground">{t("watchlist.stopLoss")}</dt>
                           <dd className={`${NUM} mt-0.5 font-medium text-destructive`}>{formatCurrency(stock.stop_loss)}</dd>
