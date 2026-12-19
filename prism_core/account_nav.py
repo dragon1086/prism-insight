@@ -40,6 +40,14 @@ CREATE TABLE IF NOT EXISTS account_nav_daily (
 """
 
 
+COLUMNS = ("market", "date", "currency", "total_assets", "cash", "holdings_value", "unrealized_pnl",
+           "bought_amount", "sold_amount", "flow_residual", "external_flow", "flow_source", "holdings_json",
+           "note", "captured_at")
+UPSERT_SQL = ("INSERT OR REPLACE INTO account_nav_daily (market, date, currency, total_assets, cash, holdings_value, "
+              "unrealized_pnl, bought_amount, sold_amount, flow_residual, external_flow, flow_source, holdings_json, "
+              "note, captured_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+
+
 def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.execute(SCHEMA)
 
@@ -74,12 +82,9 @@ def classify_flow(residual: float, prev_total: float, min_ratio: float = FLOW_MI
 
 def load_rows(conn: sqlite3.Connection, market: str, since: Optional[str] = None) -> List[Dict[str, Any]]:
     conn.row_factory = sqlite3.Row
-    sql = "SELECT * FROM account_nav_daily WHERE market = ?"
-    args: list = [market]
-    if since:
-        sql += " AND date >= ?"
-        args.append(since)
-    return [dict(r) for r in conn.execute(sql + " ORDER BY date", args)]
+    cur = conn.execute("SELECT * FROM account_nav_daily WHERE market = ? AND date >= ? ORDER BY date",
+                       (market, since or ""))
+    return [dict(r) for r in cur]
 
 
 def twr_curve(rows: Iterable[Dict[str, Any]]) -> List[Dict[str, Any]]:

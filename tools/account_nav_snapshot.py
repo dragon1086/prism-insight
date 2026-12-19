@@ -123,9 +123,7 @@ def upsert(conn: sqlite3.Connection, row: Dict[str, Any]) -> None:
                             (row["market"], row["date"])).fetchone()
     if existing and existing[1] == "manual":
         row = {**row, "external_flow": existing[0], "flow_source": "manual"}
-    cols = list(row)
-    conn.execute(f"INSERT OR REPLACE INTO account_nav_daily ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
-                 [row[c] for c in cols])
+    conn.execute(nav.UPSERT_SQL, [row[c] for c in nav.COLUMNS])
     conn.commit()
 
 
