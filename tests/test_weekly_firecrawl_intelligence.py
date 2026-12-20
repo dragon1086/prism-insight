@@ -72,6 +72,7 @@ async def test_digest_shows_the_regime_and_asks_for_no_verdict(monkeypatch, tmp_
         "KR 수치\n\n[PRISM 시스템 국면 — 이번 주 매수 판단에 실제로 쓰인 값]\n- 한 주 내내 온건 약세"
     )
     assert calls[1][2]["grounded_facts"] == ""
+    assert "주간 상승률 상위" in calls[0][1]               # KR themes start from the stocks that actually rose
 
 
 @pytest.mark.asyncio
