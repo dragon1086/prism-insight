@@ -72,6 +72,7 @@ async def test_digest_shows_the_regime_and_asks_for_no_verdict(monkeypatch, tmp_
         "KR 수치\n\n[PRISM 시스템 국면 — 이번 주 매수 판단에 실제로 쓰인 값]\n- 한 주 내내 온건 약세"
     )
     assert calls[1][2]["grounded_facts"] == ""
+    assert "주간 상승률 상위" in calls[0][1]               # KR themes start from the stocks that actually rose
 
 
 @pytest.mark.asyncio
@@ -140,3 +141,45 @@ def test_us_weekly_change_is_measured_from_the_previous_weeks_close(monkeypatch)
     out = facts.build_us_facts(MON, FRI)
     assert "- S&P 500: 전주 종가 500.00 → 12-18 종가 525.00 (+5.00%)" in out
     assert "주간 시가" not in out
+
+
+def _movers_backend(bars, kospi):
+    snapshot = pd.DataFrame({"Amount": [float(len(bars) - i) for i in range(len(bars))]}, index=list(bars))
+
+    def history(start, end, ticker):
+        rows = [(d, c) for d, c in bars[ticker] if start <= d.replace("-", "") <= end]
+        return pd.DataFrame({"Close": [c for _, c in rows]}, index=pd.to_datetime([d for d, _ in rows]))
+
+    return {
+        "get_market_ohlcv_by_ticker": lambda ymd: snapshot,
+        "get_market_ohlcv_by_date": history,
+        "get_market_ticker_list": lambda ymd, market="ALL": kospi if market == "KOSPI" else [],
+        "get_market_ticker_name": lambda ticker: {"000001": "가", "000002": "나"}.get(ticker, ticker),
+    }.get
+
+
+def test_kr_weekly_movers_use_dated_closes_from_the_previous_weeks_close(monkeypatch):
+    bars = {
+        "000001": [("2026-12-11", 100.0), ("2026-12-14", 110.0), ("2026-12-18", 120.0)],
+        "000002": [("2026-12-11", 100.0), ("2026-12-14", 130.0), ("2026-12-18", 130.0)],
+        "000003": [("2026-12-11", 100.0), ("2026-12-14", 150.0), ("2026-12-17", 190.0)],   # halted on Friday
+        "000004": [("2026-12-16", 100.0), ("2026-12-18", 300.0)],                          # listed inside the week
+    }
+    monkeypatch.setattr(facts, "_market_data_fn", _movers_backend(bars, list(bars)))
+    monkeypatch.setattr(facts, "_kr_index_block", lambda *a, **k: ["- KOSPI: 2500"])
+    monkeypatch.setattr(facts, "_MOVERS_PAUSE_SEC", 0)
+    text = facts.build_kr_facts(MON, FRI)
+    # Monday's move counts: 가 is +20% from the prior Friday, not +9.1% from Monday's close.
+    assert "- KOSPI 주간 상승률 상위(거래대금 상위 300 내): 나 +30.0%, 가 +20.0%" in text
+    assert "000003" not in text and "000004" not in text
+    assert "KOSDAQ 주간 상승률" not in text
+
+
+def test_kr_weekly_movers_follow_the_last_session_of_a_holiday_week(monkeypatch):
+    bars = {"000001": [("2026-12-11", 100.0), ("2026-12-17", 150.0)],
+            "000002": [("2026-12-11", 100.0), ("2026-12-17", 90.0)]}
+    monkeypatch.setattr(facts, "_market_data_fn", _movers_backend(bars, list(bars)))
+    monkeypatch.setattr(facts, "_MOVERS_PAUSE_SEC", 0)
+    lines = facts._kr_movers_block(date(2026, 12, 13), FRI, facts._PERIOD_LABELS["weekly"])
+    assert lines == ["- KOSPI 주간 상승률 상위(거래대금 상위 300 내): 가 +50.0%, 나 -10.0%"]
+

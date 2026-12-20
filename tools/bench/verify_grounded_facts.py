@@ -9,8 +9,7 @@ speak about a single session, and that is where the traps are:
 1. weekly output is unchanged            — the Sunday report must not regress
 2. daily prose drops the weekly wording  — "금요일 종가" on a Tuesday is a lie the
                                            LLM will faithfully repeat
-3. movers refuses baseline == end        — close(x)/close(x) is +0.0% for every
-                                           stock; silent corruption, not an error
+3. movers refuses baseline == end        — one session leaves no window to measure
 4. facts never block the event loop      — one KIS scan shared by N callers
 5. timeouts degrade to no facts          — an ungrounded answer beats a hung bot
 6. every command call site merges facts  — the failure mode is silent omission
@@ -79,9 +78,7 @@ def _install_fakes(monkey: dict) -> None:
         )
 
     def fake_all_ticker_ohlcv(ymd: str):
-        closes = _CLOSES.get(ymd)
-        if closes is None:
-            return pd.DataFrame()
+        closes = _CLOSES[max(_CLOSES)]  # the live snapshot only ranks today's trading value
         return pd.DataFrame(
             {
                 "종가": [closes[t] for t in _NAMES],
@@ -90,12 +87,17 @@ def _install_fakes(monkey: dict) -> None:
             index=list(_NAMES),
         )
 
+    def fake_ticker_ohlcv(start: str, end: str, ticker: str):
+        rows = [d for d in sorted(_CLOSES) if start <= d <= end]
+        return pd.DataFrame({"종가": [_CLOSES[d][ticker] for d in rows]}, index=pd.to_datetime(rows))
+
     def fake_ticker_list(ymd: str, market: str = "KOSPI"):
         return _TICKERS.get(market, [])
 
     table = {
         "get_index_ohlcv_by_date": fake_index_ohlcv,
         "get_market_ohlcv_by_ticker": fake_all_ticker_ohlcv,
+        "get_market_ohlcv_by_date": fake_ticker_ohlcv,
         "get_market_ticker_list": fake_ticker_list,
         "get_market_ticker_name": lambda tk: _NAMES.get(tk, tk),
     }
