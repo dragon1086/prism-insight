@@ -645,6 +645,69 @@ def test_confirmed_settlement_counts_once_and_latches_three_losses(setup):
     assert len(b.executed) == 1
 
 
+@pytest.mark.parametrize("daily", [False, True])
+def test_new_halt_replaces_prior_notice_once_without_reopening_risk(setup, daily):
+    runtime, broker, now, _ = setup
+    runtime.tick()
+    state = runtime.state()
+    previous = now[0] - 86400
+    state.update(halt_notified=True, halted_at=previous, incident_normal_resume="prior")
+    state["breaker"] = dict(blocked=False, reasons=[], consecutive_losses=0 if daily else 2)
+    runtime._save(state)
+    runtime.automatic_normalization_enabled = True
+    runtime.recovery_enabled = True
+    if daily:
+        broker.ctx["daily_net_pnl"] = -400
+    else:
+        broker.evidence = dict(intents=[terminal()], settlement=settlement())
+    runtime.tick()
+    first = runtime.state()
+    assert first["breaker"]["reasons"] == ["daily_loss" if daily else "three_losses"]
+    assert first["halted_at"] == now[0] and first["halt_notified"]
+    now[0] += 300
+    runtime.tick()
+    notices = runtime.conn.execute(
+        "SELECT event_id,body FROM llm_scenario_outbox WHERE kind='HALTED'").fetchall()
+    assert len(notices) == 1
+    assert notices[0][0] == f"halt:{first['halted_at']}"
+    assert "자동 재평가" not in notices[0][1]
+    assert "승인 전 자동 재개하지 않습니다" in notices[0][1]
+    assert runtime.state()["breaker"] == first["breaker"]
+    assert broker.executed == ["action-1"]
+
+
+def test_halt_with_prior_manual_resume_cannot_advertise_automatic_recovery(setup):
+    runtime, broker, _, _ = setup
+    runtime.automatic_normalization_enabled = runtime.recovery_enabled = True
+    state = runtime.state()
+    state.update(incident_normal_resume="prior",
+                 breaker=dict(blocked=True, reasons=["three_losses"], consecutive_losses=3))
+    runtime._save(state)
+    assert runtime.tick()["reason"] == "new_risk_halted"
+    body, = runtime.conn.execute(
+        "SELECT body FROM llm_scenario_outbox WHERE kind='HALTED'").fetchone()
+    assert "자동 재평가" not in body
+    assert not broker.executed
+
+
+def test_halt_retry_keeps_identity_and_only_queues_once(setup, monkeypatch):
+    runtime, broker, now, _ = setup
+    broker.ctx["daily_net_pnl"] = -400
+    notice = runtime._notice
+    monkeypatch.setattr(runtime, "_notice", lambda *args, **kwargs: False)
+    assert runtime.tick()["reason"] == "new_risk_halted"
+    stamp = runtime.state()["halted_at"]
+    assert not runtime.state()["halt_notified"]
+    monkeypatch.setattr(runtime, "_notice", notice)
+    for _ in range(2):
+        now[0] += 300
+        assert runtime.tick()["reason"] == "new_risk_halted"
+    assert runtime.conn.execute(
+        "SELECT event_id FROM llm_scenario_outbox WHERE kind='HALTED'").fetchall() == [
+            (f"halt:{stamp}",)]
+    assert not broker.executed
+
+
 def test_daily_loss_blocks_entry_not_reconciliation(setup):
     r, b, _, _ = setup
     b.ctx["daily_net_pnl"] = -400
