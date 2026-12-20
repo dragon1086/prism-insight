@@ -22,6 +22,7 @@ import importlib.util
 import json
 import logging
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -37,6 +38,7 @@ if str(ROOT) not in sys.path:
 from prism_core.micro_split_live import record as micro_split_record  # noqa: E402
 from prism_core.micro_split_live import weighted_entry  # noqa: E402
 from prism_core.account_slots import STAMP as SLOT_STAMP, kr_slots  # noqa: E402
+from prism_core.reentry_v3_live import SIGNAL_KO  # noqa: E402
 from prism_core.slot_weight import slot_fraction  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -47,6 +49,13 @@ BOOK_SLOTS = 10            # capital is sized as a fixed 10-slot book (MAX_SLOTS
 MESSAGE_LIMIT = 3400       # prism_core.ops_alert truncates at 3500 characters
 TOP_ROWS = 5
 EXIT_LABELS = {"stop": "손절 규칙", "trend_exit": "추세 이탈", None: "매도 판단"}
+# US rows store English trigger names; same wording as TRIGGER_TYPE_KO in the US orchestrator.
+US_TRIGGER_KO = {
+    "Volume Surge Top": "거래량 급증 상위주", "Gap Up Momentum Top": "갭 상승 모멘텀 상위주",
+    "Value-to-Cap Ratio Top": "시총 대비 집중 자금 유입 상위주", "Intraday Rise Top": "일중 상승률 상위주",
+    "Closing Strength Top": "장 마감 강세 상위주", "Volume Surge Sideways": "거래량 급증 횡보주",
+    "Steady Leader Pullback": "꾸준 상승 주도주 눌림", "Macro Sector Leader": "매크로 섹터 리더",
+}
 
 # Fixed SQL per market: only literals, values go through ? parameters.
 SQL = {
@@ -220,6 +229,24 @@ def _clip(text, limit=60) -> str:
     return flat if len(flat) <= limit else flat[:limit - 1].rstrip() + "…"
 
 
+def _trigger_name(name: str) -> str:
+    """Korean trigger name for display; an unknown name is shown as stored."""
+    reentry = re.fullmatch(r"Re-entry \((\w+)\)", name)
+    if reentry:
+        return f"재진입({SIGNAL_KO.get(reentry.group(1), reentry.group(1))})"
+    return US_TRIGGER_KO.get(name, name)
+
+
+def _skip_reason(raw) -> str:
+    """Lead with the AI's own reason: the stored prefix ("AI 판단: Skip / 점수 부족 (2/5) — AI 사유:") used up the clip."""
+    head, found, why = " ".join(str(raw or "").split()).partition("AI 사유:")
+    if not found:
+        return _clip(head or "사유 없음")
+    score = re.search(r"\(([\d.]+)\s*/\s*([\d.]+)\)", head)
+    lead = f"점수 {float(score.group(1)):g}/{float(score.group(2)):g}, " if score else ""
+    return lead + _clip(why, 80)
+
+
 def _build_trade(market, row, closed, max_slots) -> Trade | None:
     scenario = _scenario(row["scenario"])
     block = micro_split_record(scenario)
@@ -382,7 +409,7 @@ def analyze(conn, market, as_of, weeks, fetcher, max_calls) -> Analysis:
         later = _peak(bars, trade.sell_date, after=True)
         regained = any(day >= trade.sell_date for day in entries[trade.ticker])
         if later and (later / trade.last - 1) * 100 >= BIG_PCT and not regained:
-            cause = EXIT_LABELS.get(trade.exit_kind, "매도 판단")
+            cause = _exit_cause(trade)
             result.missed.append(Missed(trade.ticker, trade.name, "조기청산", trade.sell_date,
                                         (later / trade.last - 1) * 100, f"{cause}으로 {trade.ret:+.1f}% 청산 후 상승"))
     for ticker, row in watch.items():
@@ -393,7 +420,7 @@ def analyze(conn, market, as_of, weeks, fetcher, max_calls) -> Analysis:
         gain = (later / price - 1) * 100 if later else hints.get(ticker)
         if gain is not None and gain >= BIG_PCT:
             result.missed.append(Missed(ticker, str(row["company_name"] or ticker), "미진입", analyzed, gain,
-                                        _clip(row["skip_reason"] or "사유 없음")))
+                                        _skip_reason(row["skip_reason"])))
     best = {}
     for item in sorted(result.missed, key=lambda m: -m.gain):
         best.setdefault(item.ticker, item)         # one line per winner even if skipped and sold earlier
@@ -416,6 +443,8 @@ def _path_text(trade):
 
 
 def _exit_cause(trade):
+    if trade.exit_kind == "stop" and trade.ret >= 0:
+        return "수익 보호선"     # a stop exit in profit: the stop line had been raised above the entry
     return EXIT_LABELS.get(trade.exit_kind, "매도 판단")
 
 
@@ -503,13 +532,21 @@ def section_stop_cost(a: Analysis) -> str:
     lost = sum(t.contribution for t in losses)
     average = _p(sum(t.ret for t in losses) / len(losses)) if losses else "0.0%"
     lines.append(f"- 손실 청산 {len(losses)}건(손절 규칙 {len(stops)}건), 계좌 기여 합계 {lost:+.2f}%p, 평균 {average}입니다.")
+    wins = [t for t in exits if t.ret >= 0]
+    if wins:
+        avg_win = sum(t.ret for t in wins) / len(wins)
+        ratio = f", 손익비 {avg_win / -(sum(t.ret for t in losses) / len(losses)):.2f}" if losses else ""
+        lines.append(f"- 이익 청산 {len(wins)}건(승률 {len(wins) / len(exits):.0%}), 평균 {_p(avg_win)}{ratio}입니다.")
+    else:
+        lines.append("- 이익 청산은 없습니다(승률 0%).")
     lines.append(f"- 연속 손실 청산은 최대 {longest}건이고, 현재 연속 {current}건입니다.")
     redo = [t for t in a.cohort if t.reentry]
     if redo:
         gained = sum(t.contribution for t in redo)
+        recovered = ("아직 만회하지 못했습니다" if gained <= 0 else
+                     f"{gained / -lost:.0%}를 되찾았습니다" if lost < 0 else "이익을 더했습니다")
         lines.append(f"- 재진입 {len(redo)}건(보유 중 {sum(1 for t in redo if t.is_open)}건)의 손익 합계는 "
-                     f"계좌 기여 {gained:+.2f}%p로, 손실 청산 합계 {lost:+.2f}%p 대비 "
-                     f"{'만회하고 있습니다' if gained > 0 else '아직 만회하지 못했습니다'}.")
+                     f"계좌 기여 {gained:+.2f}%p로, 손실 청산 합계 {lost:+.2f}%p 대비 {recovered}.")
     else:
         lines.append("- 이 기간 재진입 기록은 없습니다.")
     return "\n".join(lines)
@@ -518,7 +555,7 @@ def section_stop_cost(a: Analysis) -> str:
 def trigger_rows(a: Analysis) -> list[tuple[str, int, int, float, float]]:
     groups: dict[str, list[Trade]] = {}
     for t in a.cohort:
-        groups.setdefault(t.trigger, []).append(t)
+        groups.setdefault(_trigger_name(t.trigger), []).append(t)
     rows = [(name, len(ts), sum(1 for t in ts if t.mfe is not None and t.mfe >= LEADER_PCT),
              sum(t.ret for t in ts) / len(ts), sum(t.contribution for t in ts)) for name, ts in groups.items()]
     return sorted(rows, key=lambda r: (-r[1], r[0]))
@@ -529,7 +566,7 @@ def section_triggers(a: Analysis) -> str:
     lines = [f"5) 트리거별 성적 (최근 {a.weeks}주 진입, 대박은 최고 +{LEADER_PCT:.0f}% 도달)"]
     if not rows:
         return "\n".join(lines + ["- 진입 기록이 없습니다."])
-    for name, count, big, avg, contribution in rows[:6]:
+    for name, count, big, avg, contribution in rows:
         lines.append(f"- {name}: 진입 {count}건, 대박 {big}건({big / count:.0%}), 평균 {_p(avg)}, 계좌 기여 {contribution:+.2f}%p")
     return "\n".join(lines)
 

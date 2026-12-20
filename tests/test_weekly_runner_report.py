@@ -264,3 +264,38 @@ def test_send_uses_private_alert_only(monkeypatch):
     import prism_core.ops_alert as ops_alert
     monkeypatch.setattr(ops_alert, "send_ops_alert", fake)
     assert wrr.send_private(["a", "b"]) is True and sent == ["a", "b"]
+
+
+def test_profit_stop_exit_is_named_the_protective_line():
+    def trade(ret):
+        return wrr.Trade("KR", "1", "x", "2026-09-01", "2026-09-02", 100, 100, ret, 1.0, "t", "stop", [100], {}, None,
+                         None)
+    assert wrr._exit_cause(trade(9.6)) == "수익 보호선" and wrr._exit_cause(trade(-5.0)) == "손절 규칙"
+
+
+def test_us_trigger_names_are_shown_in_korean():
+    assert wrr._trigger_name("Re-entry (MA20R)") == "재진입(20일선 회복 매수)"
+    assert wrr._trigger_name("Macro Sector Leader") == "매크로 섹터 리더"
+    assert wrr._trigger_name("재진입(흔들기 후 회복 매수)") == "재진입(흔들기 후 회복 매수)"
+    assert wrr._trigger_name("New Trigger") == "New Trigger"
+
+
+def test_skip_reason_leads_with_the_ai_reason():
+    raw = "AI judgment: no_entry / Insufficient score (1/5) / Sector concentration (Technology 2/4종목(50%) 보유) — AI 사유: 수익성 기준 미달입니다."
+    assert wrr._skip_reason(raw) == "점수 1/5, 수익성 기준 미달입니다."
+    assert wrr._skip_reason("AI 판단: Skip / 점수 부족 (2/5.0) — AI 사유: " + "사" * 90).startswith("점수 2/5, 사사")
+    assert wrr._skip_reason("점수 부족 (5/8)") == "점수 부족 (5/8)" and wrr._skip_reason(None) == "사유 없음"
+
+
+def test_stop_cost_reports_the_win_side_and_the_recovered_share(db):
+    text = wrr.section_stop_cost(_analysis(db))
+    assert "이익 청산 3건(승률 50%), 평균 +10.0%, 손익비 1.67입니다." in text    # +10.0% over |-6.0%|
+    assert "계좌 기여 +1.20%p로, 손실 청산 합계 -1.80%p 대비 67%를 되찾았습니다." in text
+
+
+def test_every_trigger_row_is_listed():
+    def trade(i):
+        return wrr.Trade("US", str(i), "x", "2026-09-01", None, 100, 100, 1.0, 1.0, f"트리거{i}", None, [100], {}, None,
+                         None)
+    analysis = wrr.Analysis("US", AS_OF, 8, trades=[trade(i) for i in range(8)])
+    assert wrr.section_triggers(analysis).count("\n- ") == 8
