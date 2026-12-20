@@ -53,6 +53,7 @@ _TICKERS = {"KOSPI": ["005930", "000660"], "KOSDAQ": ["247540"]}
 _NAMES = {"005930": "삼성전자", "000660": "SK하이닉스", "247540": "에코프로비엠"}
 # close by (yyyymmdd, ticker) — day 2 moves, day 5 moves more
 _CLOSES = {
+    "20260724": {"005930": 95.0, "000660": 205.0, "247540": 48.0},
     "20260727": {"005930": 100.0, "000660": 200.0, "247540": 50.0},
     "20260728": {"005930": 110.0, "000660": 190.0, "247540": 55.0},
     "20260731": {"005930": 120.0, "000660": 180.0, "247540": 60.0},
@@ -113,7 +114,7 @@ def test_weekly_unchanged() -> None:
     """The Sunday report is live. Its wording must survive this refactor."""
     print("\n[1] weekly output unchanged")
     out = wmf.build_kr_facts(date(2026, 7, 27), date(2026, 7, 31))
-    check("weekly keeps '주간 시가'", "주간 시가" in out)
+    check("weekly measures from '전주 종가'", "전주 종가" in out and "주간 시가" not in out)
     check("weekly keeps '금요일 종가'", "금요일 종가" in out)
     check("weekly marks unsupported market flows UNKNOWN", "시장 전체 투자자 수급: UNKNOWN" in out)
     check("weekly keeps '주간 상승률 상위'", "주간 상승률 상위" in out)

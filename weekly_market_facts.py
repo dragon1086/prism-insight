@@ -94,7 +94,7 @@ _PERIOD_LABELS = {
         "daily_closes": "일별 종가",
         "flow": "주간 누적 순매수", "movers": "주간 상승률 상위",
         "span": "주간",
-        "ref": "전주 종가",  # baseline 경로 전용 (주간은 사용하지 않음)
+        "ref": "전주 종가",
     },
     "daily": {
         "open": "시가", "close": "종가",
@@ -109,6 +109,18 @@ _PERIOD_LABELS = {
 
 def _ymd(d: date) -> str:
     return d.strftime("%Y%m%d")
+
+
+# Calendar days fetched ahead of the week to find the previous session's close
+# (long holiday closures such as Chuseok stay inside this window).
+_PRIOR_CLOSE_LOOKBACK_DAYS = 10
+
+
+def _split_at(df, start: date):
+    """(rows before `start`, rows from `start` on) of a date-indexed, ascending frame."""
+    days = [idx.date() if hasattr(idx, "date") else idx for idx in df.index]
+    n = sum(day < start for day in days)
+    return df.iloc[:n], df.iloc[n:]
 
 
 # ---------------------------------------------------------------------------
@@ -146,10 +158,12 @@ def _kr_index_block(
     """
     지수 블록.
 
-    baseline 이 없으면(주간) 구간 첫 시가 → 마지막 종가로 구간 수익률을 낸다.
+    baseline 이 없으면(주간) **전주 마지막 종가 대비** 주간 등락률을 낸다.
+    구간 전에 거래일이 조회되지 않을 때만 구간 첫 시가를 기준으로 쓰고,
+    문구도 그렇게 적는다.
 
     baseline 이 있으면(일간) **전일 종가 대비** 등락률을 낸다. 시가 대비가
-    아니다 — 한국 시장에서 "등락률"은 전일 종가 기준이고, 언론·HTS 가 모두
+    아니다 — 한국 시장에서 "등락률"은 직전 종가 기준이고, 언론·HTS 가 모두
     그 숫자를 쓴다. 시가 대비(장중 변동)를 확정값이라며 넘기면 기사 수치와
     어긋나 오히려 근거를 오염시킨다.
     실측 2026-07-31 KOSPI: 시가 대비 +16.57% vs 전일 종가 대비 +17.91%.
@@ -158,7 +172,7 @@ def _kr_index_block(
     if get_index_ohlcv_by_date is None:
         return []
 
-    fetch_from = baseline or start
+    fetch_from = baseline or start - timedelta(days=_PRIOR_CLOSE_LOOKBACK_DAYS)
     lines: list[str] = []
     for name, ticker in (("KOSPI", KOSPI_INDEX), ("KOSDAQ", KOSDAQ_INDEX)):
         try:
@@ -183,9 +197,15 @@ def _kr_index_block(
                 ref = float(df.iloc[-2][c_close])
                 ref_label = labels["ref"]
             else:
-                session = df
-                ref = float(df.iloc[0][c_open])
-                ref_label = labels["open"]
+                prior, session = _split_at(df, start)
+                if session.empty:
+                    continue
+                if len(prior):
+                    ref = float(prior.iloc[-1][c_close])
+                    ref_label = labels["ref"]
+                else:
+                    ref = float(session.iloc[0][c_open])
+                    ref_label = labels["open"]
 
             last_close = float(session.iloc[-1][c_close])
             week_high = float(session[c_high].max()) if c_high else last_close
@@ -321,8 +341,7 @@ def build_kr_facts(
     labels = _PERIOD_LABELS[kind]
     baseline = baseline or start
 
-    # 주간은 구간 시가 기준, 일간은 전일 종가 기준. 주간 경로에 baseline 을
-    # 넘기면 살아 있는 일요일 리포트의 숫자가 바뀌므로 daily 에서만 넘긴다.
+    # 주간은 전주 종가 기준(블록이 직접 찾는다), 일간은 넘겨받은 직전 거래일 종가 기준.
     index_lines = _kr_index_block(
         start, end, labels, baseline=baseline if kind == "daily" else None
     )
@@ -402,7 +421,8 @@ def build_us_facts(
     미국 시장 검증 수치 블록. 실패 시 빈 문자열.
 
     KR 과 달리 movers 블록이 없어 종목 등락률용 baseline 은 필요 없지만, 지수
-    등락률의 기준점 문제는 동일하다. baseline 을 주면 전일 종가 대비로 낸다.
+    등락률의 기준점 문제는 동일하다. baseline 을 주면 전일 종가 대비로, 없으면(주간)
+    전주 마지막 종가 대비로 낸다.
     """
     if kind not in _PERIOD_LABELS:
         raise ValueError(f"unknown kind {kind!r}; expected 'weekly' or 'daily'")
@@ -411,7 +431,9 @@ def build_us_facts(
 
     lines: list[str] = []
     # 미국장은 한국 대비 하루 늦게 마감되므로 여유를 둔다
-    fetch_start = (baseline or start).strftime("%Y-%m-%d")
+    fetch_start = (
+        baseline or start - timedelta(days=_PRIOR_CLOSE_LOOKBACK_DAYS)
+    ).strftime("%Y-%m-%d")
     fetch_end = (end + timedelta(days=2)).strftime("%Y-%m-%d")
 
     for name, ticker in _US_TICKERS:
@@ -430,8 +452,15 @@ def build_us_facts(
                 ref = float(hist.iloc[-2]["Close"])
                 ref_label = labels["ref"]
             else:
-                ref = float(hist.iloc[0]["Open"])
-                ref_label = labels["open"]
+                prior, week = _split_at(hist, start)
+                if week.empty:
+                    continue
+                if len(prior):
+                    ref = float(prior.iloc[-1]["Close"])
+                    ref_label = labels["ref"]
+                else:
+                    ref = float(week.iloc[0]["Open"])
+                    ref_label = labels["open"]
 
             last_close = float(hist.iloc[-1]["Close"])
             pct = (last_close - ref) / ref * 100 if ref else 0.0
