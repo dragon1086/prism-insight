@@ -351,7 +351,11 @@ def main():
         protection_options = {}
         if args.execute and args.calculated_review:
             from live.shared_entry_coordinator import configuration_environment
-            protection_options = decision_protection_options(configuration_environment())
+            from live.scenario_broker import preload_flat_decision
+            environment = configuration_environment()
+            protection_options = decision_protection_options(environment)
+            if control["state"] == "active":
+                preload_flat_decision(broker, environment.get("BTC_DEMO_CURSOR_PRELOAD_SECONDS"))
         result=run_once(conn,broker,execute=args.execute,protect_only=args.protect_only,
                         snapshot=snapshot,proposal=operational_propose,
                         calculated_review=args.calculated_review, entry_contract_enabled=args.entry_contract,
