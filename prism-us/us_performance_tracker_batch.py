@@ -421,6 +421,8 @@ class USPerformanceTrackerBatch:
             if multiple != 1.0:
                 logger.info(f"  Stock splits since analysis: x{multiple:g}")
                 analysis_price = analysis_price / multiple
+                # target and stop were set on the same pre-split basis as the analysis price
+                record = {**record, **{k: record[k] / multiple for k in ('target_price', 'stop_loss') if record.get(k)}}
 
             # Calculate return rate
             return_rate = self.calculate_return(analysis_price, current_price)
