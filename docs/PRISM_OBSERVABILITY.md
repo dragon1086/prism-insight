@@ -133,6 +133,14 @@ decision, order, channel message or feature flag is involved. Tests: `tests/test
   `3-59/10 9-15 * * 1-5 … tools/record_orderbook_snapshot.py --market kr` and
   `3-59/10 22-23 * * 1-5` + `3-59/10 0-6 * * 2-6 … --market us` (the tool drops runs outside the session).
 
+## Safe-asset sleeve observation (hypothetical, no orders)
+
+`tools/safe_sleeve_observe.py --market kr|us` (off unless `SAFE_SLEEVE_MODE=observe`) writes one row per market
+and day to `runtime/safe_sleeve.sqlite` and one `sleeve.observe` event (service `prism-sleeve`: date, reason,
+target / trade / deferred as shares of account value, leg count). Every figure is hypothetical: no order is
+placed and the virtual sleeve is not marked to price. Reasons: `OK`, `CAPPED` (traded-value limit),
+`BELOW_THRESHOLD`, `MISSING_LIQUIDITY`, `MISSING_YIELD`, `YIELD_BELOW_MIN`, `NO_ACCOUNT_VALUE`; unknown inputs stay unknown.
+
 ## Virtual capacity ledger (simulated, not scheduled)
 
 `tools/virtual_capacity_ledger.py --market kr|us` answers one question: if the same real trade decisions
