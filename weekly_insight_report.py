@@ -260,7 +260,7 @@ def _get_ai_intuitions(cursor, week_start_str: str) -> str:
         elif context['status'] == 'improvement':
             improvements.append(row)
     lines = [
-        f"이번 주 신규 활성: {new_count}개 | 누적 활성 직관: {len(records)}개",
+        f"이번 주 신규 활성: {new_count}개 | 현재 활성 직관: {len(records)}개",
         f"현재 적용 참고: {len(current)}개 | 개선 제안: {len(improvements)}개 | "
         f"적용성 검토 대기: {len(records) - len(current) - len(improvements)}개",
         "※ 신뢰도는 검증된 적중률이 아닌 모델 자체 평가입니다.",
@@ -290,6 +290,12 @@ def _get_ai_intuitions(cursor, week_start_str: str) -> str:
     return "\n".join(lines)
 
 
+# The best-trigger line ranks only triggers with enough samples that are still in use: renamed
+# triggers left small old-name groups (KR '횡보 거래량' 4/5 ranked first, 2026-12-20 review).
+MIN_TRIGGER_SAMPLES = 20
+RETIRED_AFTER_DAYS = 45
+
+
 def _get_trigger_section(cursor, market: str, week_start_str: str) -> str:
     """Render cumulative observations; absent data and query failures stay distinct."""
     if market == "KR":
@@ -310,7 +316,10 @@ def _get_trigger_section(cursor, market: str, week_start_str: str) -> str:
             FROM analysis_performance_tracker
             WHERE tracking_status='completed' AND tracked_30d_return IS NOT NULL
               AND trigger_type IS NOT NULL
-            GROUP BY trigger_type HAVING COUNT(*) >= 3
+            GROUP BY trigger_type
+            HAVING COUNT(*) >= {min_samples} AND MAX(analyzed_date) >= (
+                SELECT date(MAX(analyzed_date), '-{retired_days} day') FROM analysis_performance_tracker
+                WHERE tracking_status='completed' AND tracked_30d_return IS NOT NULL)
             ORDER BY (wins * 1.0 / samples) DESC, samples DESC, trigger_type LIMIT 1
         """
     else:
@@ -329,12 +338,16 @@ def _get_trigger_section(cursor, market: str, week_start_str: str) -> str:
                    SUM(CASE WHEN return_30d > 0 THEN 1 ELSE 0 END) AS wins
             FROM us_analysis_performance_tracker
             WHERE return_30d IS NOT NULL AND trigger_type IS NOT NULL
-            GROUP BY trigger_type HAVING COUNT(*) >= 3
+            GROUP BY trigger_type
+            HAVING COUNT(*) >= {min_samples} AND MAX(analysis_date) >= (
+                SELECT date(MAX(analysis_date), '-{retired_days} day') FROM us_analysis_performance_tracker
+                WHERE return_30d IS NOT NULL)
             ORDER BY (wins * 1.0 / samples) DESC, samples DESC, trigger_type LIMIT 1
         """
 
     stats = _safe_query(cursor, stats_query)
-    best = _safe_query_all(cursor, best_query)
+    best = _safe_query_all(cursor, best_query.format(min_samples=MIN_TRIGGER_SAMPLES,
+                                                     retired_days=RETIRED_AFTER_DAYS))
     principles = _safe_query(cursor, """
         SELECT SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END), COUNT(*)
         FROM trading_principles WHERE is_active=1 AND market=?
@@ -356,11 +369,11 @@ def _get_trigger_section(cursor, market: str, week_start_str: str) -> str:
             trigger, samples, wins = best[0]
             lines.append(f"📊 관측 상승 비율 상위: {trigger} ({wins}/{samples}건, {wins / samples * 100:.0f}%)")
         else:
-            lines.append("📊 관측 상승 비율: 트리거별 표본 3건 미만")
+            lines.append(f"📊 관측 상승 비율: 지금 쓰는 트리거 중 표본 {MIN_TRIGGER_SAMPLES}건 이상인 것 없음")
     if principles is None:
         lines.append("📌 교훈 조회 실패")
     else:
-        lines.append(f"📌 이번 주 등록 교훈: {principles[0] or 0}개 (누적 활성 {principles[1]}개, 적용성 별도 검토)")
+        lines.append(f"📌 이번 주 등록 교훈: {principles[0] or 0}개 (현재 활성 {principles[1]}개, 적용성 별도 검토)")
     return "\n".join(lines)
 
 
