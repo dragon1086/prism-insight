@@ -314,7 +314,7 @@ def test_preload_skips_nonflat_or_uncertain_state(live, monkeypatch, case):
     broker, _ = live
     broker._incident_epoch_bound = None if case == "no_epoch" else "test"
     broker.execution_enabled = case != "read_only"
-    state = {"active": None}
+    state: dict = {"active": None}
     if case == "unknown":
         state = {}
     elif case == "active":

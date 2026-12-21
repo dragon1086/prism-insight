@@ -455,7 +455,11 @@ def test_preload_only_before_calculated_decisions(tmp_path, monkeypatch, flags):
     monkeypatch.setattr(shared_entry_coordinator, "configuration_environment",
                         lambda: {"BTC_DEMO_CURSOR_PRELOAD_SECONDS": "1"})
     monkeypatch.setattr(scenario_broker, "preload_flat_decision", lambda broker, value: calls.append(value))
-    monkeypatch.setattr(runner, "run_once", lambda *a, **kw: calls.append("run") or {"status": "wait"})
+    def run(*args, **kwargs):
+        calls.append("run")
+        return {"status": "wait"}
+
+    monkeypatch.setattr(runner, "run_once", run)
     monkeypatch.setattr(runner, "record_health", lambda *a, **k: None)
     monkeypatch.setattr(runner, "forward_run", lambda *a, **k: None)
     assert runner.main() == 0
