@@ -351,6 +351,35 @@ Rules:
 5. **Simulated is not realized.** Money replays and virtual ledgers are simulations and are
    never added to, averaged with or chained to live results.
 
+## Turn close (user rule 2026-12-21)
+
+Every KR/US trading or research turn ends by turning its result into the next step toward
+beating the market, so each answer gives the user something to steer by. The result itself
+stays in the body; this block says only what changed and what comes next. In Korean:
+
+```
+**이번에 알게 된 것** — 생각이 바뀐 것 1~2개: 전에는 어떻게 봤고, 어떤 숫자(무엇으로 쟀나) 때문에 바뀌었나. 확신(낮음·중간·높음)과 뒤집힐 조건.
+**시장 이기기에 주는 뜻** — 북극성의 어느 축이 움직였나(큰 수익 종목 포착·비중, 손절 비용·낙폭, 스크리닝 정확도, 백테스트 신뢰·운용 규모). 시장별로.
+**다음 개선 1순위** — 이 발견으로 다음에 바꾸거나 잴 것 하나, 판정 도구(본 엔진·AI 재생)와 성공 기준.
+**정해 주실 것** — 방향이 갈리는 질문 하나. 없으면 이 줄을 뺀다.
+```
+
+Rules:
+
+1. **What changed, not what happened.** A finding is a belief that moved, with the number
+   that moved it and what measured it. With no new finding, write "새로 안 것 없음"; never invent one.
+2. **Check the record before proposing.** Before naming the next improvement, search the
+   research lessons and the research index for the same question. If it was closed, say
+   where and pick another; reopen only with new evidence.
+3. **One next step.** Name the single best next improvement. Other profit ideas found in the
+   turn go to the research queue as one line each.
+4. **Short turns stay short.** A status check, fact question or deployment turn carries only
+   the next-improvement line, or nothing if there is none.
+5. **Corrections are marked.** A finding that reverses an earlier conclusion, including an
+   earlier turn close, is labeled "정정".
+6. **A proposal is not approval.** Production changes, SHADOW and LIVE named in a turn close
+   still need the user's explicit approval.
+
 ## Gotcha: local evidence is not a global gate
 
 A pattern that is harmful inside one trend-following trigger can be profitable
