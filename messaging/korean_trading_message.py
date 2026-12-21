@@ -62,6 +62,39 @@ _ADJUSTMENT_REASONS = (
     (re.compile(r'Recent stop-out ([\d.]+)h ago \((-?[\d.]+%)\) — churn guard'),
      lambda m: f'최근 손절 {m[1]}시간 전({m[2]}) — 잦은 재진입 방지'),
 )
+# Buy-gate refusal messages also stay English at the source (stored skip_reason, ledger gate_reason);
+# readers saw "price is 44.3% of the 52-week high ..." in a hold message (2026-12-21 현대오토에버).
+_NUM = r'(-?\d+(?:\.\d+)?)'
+_GATE_REASONS = tuple((re.compile(pattern), render) for pattern, render in (
+    (rf'price is {_NUM}% of the 52-week high \(< {_NUM}%\) in (\w+)', r'현재가가 52주 최고가의 \1%로 기준 \2% 미만(\3)'),
+    (rf'effective score {_NUM} < required {_NUM} \((\w+)\)', r'유효 점수 \1점, 기준 \2점 미만(\3)'),
+    (rf'recomputed R/R {_NUM} < {_NUM}', r'재계산 손익비 \1(하한 \2 미만)'),
+    (rf'loss width {_NUM}% > {_NUM}%', r'손절 폭 \1%(한도 \2% 초과)'),
+    (rf'momentum signals {_NUM} < {_NUM}', r'모멘텀 신호 \1개(최소 \2개)'),
+    (rf'confirmations {_NUM} < {_NUM}', r'추가 확인 \1개(최소 \2개)'),
+    (r'fundamental_check\.all_passed=false in a cautious regime', '필수 재무·사업 기준 미충족(횡보·약세장)'),
+    (r'T1 individual trend gate is hit', '중기 이동평균선 이탈 조건 해당'),
+    (r'T2 individual trend gate is hit', '하락 중인 단기 이동평균선 이탈 조건 해당'),
+    (r'previous session is sideways in a run that began right after a bull session',
+     '강세장 직후 시작된 횡보 구간이라 첫 매수 쉼'),
+    (r'previous session is a bull label with market breadth (\S+) below the limit',
+     r'강세장 표시지만 시장 참여 폭(\1)이 기준 미만이라 첫 매수 쉼'),
+    (r'previous session is a bull label with the index already extended '
+     r'\(vs 200-session average ([^,\s]+), 120-session return ([^)\s]+)\)',
+     r'강세장 표시지만 지수가 이미 많이 올라 첫 매수 쉼(200일 평균 대비 \1, 120일 수익률 \2)'),
+    (r'previous session is a bull label while the index 200-session average is falling \(([^)\s]+)\)',
+     r'강세장 표시지만 지수 200일 평균이 내려가는 중이라 첫 매수 쉼(\1)'),
+    (r'index below its falling 200-session average for 40 sessions with a 252-session low in the last 40',
+     '지수가 내려가는 200일 평균 아래 40일째이고 최근 40일 안에 52주 최저가가 있어 매수 쉼'),
+    (r'programmatic market regime unavailable', '시장 국면 계산값 없음'),
+    (r'no deterministic rule is available for the market regime', '해당 국면의 규칙 없음'),
+    (r'effective buy score is unavailable', '유효 점수 없음'),
+    (r'current price is unavailable or non-positive', '현재가 확인 불가'),
+    (r'target_price is unavailable', '목표가 없음'),
+    (r'target_price must be above current price', '목표가가 현재가 이하'),
+    (r'stop_loss is unavailable', '손절가 없음'),
+    (r'stop_loss must be below current price', '손절가가 현재가 이상'),
+))
 _RENDERED = sorted(set(_LABELS.values()) | set(_REGIMES.values())
                    | {'필수 재무·사업 기준 4개', '하락 추세 차단 조건', '이동평균선', '유효 점수', '손익비 하한'},
                    key=len, reverse=True)
@@ -95,7 +128,7 @@ def _render_prose(text: str) -> str:
     text = re.sub(r'(\d{1,2}:\d{2}) 주입(?:된)? (?:자료|팩트|데이터)', r'\1 기준 자료', text)
     text = re.sub(r'주입(?:된)? (?:자료|팩트|데이터)', '제공된 자료', text)
     text = re.sub(r'당일 포함[·/ ]제외 계산', '당일 봉 포함 여부', text)
-    for pattern, render in _ADJUSTMENT_REASONS:
+    for pattern, render in _ADJUSTMENT_REASONS + _GATE_REASONS:
         text = pattern.sub(render, text)
     text = _REGIME_CODE.sub(lambda m: _REGIMES[m[1]], text)
     text = text.replace('effective_score', '유효 점수').replace('R/R floor', '손익비 하한')

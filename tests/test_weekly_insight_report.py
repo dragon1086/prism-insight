@@ -86,7 +86,7 @@ def test_report_observations_do_not_imply_strategy_quality(report, tmp_path):
     make_db(path)
     message = asyncio.run(report.generate_weekly_report(str(path)))
     assert "누적 트리거 관측" in message
-    assert "2/3건, 67%" in message
+    assert "지금 쓰는 트리거 중 표본 20건 이상인 것 없음" in message   # 3 samples are too few to rank
     assert "2026-01-01" in message
     assert "미매수 후 하락: 1건 (평균 -10.0%)" in message
     assert "최고 +760.0%" not in message
@@ -175,9 +175,10 @@ def test_zero_win_rate_is_still_reported_and_empty_data_distinct(report, tmp_pat
     make_db(path)
     with sqlite3.connect(path) as conn:
         conn.execute("UPDATE analysis_performance_tracker SET tracked_30d_return=-0.1 WHERE tracked_30d_return IS NOT NULL")
+        conn.executemany("INSERT INTO analysis_performance_tracker VALUES ('횡보 거래량', 'completed', -0.1, 0, '2026-01-01')", [()] * 17)
         conn.execute("DELETE FROM us_analysis_performance_tracker")
     message = asyncio.run(report.generate_weekly_report(str(path)))
-    assert "0/3건, 0%" in message
+    assert "0/20건, 0%" in message
     assert "30일 수익률이 확인된 누적 표본이 없습니다." in message
     assert "조회 실패" not in message
 
@@ -200,3 +201,15 @@ def test_weekly_trades_preserve_available_market(report, tmp_path, monkeypatch, 
     assert "이번 주 매매 없음" not in result
     if unavailable == "table":
         assert "DGX $232.46" in result
+
+
+def test_best_trigger_ignores_small_and_retired_trigger_names(report, tmp_path):
+    path = tmp_path / "trigger-names.sqlite"
+    make_db(path)
+    with sqlite3.connect(path) as conn:
+        rows = [("거래량 증가 상위 횡보주", 0.1 if i < 12 else -0.1, f"2026-11-{1 + i % 20:02d}") for i in range(25)]
+        rows += [("거래량 급증", 0.2 if i < 20 else -0.1, "2026-01-05") for i in range(30)]   # old name, stopped in January
+        conn.executemany("INSERT INTO analysis_performance_tracker VALUES (?, 'completed', ?, 0, ?)", rows)
+    message = asyncio.run(report.generate_weekly_report(str(path)))
+    assert "관측 상승 비율 상위: 거래량 증가 상위 횡보주 (12/25건, 48%)" in message
+    assert "현재 활성 직관" in message and "누적 활성" not in message

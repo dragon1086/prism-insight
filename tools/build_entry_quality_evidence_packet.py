@@ -55,6 +55,10 @@ _INPUT_DIAGNOSTIC_KEYS = {
     "input_line_count",
     "invalid_json_line_count",
     "non_object_line_count",
+    # read_jsonl drops these before _deduplicate; its totals replace the dedupe counts of the same name.
+    "input_event_count",
+    "missing_event_id_count",
+    "unsupported_event_type_count",
 }
 _JOURNAL_COMPONENT_KEYS = {
     "trigger_feedback",
@@ -1095,6 +1099,10 @@ def build_evidence_packet(
 
 
 def read_jsonl(paths: Iterable[Path]) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Keep only the six packet event types while reading: the server spool outgrew its memory (2026-12-21).
+
+    Dropped lines are counted under the keys _deduplicate uses, so the packet and its id are unchanged.
+    """
     events = []
     diagnostics = Counter()
     for path in paths:
@@ -1109,6 +1117,13 @@ def read_jsonl(paths: Iterable[Path]) -> tuple[list[dict[str, Any]], dict[str, i
                     continue
                 if not isinstance(value, Mapping):
                     diagnostics["non_object_line_count"] += 1
+                    continue
+                diagnostics["input_event_count"] += 1
+                if _text(value.get("event_id")) is None:
+                    diagnostics["missing_event_id_count"] += 1
+                    continue
+                if value.get("event_type") not in _EVENT_TYPES:
+                    diagnostics["unsupported_event_type_count"] += 1
                     continue
                 events.append(dict(value))
     return events, dict(diagnostics)
