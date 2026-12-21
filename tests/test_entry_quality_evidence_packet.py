@@ -555,3 +555,28 @@ def test_exit_event_and_trade_outcome_are_one_ledger_close():
     packet = build_evidence_packet(events + [exit_event])
     assert packet["coverage"]["strategy_closed_trade_count"] == 1
     assert packet["cohorts"][0]["strategy_outcomes"]["n"] == 1
+
+
+def test_reader_drops_unused_events_without_changing_the_packet(tmp_path) -> None:
+    from collections import Counter
+
+    from tools.build_entry_quality_evidence_packet import read_jsonl
+
+    candidate = _candidate("c1", "2026-08-29T00:00:00Z", "decision-1")
+    unused = _event("h1", "holding.evaluated", "2026-08-29T00:02:00Z")
+    no_id = dict(_candidate("x", "2026-08-29T00:03:00Z", "decision-2"), event_id=None)
+    lines = [json.dumps(candidate), json.dumps(unused), json.dumps(no_id), "not json", "[1]"]
+    path = tmp_path / "events.jsonl"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    events, diagnostics = read_jsonl([path])
+    # The old reader kept every object and let build_evidence_packet discard the rest.
+    old_events = [json.loads(line) for line in lines[:3]]
+    old_diagnostics = dict(Counter(input_file_count=1, input_line_count=5,
+                                   invalid_json_line_count=1, non_object_line_count=1))
+    new_packet = build_evidence_packet(events, input_diagnostics=diagnostics)
+    old_packet = build_evidence_packet(old_events, input_diagnostics=old_diagnostics)
+    assert [event["event_id"] for event in events] == ["c1"]
+    assert new_packet["packet_id"] == old_packet["packet_id"]
+    assert new_packet["data_quality"]["unsupported_event_type_count"] == 1
+    assert new_packet["data_quality"]["missing_event_id_count"] == 1
