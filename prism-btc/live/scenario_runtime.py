@@ -170,7 +170,8 @@ class ScenarioRuntime:
                  research_review_mode="legacy", entry_contract_enabled=False, pending_renewal_enabled=False,
                  entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False,
                  opposed_entry_room_ratio=None, pre_target_protection=None, prepared_reaction_room_enabled=False, first_close_slots=0,
-                 holding_comparison_fraction=None, residual_window=None, size_trial=None):
+                 holding_comparison_fraction=None, residual_window=None, size_trial=None,
+                 observe_loss_streak=False):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
@@ -221,6 +222,7 @@ class ScenarioRuntime:
         self.propose, self.snapshot, self.clock = propose, snapshot, clock
         self.recovery_enabled = recovery_enabled or automatic_normalization_enabled or bool(incident_epoch.epoch(conn))
         self.automatic_normalization_enabled = automatic_normalization_enabled
+        self.observe_loss_streak = observe_loss_streak is True
         self.calculated_review_enabled = calculated_review_enabled
         self.calculated_review_propose = calculated_review_propose
         with mutation_lock(conn):
@@ -371,10 +373,9 @@ class ScenarioRuntime:
                 getattr(self.broker, "lane", None) == "MAIN" and
                 REQUIRED_CAPABILITIES <= set(getattr(self.broker, "capabilities", ())))
 
-    @staticmethod
-    def _update_breaker(state, context, **completion):
+    def _update_breaker(self, state, context, **completion):
         previous = state["breaker"]
-        current = update_circuit_breaker(previous,
+        current = update_circuit_breaker(previous, observe_loss_streak=self.observe_loss_streak,
             **{k: context[k] for k in ("day", "day_start_equity", "daily_net_pnl")},
             **completion)
         # A notice belongs to one uninterrupted halt, including enqueue retries.

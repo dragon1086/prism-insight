@@ -14,6 +14,7 @@ SETTING_KEYS = (
     "BTC_HOLDING_COMPARISON_FRACTION",
     "BTC_RESIDUAL_PROTECTION_WINDOW",
     "BTC_BREAKOUT_SIZE_TRIAL",
+    "BTC_DEMO_OBSERVE_LOSS_STREAK",
 )
 
 
@@ -55,6 +56,7 @@ def decision_protection_options(environment):
     return dict(
         holding_comparison_fraction=fraction if 0 < fraction < 1 else None,
         first_close_slots=int(raw),
+        observe_loss_streak=environment.get("BTC_DEMO_OBSERVE_LOSS_STREAK") == "true",
         size_trial=_size_trial(environment.get("BTC_BREAKOUT_SIZE_TRIAL")),
         residual_window=_residual_window(environment.get("BTC_RESIDUAL_PROTECTION_WINDOW")),
         opposed_entry_room_ratio=configured_room_ratio(environment.get(SETTING_KEYS[0])),
