@@ -105,6 +105,10 @@ PREFIX_WORDS = {"btc"}  # BTCUSDT, btc_signal_log
 NORTH_STAR = (
     "북극성: 크게 가는 소수 종목 포착·비중 확대, 손실·낙폭, 손절 비용, 스크리닝 정확도로 판단한다."
 )
+TURN_CLOSE = (
+    "[PRISM 하네스] 턴 마무리: 이번에 알게 된 것(생각이 바뀐 것) → 시장 이기기에 주는 뜻 → 다음 개선 1순위"
+    "(같은 질문이 닫혔는지 먼저 확인) → 정해 주실 것. 결과 반복·지어낸 발견 금지 (하네스 'Turn close')."
+)
 FULL = {
     "stock": [
         "[PRISM 하네스] KR·US 매매 변경 가능성이 있는 요청입니다.",
@@ -305,8 +309,10 @@ def run(mode: str, payload: dict) -> dict | None:
     new = first_time(payload.get("session_id"), domains)
     if mode == "edit" and not new:
         return None  # one checklist per domain per session is enough while editing
-    return {"hookSpecificOutput": {"hookEventName": event,
-                                   "additionalContext": build_message(domains, new)}}
+    message = build_message(domains, new)
+    if mode == "prompt" and domains & {"stock", "research"}:
+        message += "\n" + TURN_CLOSE  # every turn, not once per session
+    return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": message}}
 
 
 def main(argv: list[str]) -> int:
