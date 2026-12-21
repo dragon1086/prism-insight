@@ -185,7 +185,7 @@ estimated_cost_rate conservatively reserves remaining entry+exit fees/funding.
 
 
 def update_circuit_breaker(state, *, day, day_start_equity, daily_net_pnl,
-                           completed_scenario_id=None, completed_net_pnl=None):
+                           completed_scenario_id=None, completed_net_pnl=None, observe_loss_streak=False):
     """Persist returned state. A latch never resets automatically, even next day.
 
 Call completion only after confirmed flat, all pending orders terminal, and
@@ -216,7 +216,7 @@ fees/funding settled. Replayed completion IDs cannot double count a loss.
         raise ScenarioValidationError("invalid circuit reasons")
     if pnl <= -equity * 0.04 and "daily_loss" not in reasons:
         reasons.append("daily_loss")
-    if count >= 3 and "three_losses" not in reasons:
+    if count >= 3 and observe_loss_streak is not True and "three_losses" not in reasons:
         reasons.append("three_losses")
     result.update(day=day, consecutive_losses=count, completed_ids=ids,
                   blocked=bool(result.get("blocked", False) or reasons), reasons=reasons)
