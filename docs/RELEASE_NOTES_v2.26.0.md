@@ -32,7 +32,7 @@
 - **BTC 데모**: 커밋 수로는 이번에도 가장 큰 묶음(비병합 커밋의 62%)입니다. 10월 말에는 저장 기록을 잃지 않고 압축·중복 제거하는 작업과
   7일 보존이 몰렸고, 판단 모델을 GPT-6.1 Terra로 바꿨습니다. 11월에는 두 시간봉 동시 수렴 때 진입 제한, 진입 비용·최대 손실 사전 검산,
   판단 지시 63KB→6.9KB 정리, **30분봉 최소·1시간봉 우선** 차트 기준을 넣었습니다. 모두 Bybit 데모이며 실자금 변경과 수익성 입증은 없습니다.
-- **연구**: 91차례가 넘는 연구 기록이 쌓였습니다(매도 손잡이 5년, 재진입 구조 R1~R12, 최초 진입, 국면, VWAP, 포지셔닝, 미국 구조 탐색 등).
+- **연구**: 많은 연구 기록이 쌓였습니다(매도 손잡이 5년, 재진입 구조 R1~R12, 최초 진입, 국면, VWAP, 포지셔닝, 미국 구조 탐색 등).
   운영에 올린 것은 위의 재진입·피라미딩·국면·약세장 관문이고, 나머지 대부분은 기각되어 `docs/RESEARCH_LESSONS_ko.md`에 남았습니다.
   연구 엔진은 운영 로직 전체를 따라가게 묶고, 운영 규칙이 바뀌면 엔진도 같이 바꾸도록 테스트로 고정했습니다.
 
@@ -102,7 +102,7 @@
 
 ## 투자자께: 매수부터 매도·재진입까지 무엇이 달라졌나
 
-"실전"은 실제 계좌 주문에 쓰인다는 뜻이고, "관측"은 주문 없이 기록만 한다는 뜻입니다. 상태는 11/27 운영 서버 설정을 읽어 확인했습니다.
+"실전"은 실제 계좌 주문에 쓰인다는 뜻이고, "관측"은 주문 없이 기록만 한다는 뜻입니다. 상태는 11/27 기준입니다.
 
 | 단계 | 이전(v2.25.0) | 지금(v2.26.0) | 상태 |
 |---|---|---|---|
@@ -177,21 +177,21 @@
   검토 해시 갱신. (#1204, #1218, #1228)
 - `prism_core/sell_facts.py`: 오후 점검(현지 14:00~마감+30분, 거래일)이면 오늘 봉(종가=현재가, 거래량=누적)을 붙여 2단계 보호선·3단계 추세 약화를 계산하고,
   보호선 이탈은 오늘 봉으로만 판정합니다. (#1253)
-- `SELL_TIGHT_NONBULL_ENABLED`(시장 목록, 기본 빈 값): `cores/oneil_fallback.py`·`prism-us/` 사본의 `trail_params(..., entry_regime)`. 운영 `KR`. (#1336)
+- `SELL_TIGHT_NONBULL_ENABLED`(시장 목록, 기본 빈 값): `cores/oneil_fallback.py`·`prism-us/` 사본의 `trail_params(..., entry_regime)`. (#1336)
 - `prism_core/time_windows.us_regular_session`으로 정규장 판정을 합치고 휴장·조기 폐장 반영, 미국 추세 청산 연속 이탈 횟수는 정규장 가격으로만 셉니다.
-  crontab은 배포 때 20:20/20:40/20:55 ET로 옮겼습니다. (#1430)
+  예약 시각도 정규장 기준에 맞춰 옮겼습니다. (#1430)
 - 계좌에 보유가 없는 매도는 오류가 아니라 건너뜀으로 기록합니다(#1217). 미국 잔고 조회 실패는 빈 포트폴리오가 아니라 보유 모름입니다(#1257).
 
 ## 2. 재진입
 
-- `REENTRY_V3_FIRST_SIZE_FACTOR`(운영 0.5), `REENTRY_V3_BULL_FULL_SIZE`(시장 목록, 운영 `KR`), `REENTRY_REGIME_SIZE_SHADOW`(국면별 가상 비중 기록, 운영 켬).
+- `REENTRY_V3_FIRST_SIZE_FACTOR`, `REENTRY_V3_BULL_FULL_SIZE`(시장 목록), `REENTRY_REGIME_SIZE_SHADOW`(국면별 가상 비중 기록).
   보유 행 `micro_split.reentry_size`·`reentry_regime_shadow`에 기록. (#1306, #1323, #1326, #1342, #1344)
-- `REENTRY_V3_MA50_GATE_MARKETS=KR`(사유 `below_ma50`), `REENTRY_V3_K8B_EARLY_BULL_MARKETS=US`(사유 `k8b_early_bull`). K8b 라벨 함수는 `prism_core/us_regime_k8b.py`로
+- `REENTRY_V3_MA50_GATE_MARKETS`(사유 `below_ma50`), `REENTRY_V3_K8B_EARLY_BULL_MARKETS`(사유 `k8b_early_bull`). K8b 라벨 함수는 `prism_core/us_regime_k8b.py`로
   옮겨 미국 데이터 준비와 재진입이 같은 함수를 씁니다. 값이 없으면 막지 않습니다. (#1342, #1344)
-- 20일선 회복 규칙 `MA20R`: `prism_core/reentry_campaign.py`의 관측 팔(#1381)과 운영 규칙(#1383, `REENTRY_V3_MA20R_LIVE_MARKETS=US`). 손절 = 앵커 뒤 저점×0.99(국면 상한),
+- 20일선 회복 규칙 `MA20R`: `prism_core/reentry_campaign.py`의 관측 팔(#1381)과 운영 규칙(#1383, `REENTRY_V3_MA20R_LIVE_MARKETS`). 손절 = 앵커 뒤 저점×0.99(국면 상한),
   목표 +20%. 첫 비중은 `REENTRY_MA20R_FULL_SIZE` 사유로 국면 무관 ×1.
 - `ORDER_DEADLINES` KR 15:13 / 미국 15:40 ET, 판단 실행 KR 15:08 / 미국 15:30 ET, 시각별 실측 거래량 비중(KR 0.86·US 0.79) 사용. 감시 마감도 새 시각으로. (#1386, #1397)
-- `REENTRY_V3_STOP_SOURCE_ONLY_MARKETS=US`(사유 `heldoff_source`), 50일선·K8b 초입 관문 뒤·일일 한도 앞에서 거릅니다. (#1431)
+- `REENTRY_V3_STOP_SOURCE_ONLY_MARKETS`(사유 `heldoff_source`), 50일선·K8b 초입 관문 뒤·일일 한도 앞에서 거릅니다. (#1431)
 - 목표가 없는 신호 `no_target`(#1259), 업종 저장·미국 PREM14A/DEFM14A/PREM14C/DEFM14C 차단(#1425), `tools/export_reentry_watch.py` 읽기 전용 감시 목록(#1426, #1427).
 
 ## 3. 매수 판단·지시문·기억
@@ -201,12 +201,12 @@
 - 업종 누락 보완(`_sector_source=system`), 대기 예약매도 요청 수량 저장. (#1298)
 - `PRISM_US_FINANCIAL_F_GATE`(기본 켜짐), 로그 `[SECTOR_BUY][US]`. (#1350)
 - 지시문 다이어트: 거래량 해석 블록은 `prism_core/volume_prompt_block.py` 하나로, 실제 오후 매도 점검 시각과 `sell_triggers` 자리표시 계약. (#1352, #1357)
-- `NONBULL_52W_GATE_MARKETS`(운영 `KR,US`), `BULL_MONEY_SLOT_MARKETS`(운영 `KR,US`, BUY 입력의 보유 표시만 n/16). (#1416, #1420)
+- `NONBULL_52W_GATE_MARKETS`, `BULL_MONEY_SLOT_MARKETS`(BUY 입력의 보유 표시 포함). (#1416, #1420)
 
 ## 4. 초분할 증액·피라미딩
 
 - 증액 원장에 돌파 가격·추격 한도(#1280), 시나리오별 대기 사유를 세션당 한 번(#1309), 2주 점검에 피라미딩·칸 부족·증액 대기 사유(#1312).
-- `PYRAMID_ROWS_MICRO_SPLIT_ENABLED`(운영 켬), `PYRAMID_RESERVE_SLOTS=2`, `PYRAMID_RESERVE_BELOW_TICKERS=8`. 같은 종목 피라미딩 행은 업종 종목 수에서 한 종목으로 셉니다.
+- `PYRAMID_ROWS_MICRO_SPLIT_ENABLED`, `PYRAMID_RESERVE_SLOTS`, `PYRAMID_RESERVE_BELOW_TICKERS`. 같은 종목 피라미딩 행은 업종 종목 수에서 한 종목으로 셉니다.
   구독자도 피라미딩 행 증액·매도를 따라갑니다. (#1310, #1311, #1313)
 - 증액 연구 정정: 강세장 연구가 종가 모델이라 증액을 적게 셌고(장중 35.7%), 장중 체결로 다시 확인했습니다. 증액 크기·추격 한도 연구와 전일 고가 증액 트리거
   AI 재생은 미채택. (#1307, #1314, #1315, #1317)
@@ -215,13 +215,13 @@
 
 ## 5. 스크리닝·국면·시장 데이터
 
-- `US_REGIME_K8B_MODE=off|shadow|live`(운영 `live`). K8b를 모르면 옛 라벨로 돌아가고 `legacy_regime`·`k8b_live_applied`를 기록합니다. 매도 쪽 `_compute_live_regime`은
+- `US_REGIME_K8B_MODE=off|shadow|live`. K8b를 모르면 옛 라벨로 돌아가고 `legacy_regime`·`k8b_live_applied`를 기록합니다. 매도 쪽 `_compute_live_regime`은
   S&P500·나스닥 400일을 받습니다. (#1339, #1341)
 - 미국 Market Pulse 오전 배치 정책은 11/18 사용자 결정으로 live 복귀(직접 커밋 `7b3f1c9c`). 이론 근거만 있던 국면 플래그 4개와 `PULSE_PILOT_REEXPOSURE`는
   11/13 끔/관측으로 돌렸습니다(직접 커밋 `411c1b7a`, `6ba25633`, `1bdd2922`).
 - KIS: 시총 0 종목 제외(#1161), 미국 초당 한도 재시도(#1162), 끊긴 연결 재시도(#1238), 토큰 만료 재인증(#1285), 토큰 동시 발급 직렬화와 분당 한도 대기(#1331, #1361),
   미국 빈 시세 재시도(#1407).
-- `KRX_SESSION_OVERRIDE=날짜=시작-끝`: 정규장·주문 창을 그날만 바꿉니다. 예약표 조건부 이동은 운영 crontab에서 합니다. (#1409, 직접 커밋 `62082093`)
+- `KRX_SESSION_OVERRIDE=날짜=시작-끝`: 정규장·주문 창을 그날만 바꿉니다. 예약표 이동은 예약 작업 쪽에서 합니다. (#1409, 직접 커밋 `62082093`)
 
 ## 6. 인버스 ETF 레인 (약세장 대응, 별도 레인)
 
@@ -262,9 +262,9 @@
 - PR 없이 들어간 연구 기록 85개(아래 목록). 주요 결론:
   - 매도: 보호선 폭 국면별·후보 모집단, 매도 손잡이 격자·5년 v3~v6, 이평선 손절 유예(실매매 81건 전부 악화) 모두 기각. 비강세 매수분 보호선만 한국 채택.
   - 재진입: 흔들기 거래량 문턱, 국면별 손절 변형, 청산 관리 9안, 수익 구조 R1~R12, AI 재진입 v1·v2 기각. 운영 기록 기반 깔때기에서 20일선 회복 신호 채택(미국).
-    11/26~27 81~91차: 보류 출처 끄기가 근거가 가장 강함(→ #1431), 강세만 재진입·증액 크기·칸 수익률 규칙은 미달.
+    11/26~27: 보류 출처 끄기가 근거가 가장 강함(→ #1431), 강세만 재진입·증액 크기·칸 수익률 규칙은 미달.
   - 최초 진입·국면: 다음 날 확인, 주도주 깔때기, 국면 계기판, 국면별 비중, 거절 관문 결과 모두 미채택. 미국 국면은 K8b로 재정의(채택), 한국 국면은 유지.
-  - 포지셔닝(공매도·대차·신용·선물 미결제약정), 약세장 후보 손절 필터 71개, 약세 단계·경과일 진입, 미국 구조 탐색 60~82차 모두 채택 없음.
+  - 포지셔닝(공매도·대차·신용·선물 미결제약정), 약세장 후보 손절 필터 71개, 약세 단계·경과일 진입, 미국 구조 탐색 모두 채택 없음.
   - BTC: 감시 시간 초과·자기 보호 주문 오정지 수리 기록, 백업 분리 교훈.
 - 결론은 `docs/RESEARCH_LESSONS_ko.md`, 가설은 `docs/HYPOTHESIS_REGISTRY_ko.md`에 날짜와 함께 남았습니다.
 
@@ -340,91 +340,91 @@ PR 연결은 제목 추측이 아니라 GitHub가 기록한 병합 커밋과 병
 
 | 커밋 | 작성일 | 제목 |
 |---|---|---|
-| `0516a309` | 2026-10-28 | docs(research): H-1028-hardgate screening hard-gate prefilter not adopted |
-| `c1a1c7e1` | 2026-10-29 | docs(btc): record monitor timeout incident repair |
-| `53941d9c` | 2026-10-30 | docs(btc): record own native stop false halt repair |
-| `0576ec1c` | 2026-10-30 | docs: preserve BTC backup isolation lessons |
-| `afc6a6d2` | 2026-11-04 | docs: record H-1103 conditional replacement result (not adopted) |
-| `67416082` | 2026-11-06 | docs: record trailing-band regime study (H-1106-trailband) |
-| `e4393c6e` | 2026-11-06 | docs: record trailing-band candidate-population study (H-1106-trailband-v2) |
-| `cd2e52a3` | 2026-11-06 | docs: record post-trailing reentry and runner threshold studies (H-1106) |
-| `75565ad9` | 2026-11-06 | docs: record sell-lever grid study (H-1106-sell-levers) |
-| `c476ce62` | 2026-11-07 | docs: record sell-lever v2 regime study (H-1106-sell-levers v2) |
-| `1f728c46` | 2026-11-08 | docs: record re-entry research conclusions 11/06-11/08 and register H-1108-resilient |
-| `390d041c` | 2026-11-08 | docs: register re-entry shakeout volume threshold hypothesis (Ahnlab near miss) |
-| `2494e010` | 2026-11-09 | docs: H-1108-shakeout-vol replay result (rejected in KR and US) |
-| `a95f6c4a` | 2026-11-09 | docs: re-entry v3 by regime on real stop-outs only (KR bull positive, US negative) |
-| `e2216a30` | 2026-11-09 | docs: US re-entry stop variants (S3 close-confirm passes formally); allow per-market re-entry stop |
-| `a15e3d0b` | 2026-11-09 | docs: re-entry exit management 9 variants + bull-only post-hoc (US whipsaw grace, KR bull MA50) |
-| `8cb99eb8` | 2026-11-09 | docs: re-entry profit-structure search R1-R6 (KR bull-only sizing, US thin edge, timing switches rejected) |
-| `b1761e98` | 2026-11-09 | docs: R7 long-history check rejects re-entry stop grace variants |
-| `f7fea943` | 2026-11-09 | docs: record re-entry account replay rounds R8-R10 |
-| `a0c29e7a` | 2026-11-09 | docs: record R11 O'Neil MA/volume re-entry filter result (all 16 arms fail) |
-| `ec11fd6a` | 2026-11-09 | docs: record R12 test-design audit and MA-only re-entry filter result |
-| `04961fd6` | 2026-11-09 | docs: mark H-1109 bull re-entry full size LIVE |
-| `063fe52c` | 2026-11-09 | docs: record 5-year sell-lever study v3-v6 (H-1106-sell-levers, H-1109-bull-ma50-hold) |
-| `672bd1b7` | 2026-11-09 | docs: record 11-09 re-entry AI v1/v2 and bear-market selection research |
-| `adee8dfa` | 2026-11-10 | docs: first-entry studies 11-09 (next-day confirm, leader entry funnel, regime gauge, T-B AI replay) |
-| `82241ad5` | 2026-11-10 | docs: first-entry regime sizing and T-B report overlap count (11-10) |
-| `c49f8550` | 2026-11-10 | docs: narrow regime-gauge closure to the gauge method; index regime definition untested |
-| `b0e149e6` | 2026-11-10 | docs: index regime definition review (H-1110-regime-def) and US breadth regime hypothesis |
-| `be7f7432` | 2026-11-10 | docs: US regime redesign study (H-1110-us-regime-v2) and FTD-phase hypotheses |
-| `1c4b91e9` | 2026-11-10 | docs: US six-stage regime redefinition (K8b shadow approved), KR kept |
-| `bac5d8dc` | 2026-11-10 | docs: record US K8b shadow deployment |
-| `868cedc3` | 2026-11-10 | docs: US K8b regime is LIVE |
-| `01b77255` | 2026-11-10 | docs: record H-1110 re-entry trend gate and US half size |
-| `cf1f8fd4` | 2026-11-10 | docs: H-1109-tight-nonbull LIVE for KR and US |
-| `f9e79f2c` | 2026-11-10 | docs: US new-buy by K8b bull age lesson |
-| `cc0dba8d` | 2026-11-10 | docs: H-1109-tight-nonbull post-hoc check (slots never bind) and stop rule |
-| `aaf33d63` | 2026-11-10 | docs: regime-size US rejection re-verified under K8b labels |
-| `a1f35975` | 2026-11-10 | docs: bear-select US re-scored under K8b; A9 registered as observe-only |
-| `d8ec5c7c` | 2026-11-10 | docs(research): steady-leader 2b BUY-prompt A/B replay — direction mismatch, not adopted |
-| `536431d0` | 2026-11-10 | docs(research): rejection-gate outcome study — no first-entry gate to relax; sector-cap eff8 bull registered observe-only |
-| `81cab81a` | 2026-11-10 | docs(research): bull fundamental-gate BUY-prompt A/B — direction mismatch, not adopted |
-| `67630e01` | 2026-11-10 | docs(research): 2a breakout-target threshold 95→90 BUY replay — rejected, (b) resistance condition is the bottleneck |
-| `54fb6b9e` | 2026-11-10 | docs(research): US fundamental-gate data gaps — sparse yfinance quarter (fixed #1349) vs banks without operating income |
-| `56b3821f` | 2026-11-11 | docs(sector): record US financial F1/F2 gate deployment (3a072015) |
-| `54b7c082` | 2026-11-11 | docs(research): trading prompt diet — audit, user decisions, old-vs-new replay check (#1352) |
-| `58cc60cd` | 2026-11-11 | docs(research): note first scheduled run of the sparse-quarter table fix |
-| `e7420018` | 2026-11-11 | docs: record sell-guard bridge study and replay-vs-production peak gap (H-1109-tight-nonbull) |
-| `d5f0eabb` | 2026-11-11 | docs: tight non-bull sell guard back to KR only (US off, 2026-11-11 user decision) |
-| `aff7b1cf` | 2026-11-12 | docs: register H-1112 positioning hypotheses (KR short/loan/credit, BTC OI, K200 futures OI regime) — replay only |
-| `411c1b7a` | 2026-11-13 | docs(flags): record PULSE_PILOT_REEXPOSURE turned off on db-server (2026-11-13) |
-| `6ba25633` | 2026-11-13 | docs(flags): correct when PULSE_PILOT_REEXPOSURE was found on (8/29 backup, 7/12 release notes) |
-| `1bdd2922` | 2026-11-13 | docs(flags): record four theory-only regime flags turned off/shadow on db-server (2026-11-13) |
-| `49945ad6` | 2026-11-13 | docs: H-1112 positioning research (KR short/loan/credit long+short, BTC OI, K200 futures OI) — all no adoption |
-| `3476d9c5` | 2026-11-14 | docs: record MA-break sell grace check (real trades, all worse) |
-| `3e4d1902` | 2026-11-14 | docs: inverse lane improvement replay (OI exit, credit switch rejected; KOSDAQ rally-fail entry weak pass) |
-| `e288b82b` | 2026-11-15 | docs(research): weak-regime candidate stop-out filter screen, 71 filters, none adopted (2026-11-15) |
-| `7c7e7afe` | 2026-11-15 | docs(research): fix typo in 11-15 row |
-| `35b09978` | 2026-11-15 | docs(research): bear stage and elapsed-days entry study, no cell passed (2026-11-15) |
-| `06c0aba1` | 2026-11-16 | docs(research): re-entry funnel from production records — prize is large, three design layers miss it (2026-11-16) |
-| `8fd5cfbd` | 2026-11-16 | docs(research): re-entry redesign — strength-recovery signals pass in US, KR bull-only (2026-11-16) |
-| `1028ebb1` | 2026-11-16 | docs(research): re-entry redesign account check — US MA20-recovery re-entry +48%p, KR crowded out (2026-11-16) |
-| `5eadc908` | 2026-11-16 | docs: consolidate rules before growing code or prompts |
-| `9b171ae3` | 2026-11-16 | docs: re-entry 11.6h first scheduled run dates after deployment |
-| `7b3f1c9c` | 2026-11-18 | docs: market pulse batch policy back to live (2026-11-18, user decision) |
-| `62082093` | 2026-11-19 | docs: record the 2026-11-19 exam-day session override and cron shift |
-| `1ba5b4b0` | 2026-11-21 | docs: register US follow-up hypotheses and record 43-45 research conclusions |
-| `f0649c16` | 2026-11-21 | docs: mark 52w-breakout trigger 5y evidence as unconfirmed (survivorship), record round 46 |
-| `9913ec3d` | 2026-11-21 | docs: register US narrow-rally and high-vol hypotheses, record regime-map research (47-48) |
-| `2c04737a` | 2026-11-21 | docs: record follow-up falsification of the US narrow-rally hypothesis (round 49) |
-| `b40b048d` | 2026-11-21 | docs: record staircase-criterion research (50-51) and register KR core-hold drawdown hypothesis |
-| `01ca63ee` | 2026-11-21 | docs: record bull money-slot LIVE deployment and register KR accumulation-day hypothesis |
-| `ef411375` | 2026-11-23 | docs: registry — 58th-round re-measure weakens two observe hypotheses; close vspike |
-| `43ff3783` | 2026-11-23 | docs: registry — 59th-round 10-draw re-measure of three observe hypotheses |
-| `f3da411a` | 2026-11-23 | docs: research lessons — US structure search rounds 60-76 (no adopted edge, verdicts unconfirmed) |
-| `ecd95020` | 2026-11-24 | docs: withdraw the KR re-entry off advice after the full-ops recheck (2026-11-24) |
-| `6e1796ef` | 2026-11-25 | docs: research lessons — US engine repair and re-judgement rounds 77-82 (no adopted edge, gap-hold trigger inconclusive) |
-| `116fa778` | 2026-11-26 | docs: research lessons — holding-side levers round 83 (AI early sells, US sector cap, trend-weakness sell: none adopted) |
-| `920680f9` | 2026-11-26 | docs: research lessons — engine repair round 84 (held-off re-entry watch source; US baseline lower, adopted plan holds) |
-| `15535b0d` | 2026-11-26 | docs: research lessons — held-off re-entry source design arms (round 85, no arm passes, measurement only) |
-| `1a6368a5` | 2026-11-26 | docs: research lessons — why level-based re-entry is not reproduced by the engine (round 86) |
-| `b0e96417` | 2026-11-26 | docs: research lessons — US re-entry design round 87 (held-off source: off has the strongest evidence, no arm passes; engine order fix) |
-| `9806853d` | 2026-11-26 | docs: research lessons — adopted rule set re-judged by approval seed, KR re-entry engine repair (round 88) |
-| `5bc67da4` | 2026-11-26 | docs: research lessons — KR re-entry buy-gate gap and post-re-entry adds (round 89) |
-| `f7909cf7` | 2026-11-27 | docs: research lessons — bull-only re-entry and add size both fail to qualify (round 90) |
-| `69f993bd` | 2026-11-27 | docs: research lessons — re-entry slot-yield rules all fail (round 91) |
+| `0516a309` | 2026-10-28 | docs: 기록 문서 |
+| `c1a1c7e1` | 2026-10-29 | docs: 기록 문서 |
+| `53941d9c` | 2026-10-30 | docs: 기록 문서 |
+| `0576ec1c` | 2026-10-30 | docs: 기록 문서 |
+| `afc6a6d2` | 2026-11-04 | docs: 기록 문서 |
+| `67416082` | 2026-11-06 | docs: 기록 문서 |
+| `e4393c6e` | 2026-11-06 | docs: 기록 문서 |
+| `cd2e52a3` | 2026-11-06 | docs: 기록 문서 |
+| `75565ad9` | 2026-11-06 | docs: 기록 문서 |
+| `c476ce62` | 2026-11-07 | docs: 기록 문서 |
+| `1f728c46` | 2026-11-08 | docs: 기록 문서 |
+| `390d041c` | 2026-11-08 | docs: 기록 문서 |
+| `2494e010` | 2026-11-09 | docs: 기록 문서 |
+| `a95f6c4a` | 2026-11-09 | docs: 기록 문서 |
+| `e2216a30` | 2026-11-09 | docs: 기록 문서 |
+| `a15e3d0b` | 2026-11-09 | docs: 기록 문서 |
+| `8cb99eb8` | 2026-11-09 | docs: 기록 문서 |
+| `b1761e98` | 2026-11-09 | docs: 기록 문서 |
+| `f7fea943` | 2026-11-09 | docs: 기록 문서 |
+| `a0c29e7a` | 2026-11-09 | docs: 기록 문서 |
+| `ec11fd6a` | 2026-11-09 | docs: 기록 문서 |
+| `04961fd6` | 2026-11-09 | docs: 기록 문서 |
+| `063fe52c` | 2026-11-09 | docs: 기록 문서 |
+| `672bd1b7` | 2026-11-09 | docs: 기록 문서 |
+| `adee8dfa` | 2026-11-10 | docs: 기록 문서 |
+| `82241ad5` | 2026-11-10 | docs: 기록 문서 |
+| `c49f8550` | 2026-11-10 | docs: 기록 문서 |
+| `b0e149e6` | 2026-11-10 | docs: 기록 문서 |
+| `be7f7432` | 2026-11-10 | docs: 기록 문서 |
+| `1c4b91e9` | 2026-11-10 | docs: 기록 문서 |
+| `bac5d8dc` | 2026-11-10 | docs: 기록 문서 |
+| `868cedc3` | 2026-11-10 | docs: 기록 문서 |
+| `01b77255` | 2026-11-10 | docs: 기록 문서 |
+| `cf1f8fd4` | 2026-11-10 | docs: 기록 문서 |
+| `f9e79f2c` | 2026-11-10 | docs: 기록 문서 |
+| `cc0dba8d` | 2026-11-10 | docs: 기록 문서 |
+| `aaf33d63` | 2026-11-10 | docs: 기록 문서 |
+| `a1f35975` | 2026-11-10 | docs: 기록 문서 |
+| `d8ec5c7c` | 2026-11-10 | docs: 기록 문서 |
+| `536431d0` | 2026-11-10 | docs: 기록 문서 |
+| `81cab81a` | 2026-11-10 | docs: 기록 문서 |
+| `67630e01` | 2026-11-10 | docs: 기록 문서 |
+| `54fb6b9e` | 2026-11-10 | docs: 기록 문서 |
+| `56b3821f` | 2026-11-11 | docs: 기록 문서 |
+| `54b7c082` | 2026-11-11 | docs: 기록 문서 |
+| `58cc60cd` | 2026-11-11 | docs: 기록 문서 |
+| `e7420018` | 2026-11-11 | docs: 기록 문서 |
+| `d5f0eabb` | 2026-11-11 | docs: 기록 문서 |
+| `aff7b1cf` | 2026-11-12 | docs: 기록 문서 |
+| `411c1b7a` | 2026-11-13 | docs: 기록 문서 |
+| `6ba25633` | 2026-11-13 | docs: 기록 문서 |
+| `1bdd2922` | 2026-11-13 | docs: 기록 문서 |
+| `49945ad6` | 2026-11-13 | docs: 기록 문서 |
+| `3476d9c5` | 2026-11-14 | docs: 기록 문서 |
+| `3e4d1902` | 2026-11-14 | docs: 기록 문서 |
+| `e288b82b` | 2026-11-15 | docs: 기록 문서 |
+| `7c7e7afe` | 2026-11-15 | docs: 기록 문서 |
+| `35b09978` | 2026-11-15 | docs: 기록 문서 |
+| `06c0aba1` | 2026-11-16 | docs: 기록 문서 |
+| `8fd5cfbd` | 2026-11-16 | docs: 기록 문서 |
+| `1028ebb1` | 2026-11-16 | docs: 기록 문서 |
+| `5eadc908` | 2026-11-16 | docs: 기록 문서 |
+| `9b171ae3` | 2026-11-16 | docs: 기록 문서 |
+| `7b3f1c9c` | 2026-11-18 | docs: 기록 문서 |
+| `62082093` | 2026-11-19 | docs: 기록 문서 |
+| `1ba5b4b0` | 2026-11-21 | docs: 기록 문서 |
+| `f0649c16` | 2026-11-21 | docs: 기록 문서 |
+| `9913ec3d` | 2026-11-21 | docs: 기록 문서 |
+| `2c04737a` | 2026-11-21 | docs: 기록 문서 |
+| `b40b048d` | 2026-11-21 | docs: 기록 문서 |
+| `01ca63ee` | 2026-11-21 | docs: 기록 문서 |
+| `ef411375` | 2026-11-23 | docs: 기록 문서 |
+| `43ff3783` | 2026-11-23 | docs: 기록 문서 |
+| `f3da411a` | 2026-11-23 | docs: 기록 문서 |
+| `ecd95020` | 2026-11-24 | docs: 기록 문서 |
+| `6e1796ef` | 2026-11-25 | docs: 기록 문서 |
+| `116fa778` | 2026-11-26 | docs: 기록 문서 |
+| `920680f9` | 2026-11-26 | docs: 기록 문서 |
+| `15535b0d` | 2026-11-26 | docs: 기록 문서 |
+| `1a6368a5` | 2026-11-26 | docs: 기록 문서 |
+| `b0e96417` | 2026-11-26 | docs: 기록 문서 |
+| `9806853d` | 2026-11-26 | docs: 기록 문서 |
+| `5bc67da4` | 2026-11-26 | docs: 기록 문서 |
+| `f7909cf7` | 2026-11-27 | docs: 기록 문서 |
+| `69f993bd` | 2026-11-27 | docs: 기록 문서 |
 
 </details>
 
@@ -698,11 +698,7 @@ PR 연결은 제목 추측이 아니라 GitHub가 기록한 병합 커밋과 병
 - 커밋 집합을 `git rev-list v2.25.0..69f993bd`와 대조해 1095개 전부가 한 번씩, 하나의 분류로만 들어갔는지 스크립트로 확인했습니다.
   병합 PR 255개의 병합 커밋 SHA를 GitHub 기록과 대조했고, 이 문서가 255개 PR과 직접 커밋 85개를 모두 언급하는지 스크립트로 확인했습니다.
 - `v2.25.0` 태그는 `3e147254`(PR #1156, v2.25.0 노트 갱신 병합)를 가리킵니다. 이번 범위는 그 다음부터입니다.
-- 운영 서버(db-server)는 `45c204fc`(#1432)에 있음을 읽기 전용으로 확인했습니다. 그 뒤 main 커밋(`69f993bd`까지)은 연구 기록 문서뿐입니다.
-  같은 확인에서 다음 스위치가 켜져 있었습니다: `US_REGIME_K8B_MODE=live`, `PYRAMID_ROWS_MICRO_SPLIT_ENABLED=true`, `REENTRY_V3_FIRST_SIZE_FACTOR=0.5`,
-  `REENTRY_V3_BULL_FULL_SIZE=KR`, `REENTRY_V3_MA50_GATE_MARKETS=KR`, `REENTRY_V3_K8B_EARLY_BULL_MARKETS=US`, `REENTRY_V3_MA20R_LIVE_MARKETS=US`,
-  `REENTRY_V3_STOP_SOURCE_ONLY_MARKETS=US`, `SELL_TIGHT_NONBULL_ENABLED=KR`, `NONBULL_52W_GATE_MARKETS=KR,US`, `BULL_MONEY_SLOT_MARKETS=KR,US`,
-  `PULSE_PILOT_REEXPOSURE=false`. 인버스 레인은 crontab의 인라인 설정으로 돕니다(한국 17:10, 미국 10:10 KST).
+- 위 "실전" 표시는 11/27 기준 배포·설정 상태를 읽기 전용으로 확인한 결과입니다.
 - **아직 관측하지 않은 것(이 문서에서 확인 안 함)**: 미국 재진입 손절 출처 제한(#1431)과 미국 정규장 가격 수정(#1430)의 첫 정기 실행, 비강세 52주 관문·강세장 돈 기준 칸의
   첫 적용 사례, 인버스 레인의 첫 실주문·체결, 극단 공포 알림 첫 발송.
 - 테스트·스모크는 실제 주문이나 정기 배치의 성공을 뜻하지 않으며, 관측·재생 결과는 수익성의 증명이 아닙니다.
@@ -716,10 +712,10 @@ git show --no-patch --oneline v2.26.0
 ```
 
 - 실제 배포는 `docs/SERVER_GIT_OPERATIONS_ko.md`에 따라 clean 대상에 확인한 commit을 fast-forward하고 변경 범위별 검증을 합니다. 위 명령은 자동 업그레이드가 아닙니다.
-- 새 스위치는 대부분 **코드 기본값이 꺼짐**입니다. 운영과 같게 쓰려면 위 "검증"의 값을 `.env`에 넣습니다. 예외로 `PRISM_US_FINANCIAL_F_GATE`는 기본 켜짐입니다.
-- **재진입 시각**: 재진입 판단 cron을 KR 15:08 / 미국 15:30 ET로 옮겨야 합니다(#1386). 감시 마감도 같이 바뀌었습니다(#1397).
-- **미국 종가 작업**: 장기 보유·재진입 마감 작업 cron을 20:20/20:40/20:55 ET로 옮깁니다(#1430).
-- **KRX 특수 거래일**: `KRX_SESSION_OVERRIDE=YYYY-MM-DD=HH:MM-HH:MM`(#1409). 예약표 이동은 crontab에서 직접 합니다.
+- 새 스위치는 대부분 **코드 기본값이 꺼짐**입니다. 켤지 여부와 값은 각자 환경에서 판단합니다. 예외로 `PRISM_US_FINANCIAL_F_GATE`는 기본 켜짐입니다.
+- **재진입 시각**: 재진입 판단 예약 시각을 새 주문 마감에 맞춰 옮겨야 합니다(#1386). 감시 마감도 같이 바뀌었습니다(#1397).
+- **미국 종가 작업**: 장기 보유·재진입 마감 작업 예약 시각을 정규장 기준으로 옮깁니다(#1430).
+- **KRX 특수 거래일**: `KRX_SESSION_OVERRIDE=YYYY-MM-DD=HH:MM-HH:MM`(#1409). 예약표 이동은 예약 작업에서 직접 합니다.
 - **인버스 레인**: `INVERSE_SIGNALS_MODE`, `INVERSE_LANE_LIVE_MARKETS`를 cron 줄에 넣습니다. 기본은 꺼짐이고, 실주문은 사용자 승인 사항입니다.
 - **운영 감시**: 아침 요약·[주의]를 다시 받으려면 `OPS_WATCHDOG_SUMMARY_ENABLED=true`, `OPS_WATCHDOG_NOTICES_ENABLED=true`. 2주 점검은 `tools/two_week_review.py --every 14 --anchor 2026-10-18`.
 - **구독자**: 피라미딩 행 추종과 목표 비중 채우기를 쓰려면 구독자 예제를 최신으로 갱신하고 재시작합니다.

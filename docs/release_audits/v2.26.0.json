@@ -412,7 +412,7 @@
    "parents": [
     "2908c972954c1b05c8270778b636ea3f36df1261"
    ],
-   "subject": "docs(research): H-1028-hardgate screening hard-gate prefilter not adopted",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -2167,7 +2167,7 @@
    "parents": [
     "53cf185ab0920419d354d3fd10702ff6fdf13f63"
    ],
-   "subject": "docs(btc): record monitor timeout incident repair",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "btc",
    "weight": 1
@@ -3752,7 +3752,7 @@
    "parents": [
     "a8d62e805fd41a597d79d989d15fcdde9333130d"
    ],
-   "subject": "docs(btc): record own native stop false halt repair",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "btc",
    "weight": 1
@@ -6218,7 +6218,7 @@
    "parents": [
     "a24fd4b713a0769225edac709067b376f05c37f8"
    ],
-   "subject": "docs: preserve BTC backup isolation lessons",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "btc",
    "weight": 1
@@ -7951,7 +7951,7 @@
    "parents": [
     "2b034d60f619de8cd3617ebfe0b719ba5f36f7b3"
    ],
-   "subject": "docs: record H-1103 conditional replacement result (not adopted)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -8219,7 +8219,7 @@
    "parents": [
     "f5093457124d849d54701ba2eb6cd7f0c179b4c0"
    ],
-   "subject": "docs: record trailing-band regime study (H-1106-trailband)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -8257,7 +8257,7 @@
    "parents": [
     "610eebd2f7a68c51a5235b186dedbf60d72abaff"
    ],
-   "subject": "docs: record trailing-band candidate-population study (H-1106-trailband-v2)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -8268,7 +8268,7 @@
    "parents": [
     "e4393c6e3ef377bca27e7e54bde4b1b7d95cff05"
    ],
-   "subject": "docs: record post-trailing reentry and runner threshold studies (H-1106)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -8411,7 +8411,7 @@
    "parents": [
     "54940ff6c0a814a2c24d8d0a84cb86fbef052317"
    ],
-   "subject": "docs: record sell-lever grid study (H-1106-sell-levers)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -8639,7 +8639,7 @@
    "parents": [
     "0782fe8e6f92fdd464c37e262ca289f84abbb212"
    ],
-   "subject": "docs: record sell-lever v2 regime study (H-1106-sell-levers v2)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -8732,7 +8732,7 @@
    "parents": [
     "bf91ad534bc27b490d6b1dc45fef95559f4cdf51"
    ],
-   "subject": "docs: record re-entry research conclusions 11/06-11/08 and register H-1108-resilient",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -9552,7 +9552,7 @@
    "parents": [
     "da723b500bf2655a39d4f8fdcd345725e4c87629"
    ],
-   "subject": "docs: register re-entry shakeout volume threshold hypothesis (Ahnlab near miss)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -9563,7 +9563,7 @@
    "parents": [
     "390d041cfba7c262fe4ba2eacca21f4d4dceee10"
    ],
-   "subject": "docs: H-1108-shakeout-vol replay result (rejected in KR and US)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -9574,7 +9574,7 @@
    "parents": [
     "2494e0103a79f291bbb670c5c6cb495d4131864d"
    ],
-   "subject": "docs: re-entry v3 by regime on real stop-outs only (KR bull positive, US negative)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -9585,7 +9585,7 @@
    "parents": [
     "a95f6c4ab1a07d4e25b7578218ae5e7cd3c9e306"
    ],
-   "subject": "docs: US re-entry stop variants (S3 close-confirm passes formally); allow per-market re-entry stop",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -9609,7 +9609,7 @@
    "parents": [
     "e2216a30cf7f028b3e6558a52c938ed63a8221c8"
    ],
-   "subject": "docs: re-entry exit management 9 variants + bull-only post-hoc (US whipsaw grace, KR bull MA50)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -9620,7 +9620,7 @@
    "parents": [
     "a15e3d0b42ec311d3edb0b84839aaef0b9b9f0ff"
    ],
-   "subject": "docs: re-entry profit-structure search R1-R6 (KR bull-only sizing, US thin edge, timing switches rejected)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -9631,7 +9631,7 @@
    "parents": [
     "8cb99eb8e8dab037be828beed2a72accb8490e27"
    ],
-   "subject": "docs: R7 long-history check rejects re-entry stop grace variants",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -9734,7 +9734,7 @@
    "parents": [
     "73df1b573b9e0016d9f038a3d7c62d3e4d05fb79"
    ],
-   "subject": "docs: record re-entry account replay rounds R8-R10",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -9826,7 +9826,7 @@
    "parents": [
     "3123a0012ddbcf6432e8c205a048d1bf33ce91aa"
    ],
-   "subject": "docs: record R11 O'Neil MA/volume re-entry filter result (all 16 arms fail)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -9864,7 +9864,7 @@
    "parents": [
     "a0c29e7a8e7b2c08a85947878cc54bf249832271"
    ],
-   "subject": "docs: record R12 test-design audit and MA-only re-entry filter result",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -9968,7 +9968,7 @@
    "parents": [
     "1ce7e28bf95f4316c911a91af49019e302d9bf33"
    ],
-   "subject": "docs: mark H-1109 bull re-entry full size LIVE",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10209,7 +10209,7 @@
    "parents": [
     "90c936ec3762a29ef33b3a91e10e0bf1f31ed41d"
    ],
-   "subject": "docs: record 5-year sell-lever study v3-v6 (H-1106-sell-levers, H-1109-bull-ma50-hold)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10354,7 +10354,7 @@
    "parents": [
     "b9616d6c9e4896e5f0224b460c4edff58306dd45"
    ],
-   "subject": "docs: record 11-09 re-entry AI v1/v2 and bear-market selection research",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10392,7 +10392,7 @@
    "parents": [
     "672bd1b71242899f90406ac571e50a18dd7e08ab"
    ],
-   "subject": "docs: first-entry studies 11-09 (next-day confirm, leader entry funnel, regime gauge, T-B AI replay)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10417,7 +10417,7 @@
    "parents": [
     "adee8dfac6e5f7ec1c96addb55d315e5e8d5313b"
    ],
-   "subject": "docs: first-entry regime sizing and T-B report overlap count (11-10)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10455,7 +10455,7 @@
    "parents": [
     "82241ad512cdb53ed510062da6594cc13ad526b4"
    ],
-   "subject": "docs: narrow regime-gauge closure to the gauge method; index regime definition untested",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10507,7 +10507,7 @@
    "parents": [
     "c49f855096e10f553f06c04fee67fa602290ae4b"
    ],
-   "subject": "docs: index regime definition review (H-1110-regime-def) and US breadth regime hypothesis",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10532,7 +10532,7 @@
    "parents": [
     "b0e149e6b42789cf02fd14b8a1ea93d97f13bc4e"
    ],
-   "subject": "docs: US regime redesign study (H-1110-us-regime-v2) and FTD-phase hypotheses",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10570,7 +10570,7 @@
    "parents": [
     "be7f7432ddca36ec42ef1da785b4a4dc8a45718a"
    ],
-   "subject": "docs: US six-stage regime redefinition (K8b shadow approved), KR kept",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10649,7 +10649,7 @@
    "parents": [
     "0c70709731f4f6a00944d6e0a3e9cb64cc51bd11"
    ],
-   "subject": "docs: record US K8b shadow deployment",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10700,7 +10700,7 @@
    "parents": [
     "eedd65e46033deac2eb3f427adf360a182435731"
    ],
-   "subject": "docs: US K8b regime is LIVE",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10739,7 +10739,7 @@
    "parents": [
     "9ad2335a0b2519eef14aaebf398f9738df0bf41a"
    ],
-   "subject": "docs: record H-1110 re-entry trend gate and US half size",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10831,7 +10831,7 @@
    "parents": [
     "65629a206b4b0e6b92d8de109aeefdc70444efe5"
    ],
-   "subject": "docs: H-1109-tight-nonbull LIVE for KR and US",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10856,7 +10856,7 @@
    "parents": [
     "cf1f8fd4f15fab7b05297c6d9f040cfcdf48f8e2"
    ],
-   "subject": "docs: US new-buy by K8b bull age lesson",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10867,7 +10867,7 @@
    "parents": [
     "f9e79f2c4bb9577f74a28a70861175b5448bc6a0"
    ],
-   "subject": "docs: H-1109-tight-nonbull post-hoc check (slots never bind) and stop rule",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10906,7 +10906,7 @@
    "parents": [
     "ccfd4c8ef8df582d3046ecbfaaf24986ae20ecdb"
    ],
-   "subject": "docs: regime-size US rejection re-verified under K8b labels",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -10944,7 +10944,7 @@
    "parents": [
     "aaf33d63997532d0e28bb97493e8388b6fcffcd3"
    ],
-   "subject": "docs: bear-select US re-scored under K8b; A9 registered as observe-only",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -11107,7 +11107,7 @@
    "parents": [
     "1decc19b9bce22bbc0cd12b79c97a3b5a2754ee6"
    ],
-   "subject": "docs(research): steady-leader 2b BUY-prompt A/B replay — direction mismatch, not adopted",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -11145,7 +11145,7 @@
    "parents": [
     "4c924a53d872267c09a81f27acf4ba20ed4f8bb3"
    ],
-   "subject": "docs(research): rejection-gate outcome study — no first-entry gate to relax; sector-cap eff8 bull registered observe-only",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -11156,7 +11156,7 @@
    "parents": [
     "536431d04131a838e7a44e047c6f5265696ff289"
    ],
-   "subject": "docs(research): bull fundamental-gate BUY-prompt A/B — direction mismatch, not adopted",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -11167,7 +11167,7 @@
    "parents": [
     "81cab81adb598806f2cb91e0a4ddb534ad32eed5"
    ],
-   "subject": "docs(research): 2a breakout-target threshold 95→90 BUY replay — rejected, (b) resistance condition is the bottleneck",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -11191,7 +11191,7 @@
    "parents": [
     "67630e01a98c29e92bbe584e30837026e513529a"
    ],
-   "subject": "docs(research): US fundamental-gate data gaps — sparse yfinance quarter (fixed #1349) vs banks without operating income",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -11310,7 +11310,7 @@
    "parents": [
     "3a0720156289e3807d744a4144916aaa65b3567d"
    ],
-   "subject": "docs(sector): record US financial F1/F2 gate deployment (3a072015)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -11375,7 +11375,7 @@
    "parents": [
     "99eddb4c3189ccf347900b976ab98c2151a15ec8"
    ],
-   "subject": "docs(research): trading prompt diet — audit, user decisions, old-vs-new replay check (#1352)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -11399,7 +11399,7 @@
    "parents": [
     "54b7c0824ad47d8e671048b331e011659532c7df"
    ],
-   "subject": "docs(research): note first scheduled run of the sparse-quarter table fix",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -11573,7 +11573,7 @@
    "parents": [
     "f33d2bc2a137402669959a6a0159928b456552f1"
    ],
-   "subject": "docs: record sell-guard bridge study and replay-vs-production peak gap (H-1109-tight-nonbull)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -11584,7 +11584,7 @@
    "parents": [
     "e7420018a609936416d107f2b4123f2d17a99f11"
    ],
-   "subject": "docs: tight non-bull sell guard back to KR only (US off, 2026-11-11 user decision)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -11850,7 +11850,7 @@
    "parents": [
     "651a9b54460f46c7930dfbbca6a4556541f5f5cc"
    ],
-   "subject": "docs: register H-1112 positioning hypotheses (KR short/loan/credit, BTC OI, K200 futures OI regime) — replay only",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "btc",
    "weight": 1
@@ -11901,7 +11901,7 @@
    "parents": [
     "5950badc327e2083e85f784e0f96fbd8072af7cb"
    ],
-   "subject": "docs(flags): record PULSE_PILOT_REEXPOSURE turned off on db-server (2026-11-13)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -11912,7 +11912,7 @@
    "parents": [
     "411c1b7acb60594a43811d7db12bdfddfe0a8ab5"
    ],
-   "subject": "docs(flags): correct when PULSE_PILOT_REEXPOSURE was found on (8/29 backup, 7/12 release notes)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -11923,7 +11923,7 @@
    "parents": [
     "6ba25633c773b448943107f7903a1683b567eb20"
    ],
-   "subject": "docs(flags): record four theory-only regime flags turned off/shadow on db-server (2026-11-13)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -11948,7 +11948,7 @@
    "parents": [
     "690fda2561d8c396ab4c857c49949dfd6108aa7a"
    ],
-   "subject": "docs: H-1112 positioning research (KR short/loan/credit long+short, BTC OI, K200 futures OI) — all no adoption",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "btc",
    "weight": 1
@@ -12118,7 +12118,7 @@
    "parents": [
     "42bcdcec26eff4e8aa31cd086cf6b8299bdb5a56"
    ],
-   "subject": "docs: record MA-break sell grace check (real trades, all worse)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -12169,7 +12169,7 @@
    "parents": [
     "6a88cfa99dd9a3127c307b127b35ab0311ffe684"
    ],
-   "subject": "docs: inverse lane improvement replay (OI exit, credit switch rejected; KOSDAQ rally-fail entry weak pass)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "inverse",
    "weight": 1
@@ -12383,7 +12383,7 @@
    "parents": [
     "6c66a8d2eb68eb6f1dd644d793bf61790ac608dc"
    ],
-   "subject": "docs(research): weak-regime candidate stop-out filter screen, 71 filters, none adopted (2026-11-15)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -12394,7 +12394,7 @@
    "parents": [
     "e288b82b29fb812c1aafb9fb2f71caec857372c6"
    ],
-   "subject": "docs(research): fix typo in 11-15 row",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -12405,7 +12405,7 @@
    "parents": [
     "7c7e7afe6632a6fb340a7cad534af75cec5bf104"
    ],
-   "subject": "docs(research): bear stage and elapsed-days entry study, no cell passed (2026-11-15)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -12482,7 +12482,7 @@
    "parents": [
     "acf6ff72755231f2a7b74eec6e922539ae7e6473"
    ],
-   "subject": "docs(research): re-entry funnel from production records — prize is large, three design layers miss it (2026-11-16)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -12507,7 +12507,7 @@
    "parents": [
     "06c0aba1ade3489aeacb824b382cb1caa9454d35"
    ],
-   "subject": "docs(research): re-entry redesign — strength-recovery signals pass in US, KR bull-only (2026-11-16)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -12518,7 +12518,7 @@
    "parents": [
     "8fd5cfbda871a811ec5baee5524d0dabe1e52cdc"
    ],
-   "subject": "docs(research): re-entry redesign account check — US MA20-recovery re-entry +48%p, KR crowded out (2026-11-16)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -12529,7 +12529,7 @@
    "parents": [
     "1028ebb13a1df50b2ece636aaac826ecc8faa25c"
    ],
-   "subject": "docs: consolidate rules before growing code or prompts",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -12770,7 +12770,7 @@
    "parents": [
     "520427ea50296a8c368bd9278d6de402099cb0d3"
    ],
-   "subject": "docs: re-entry 11.6h first scheduled run dates after deployment",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -13196,7 +13196,7 @@
    "parents": [
     "42a35ee56ec0a210cc597292bcca7aa67560e2f5"
    ],
-   "subject": "docs: market pulse batch policy back to live (2026-11-18, user decision)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -13558,7 +13558,7 @@
    "parents": [
     "ada0d9ce62e4ba101a44e463644eb1ea5cf8a5c2"
    ],
-   "subject": "docs: record the 2026-11-19 exam-day session override and cron shift",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -13943,7 +13943,7 @@
    "parents": [
     "7da47156996598ed61850f5410a0289ee2d3a1b3"
    ],
-   "subject": "docs: register US follow-up hypotheses and record 43-45 research conclusions",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -13954,7 +13954,7 @@
    "parents": [
     "1ba5b4b063324abfccaab6240f9059a9041852e7"
    ],
-   "subject": "docs: mark 52w-breakout trigger 5y evidence as unconfirmed (survivorship), record round 46",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14059,7 +14059,7 @@
    "parents": [
     "e78a372945612f5c1cebb3ddc671de83d1545ae5"
    ],
-   "subject": "docs: register US narrow-rally and high-vol hypotheses, record regime-map research (47-48)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14084,7 +14084,7 @@
    "parents": [
     "9913ec3d5294f95fe14c4118ec9eb83f94ddc5e3"
    ],
-   "subject": "docs: record follow-up falsification of the US narrow-rally hypothesis (round 49)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14123,7 +14123,7 @@
    "parents": [
     "80a14c55cc45426e2e2e5d89edde355c4ce24cc3"
    ],
-   "subject": "docs: record staircase-criterion research (50-51) and register KR core-hold drawdown hypothesis",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14161,7 +14161,7 @@
    "parents": [
     "767c7a7638041b683a55cf0dfae2b6232dec375f"
    ],
-   "subject": "docs: record bull money-slot LIVE deployment and register KR accumulation-day hypothesis",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14199,7 +14199,7 @@
    "parents": [
     "ad58bc7887498e29eab3219353ddaa733bdc1672"
    ],
-   "subject": "docs: registry — 58th-round re-measure weakens two observe hypotheses; close vspike",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14210,7 +14210,7 @@
    "parents": [
     "ef411375635265c2ebeb96b4366357be19fe8974"
    ],
-   "subject": "docs: registry — 59th-round 10-draw re-measure of three observe hypotheses",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14221,7 +14221,7 @@
    "parents": [
     "43ff378324880ba7575043eb1bf17be38d2c7004"
    ],
-   "subject": "docs: research lessons — US structure search rounds 60-76 (no adopted edge, verdicts unconfirmed)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14259,7 +14259,7 @@
    "parents": [
     "290ad35417d76fab89c9c34b7ea7a2ef4bb17147"
    ],
-   "subject": "docs: withdraw the KR re-entry off advice after the full-ops recheck (2026-11-24)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14350,7 +14350,7 @@
    "parents": [
     "199ba0b5b0141278fb179e926bea4315fd39fe9d"
    ],
-   "subject": "docs: research lessons — US engine repair and re-judgement rounds 77-82 (no adopted edge, gap-hold trigger inconclusive)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14455,7 +14455,7 @@
    "parents": [
     "80ebfb35e4b8cfa20c553d9ca52ee05fa76de856"
    ],
-   "subject": "docs: research lessons — holding-side levers round 83 (AI early sells, US sector cap, trend-weakness sell: none adopted)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14466,7 +14466,7 @@
    "parents": [
     "116fa778c13042ae990d7e464ea3687e8fd6359d"
    ],
-   "subject": "docs: research lessons — engine repair round 84 (held-off re-entry watch source; US baseline lower, adopted plan holds)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14477,7 +14477,7 @@
    "parents": [
     "920680f954ecfc5dcdd15ba0274c48f8c25a16c6"
    ],
-   "subject": "docs: research lessons — held-off re-entry source design arms (round 85, no arm passes, measurement only)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14488,7 +14488,7 @@
    "parents": [
     "15535b0d107daaa9272d5895e838a16cd2515c8e"
    ],
-   "subject": "docs: research lessons — why level-based re-entry is not reproduced by the engine (round 86)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14499,7 +14499,7 @@
    "parents": [
     "1a6368a5f91a6efa1cc2562e16a685f34b6c019c"
    ],
-   "subject": "docs: research lessons — US re-entry design round 87 (held-off source: off has the strongest evidence, no arm passes; engine order fix)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14510,7 +14510,7 @@
    "parents": [
     "b0e96417dd5828f28f50bc0f8967c7dcc2ab97a3"
    ],
-   "subject": "docs: research lessons — adopted rule set re-judged by approval seed, KR re-entry engine repair (round 88)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14561,7 +14561,7 @@
    "parents": [
     "12c4d4818882c93f98aadab8b22401083cff1b61"
    ],
-   "subject": "docs: research lessons — KR re-entry buy-gate gap and post-re-entry adds (round 89)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14600,7 +14600,7 @@
    "parents": [
     "45c204fc9a71dca52d10d49bb66db77acc5d9f36"
    ],
-   "subject": "docs: research lessons — bull-only re-entry and add size both fail to qualify (round 90)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1
@@ -14611,7 +14611,7 @@
    "parents": [
     "f7909cf706c334edd2799625600a3393cd05cdbc"
    ],
-   "subject": "docs: research lessons — re-entry slot-yield rules all fail (round 91)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "harness_research",
    "weight": 1

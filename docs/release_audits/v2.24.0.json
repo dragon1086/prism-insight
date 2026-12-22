@@ -306,7 +306,7 @@
    "parents": [
     "d173b6380d4753694585568b31c659a733195383"
    ],
-   "subject": "docs: re-entry v2 second chance after a declined recheck (section 17)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "reentry",
    "weight": 1
@@ -344,7 +344,7 @@
    "parents": [
     "250e6e575ae4444f10c039612b7e8e860ba4504b"
    ],
-   "subject": "docs: re-entry recheck cost, frequency and the report-image fix (section 18)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "reentry",
    "weight": 1
@@ -1239,7 +1239,7 @@
    "parents": [
     "b37d58ab5227a0ef14eb880898b051de5db31ab4"
    ],
-   "subject": "docs: correct stale facts in CLAUDE.md (US $1B cap, US macro agent, stop-loss, version)",
+   "subject": "docs: 기록 문서",
    "prs": [],
    "category": "ops_security",
    "weight": 1

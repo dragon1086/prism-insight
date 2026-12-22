@@ -2981,7 +2981,7 @@
     "e3feabafa9d013d9bcb6e34019c08464026c9524"
    ],
    "date": "2026-11-30T20:05:52+09:00",
-   "subject": "docs: 109차 기록 — 하향식 스크리닝 5년 엔진 이식 불가(MISSING), 11개월 영향 작음",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -2992,7 +2992,7 @@
     "21a94d8c5d52752267124939c7c977f43153d191"
    ],
    "date": "2026-11-30T12:02:06+09:00",
-   "subject": "docs: 106차 기록 — 크기 쏠림 원인은 유니버스, 순위 변형 기각",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3003,7 +3003,7 @@
     "ebead4ab9c8d78153f8d6623f9ca70cf24452485"
    ],
    "date": "2026-11-30T11:48:15+09:00",
-   "subject": "docs: 105차 기록 — 2026 미국 진단, 실제 후보의 초대형주 쏠림 발견",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3014,7 +3014,7 @@
     "922a68d8ae511d9e4a9e4572404cf165fbbf3b4b"
    ],
    "date": "2026-11-30T11:37:16+09:00",
-   "subject": "docs: 104차 기록 — 쉬는 돈 레인 기각",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3052,7 +3052,7 @@
     "0c9aadc30a22aaeb0afcc5f795b7b5916b4f9dd9"
    ],
    "date": "2026-11-30T09:55:31+09:00",
-   "subject": "docs: 103차 기록 — 미국 구조 진단, 지수 잣대 정정(+70.9), 쉬는 돈 레인 약한 후보",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3063,7 +3063,7 @@
     "f956a1287b293f4f481d8c5ccbeb7bd4623948b3"
    ],
    "date": "2026-11-30T01:40:44+09:00",
-   "subject": "docs: 102차 기록 — 101차 남은 측정, 상한 풀기 이득은 NVDA와 무관·수준은 의존",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3074,7 +3074,7 @@
     "bf2d003bc1d6f06f323f877399515502bcd3a3b0"
    ],
    "date": "2026-11-30T01:27:03+09:00",
-   "subject": "docs: H-1130-core-cap-by-market LIVE 반영 기록 (db-server 11/30)",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3180,7 +3180,7 @@
     "2a9ea0268adc1eeaf3da5437800015f72b082ed6"
    ],
    "date": "2026-11-29T23:26:16+09:00",
-   "subject": "docs: 101차 미국 지수 초과 다섯 방안 측정 기록",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3191,7 +3191,7 @@
     "46e94601c400f7aba71539c3df65aaab4190d004"
    ],
    "date": "2026-11-29T18:28:02+09:00",
-   "subject": "docs: H-1128-market-trail 100차 정정 — US 차이는 MSTR 한 건 의존, 효과 0 근처",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3202,7 +3202,7 @@
     "20fcec56891d529417ef49cae98d49ee77bd492c"
    ],
    "date": "2026-11-29T18:27:25+09:00",
-   "subject": "docs: 100차 기록 — #1439 미국·오전 휴식 값은 한 건(MSTR) 의존으로 정정",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3213,7 +3213,7 @@
     "a17bf837db790331b42bd0d04b5c8ee99ae981af"
    ],
    "date": "2026-11-29T17:30:14+09:00",
-   "subject": "docs: 97차 매수 지침 변형 AI 재생 짝 비교 기록",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3251,7 +3251,7 @@
     "91d9a1d6ec377217b1e204865d2add592ef36eb4"
    ],
    "date": "2026-11-29T13:07:41+09:00",
-   "subject": "docs: H-1128-market-trail 99차 수리 엔진 재측정 — US 효과 소멸",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3262,7 +3262,7 @@
     "434ea441d45d9a7e484326cd78d7717fa5b47919"
    ],
    "date": "2026-11-29T13:07:04+09:00",
-   "subject": "docs: 99차 엔진 6건 수리 재측정 기록 (#1439 미국 부호 뒤집힘, 조정장 오전 휴식 손해)",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3329,7 +3329,7 @@
     "fcc569423a0e26e52caff20ad6f02e520613454e"
    ],
    "date": "2026-11-29T01:46:38+09:00",
-   "subject": "docs: 98차 장기 보유 두 후보 반영 전 검증 기록",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3392,7 +3392,7 @@
     "5144561b098d17c4dcda0c4f80f371e6981c2cb7"
    ],
    "date": "2026-11-28T23:12:42+09:00",
-   "subject": "docs: 94차 매수 지침 AI 재생 선별력 결과 기록",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3444,7 +3444,7 @@
     "f347ecfae4de86228858ce832ecb0f3e3a40e38f"
    ],
    "date": "2026-11-28T18:39:35+09:00",
-   "subject": "docs: H-1128-market-trail 96차 상한 엔진 재측정·US 반증 관찰 포인트",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3455,7 +3455,7 @@
     "e9587b0ac561ab822aa5edc61e8d1dd3410d4b3f"
    ],
    "date": "2026-11-28T18:39:05+09:00",
-   "subject": "docs: 96차 — 장기 보유 상한·#1439 반영 엔진 재측정",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3466,7 +3466,7 @@
     "f0c18ca9dc623e94e6eabb2f6eaacb52cc69ff68"
    ],
    "date": "2026-11-28T04:35:41+09:00",
-   "subject": "docs: 95차 — 매도 규칙 재판정, 엔진의 장기 보유 상한 누락",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3559,7 +3559,7 @@
     "7d01b67819f5058c1e87b478ddba36cbd18a2048"
    ],
    "date": "2026-11-28T00:40:47+09:00",
-   "subject": "docs: 93차 — 실제 후보 엔진의 칸 점유와 한국 재진입 실제 가격대 재생",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3678,7 +3678,7 @@
     "491dac5be2afd73d05ac2e8b5335508262059c61"
    ],
    "date": "2026-11-27T16:11:27+09:00",
-   "subject": "docs: 92차 정정 — 실제 보유 수는 당시 기능 기준으로 읽는다",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
@@ -3702,7 +3702,7 @@
     "88111caf9b363aa58759d81fed3a2ed7efb54781"
    ],
    "date": "2026-11-27T13:27:33+09:00",
-   "subject": "docs: research lessons — holding swap and slot-shortage alternatives, real account rarely full (round 92)",
+   "subject": "docs: 연구 기록",
    "prs": [],
    "weight": 1,
    "category": "harness_research"
