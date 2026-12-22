@@ -609,6 +609,7 @@ def _base_model_payload(snapshot, context, response_contract, *, calculated_cand
     model_context = deepcopy(context)
     model_context.pop('seen_action_ids', None)
     model_context.pop('holding_comparison_fraction', None)
+    model_context.pop('first_break_review', None)
     model_context.pop('breakout_cap', None)
     model_context.pop('entry_goal_source', None)
     model_context.pop('entry_goal_decision_slot', None)
@@ -970,6 +971,9 @@ def research_review(snapshot, context, response_contract, *, generate, record,
         if len(prompt.encode()) > 100_000:
             raise ValueError("research_input_size")
         system = base + appendix
+        if 'first_break_review' in frozen_context:
+            from live.scenario_first_break import guidance
+            system += guidance(frozen_context, phase)
         if explanation_enabled(frozen_context):
             system += EXPLANATION_PROMPT
         request = dict(system_prompt=system, user_prompt=prompt,

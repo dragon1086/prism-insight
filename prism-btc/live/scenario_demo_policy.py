@@ -15,6 +15,7 @@ SETTING_KEYS = (
     "BTC_RESIDUAL_PROTECTION_WINDOW",
     "BTC_BREAKOUT_SIZE_TRIAL",
     "BTC_DEMO_OBSERVE_LOSS_STREAK",
+    "BTC_FIRST_BREAK_REVIEW",
 )
 
 
@@ -44,6 +45,15 @@ def _size_trial(raw):
     return None
 
 
+def _first_break(raw):
+    if isinstance(raw, str) and len(raw) <= 40:
+        slots, _, fraction = raw.partition(':')
+        if (slots in ('1', '2') and fraction.isascii() and fraction.replace('.', '', 1).isdigit()
+                and 0 < float(fraction) < 1):
+            return int(slots), float(fraction)
+    return None
+
+
 def decision_protection_options(environment):
     raw = environment.get("BTC_PRE_TARGET_FIRST_CLOSE_SLOTS") or "0"
     if raw not in {str(n) for n in range(7)}:
@@ -56,6 +66,7 @@ def decision_protection_options(environment):
     return dict(
         holding_comparison_fraction=fraction if 0 < fraction < 1 else None,
         first_close_slots=int(raw),
+        first_break=_first_break(environment.get("BTC_FIRST_BREAK_REVIEW")),
         observe_loss_streak=environment.get("BTC_DEMO_OBSERVE_LOSS_STREAK") == "true",
         size_trial=_size_trial(environment.get("BTC_BREAKOUT_SIZE_TRIAL")),
         residual_window=_residual_window(environment.get("BTC_RESIDUAL_PROTECTION_WINDOW")),

@@ -16,7 +16,7 @@ from tests.test_scenario_replay import inputs
 
 
 def observed_settings():
-    return dict(zip(SETTING_KEYS, ("1", "0.9", "5", "2", None, None, None, None), strict=True))
+    return dict(zip(SETTING_KEYS, ("1", "0.9", "5", "2", None, None, None, None, None), strict=True))
 
 
 def test_twin_contract_uses_live_arguments_and_rejects_implicit_settings():
@@ -76,6 +76,7 @@ def test_operational_twin_runs_native_review_and_frozen_replay(tmp_path, with_wi
     settings = observed_settings()
     if with_window:
         settings["BTC_DEMO_OBSERVE_LOSS_STREAK"] = "true"
+        settings["BTC_FIRST_BREAK_REVIEW"] = "2:0.5"
         start = bundle["start_ms"] // 1000
         settings["BTC_RESIDUAL_PROTECTION_WINDOW"] = f"{start}:{start + 300}"
         settings["BTC_BREAKOUT_SIZE_TRIAL"] = f"{start}:{start + 300}:0.5:0.001"

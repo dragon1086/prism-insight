@@ -171,7 +171,7 @@ class ScenarioRuntime:
                  entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False,
                  opposed_entry_room_ratio=None, pre_target_protection=None, prepared_reaction_room_enabled=False, first_close_slots=0,
                  holding_comparison_fraction=None, residual_window=None, size_trial=None,
-                 observe_loss_streak=False):
+                 observe_loss_streak=False, first_break=None):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
@@ -180,10 +180,12 @@ class ScenarioRuntime:
         self.opposed_entry_room_ratio = opposed_entry_room_ratio
         self.pre_target_protection = pre_target_protection
         from live.scenario_demo_policy import CALCULATED_REVIEW_MODE
-        self.size_trial = size_trial if (research_review_mode == CALCULATED_REVIEW_MODE
+        demo_review = (research_review_mode == CALCULATED_REVIEW_MODE
             and calculated_review_enabled and entry_contract_enabled
             and convergence_entry_enabled and getattr(broker, "environment", None) == "demo"
-            and getattr(broker, "lane", None) == "MAIN") else None
+            and getattr(broker, "lane", None) == "MAIN")
+        self.size_trial = size_trial if demo_review else None
+        self.first_break = first_break if demo_review else None
         self.residual_window = residual_window if (pre_target_protection is not None and
             calculated_review_enabled and entry_contract_enabled and convergence_entry_enabled) else None
         self.holding_comparison_fraction = holding_comparison_fraction
@@ -517,7 +519,7 @@ class ScenarioRuntime:
                     'entry_contract_version', 'registered_entry_contract', 'entry_contract_status',
                     'entry_contract_failure_rule', 'entry_contract_observation', 'previous_thesis_assessment',
                     'breakout_cap', 'entry_convergence', 'entry_goal_source', 'entry_goal_untrusted', 'entry_goal_decision_slot', 'immediate_reduce_version',
-                    'explanation_contract_version', 'explanation_source', 'holding_comparison_fraction'):
+                    'explanation_contract_version', 'explanation_source', 'holding_comparison_fraction', 'first_break_review'):
             ctx.pop(key, None)
         if ('immediate_reduce_v1' in self.broker.capabilities
                 and callable(getattr(self.broker, 'prepare_reduce', None))):
@@ -973,6 +975,9 @@ class ScenarioRuntime:
                 from live.scenario_position_flow import build_position_flow
                 ctx["position_flow"] = build_position_flow(self.conn, current["active"], ctx, now, snapshot=snap)
                 ctx['last_closed_trade'] = closed_history
+                if self.first_break:
+                    from live import scenario_first_break
+                    scenario_first_break.present(current['active'], ctx, slot)
                 if ctx.get("recovery_observing"):
                     recovery_input_event = recovery.prepare_input(self.conn, current, ctx, snap, slot, self.clock())
                     # Baseline, mandatory INPUT and the full decision input must
@@ -1127,6 +1132,8 @@ class ScenarioRuntime:
                                            fresh, bindings=review_bindings, research_mode=self.research_review_mode,
                                            prepared_reaction_room_enabled=self.prepared_reaction_room_enabled)
                     payload, validated = guarded["payload"], guarded["validated"]
+                    if self.first_break and not scenario_first_break.confirmed(ctx, fresh, validated):
+                        return {"status": "rejected_no_action", "reason": "first_break_unconfirmed"}
                     self._record_calculated_review(slot, dict(kind="FRESH_REVIEW_RECEIPT",
                                                              receipt=guarded["receipt"]))
                     if self.recovery_enabled:
@@ -1219,6 +1226,9 @@ class ScenarioRuntime:
                             raise EntryConvergenceRejection(str(exc)) from exc
                     commit_at = post_validation_at
                     validated = final_guard["validated"]
+                    if self.first_break and not scenario_first_break.confirmed(ctx, commit_context, validated):
+                        return {"status": "rejected_no_action", "reason": "first_break_unconfirmed"}
+                    review_recheck = fresh
                     fresh = commit_context
                 if not self.calculated_review_enabled:
                     validate_metadata(payload, fresh)
@@ -1245,6 +1255,13 @@ class ScenarioRuntime:
                                                  ctx["review_memory"], input_id, slot,
                                                  observed_at=commit_at if self.calculated_review_enabled else None,
                                                  persisted_proposal_json=persisted_proposal_json)
+                    if self.first_break and state["active"] and scenario_first_break.KEY in state["active"]:
+                        active = state["active"]
+                        next_observation = scenario_first_break.waited(active, snap, ctx, review_recheck, slot)
+                        if next_observation:
+                            active[scenario_first_break.KEY] = next_observation
+                        else:
+                            active.pop(scenario_first_break.KEY)
                     profit_reason = None
                     if self.first_close_slots and state["active"]:
                         from live.scenario_profit_protection import first_close_bar
@@ -1326,6 +1343,15 @@ class ScenarioRuntime:
                             assessment=dict(payload["thesis_assessment"]))
                         self.conn.execute("INSERT INTO llm_scenario_entry_failures VALUES(?,?)",
                             (validated["scenario_id"], _json(state["active"]["entry_contract_model_failure"])))
+                if self.first_break:
+                    active = state["active"]
+                    active.pop(scenario_first_break.KEY, None)
+                    if validated["action"] == "OPEN" and not probe and not handoff:
+                        origin = scenario_first_break.start(snap, validated, self.first_break)
+                        if origin:
+                            active[scenario_first_break.KEY] = origin
+                    elif validated["action"] == "REDUCE" and scenario_first_break.KEY in ctx:
+                        scenario_first_break.remember_reduction(active, ctx, validated, slot)
                 state["active"]["revision"] = validated["revision"]
                 if validated["action"] in ("OPEN", "ADJUST"):
                     state["active"]["desired_hard_stop"] = validated["hard_stop"]
