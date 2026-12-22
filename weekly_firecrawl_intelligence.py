@@ -14,10 +14,12 @@ Usage:
 """
 import argparse
 import asyncio
+import json
 import logging
 import os
 from datetime import datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 
@@ -38,7 +40,68 @@ from cores.search_presets import (  # noqa: E402
 )
 
 
-async def _generate_kr_report(start, end) -> str:
+REGIME_HISTORY = Path(__file__).parent / "logs" / "regime_history.jsonl"
+_MARKET_TZ = {"KR": "Asia/Seoul", "US": "America/New_York"}
+_WEEKDAYS = "월화수목금토일"
+
+# The digest reports the market and PRISM's own regime. It does not issue a buy/sell
+# verdict: a model verdict written from news can contradict the regime the buy gates used.
+_NO_VERDICT_RULES = (
+    "작성 규칙:\n"
+    "- '결론: 매수/보유/매도/관망' 같은 한 단어 투자 판단을 쓰지 않는다.\n"
+    "- 지수 ETF를 포함해 특정 상품·종목의 매수·매도·분할 매수 권유나 비중 제안을 쓰지 않는다.\n"
+    "- 'PRISM 시스템 국면'이 주어지면 그와 어긋나는 시장 판단을 쓰지 않는다. "
+    "국면 문구는 메시지 머리에 따로 표시되므로 본문에 다시 적지 않는다.\n"
+)
+
+
+def _system_regime_line(market: str, start, end, path=None) -> str:
+    """The regime PRISM's buy gates used on each session of the week, from the local regime log.
+
+    The last snapshot of a session wins. A weekday without a snapshot (holiday or outage) is
+    left out, and no snapshot at all returns "" so the caller shows nothing instead of a guess.
+    """
+    from regime_display import regime_label
+
+    kst, local = ZoneInfo("Asia/Seoul"), ZoneInfo(_MARKET_TZ[market])
+    rows = []
+    try:
+        with open(path or REGIME_HISTORY, encoding="utf-8") as fh:
+            for line in fh:
+                try:
+                    row = json.loads(line)
+                    if str(row.get("market") or "").upper() != market or not row.get("regime"):
+                        continue
+                    ts = datetime.strptime(str(row["ts"])[:19], "%Y-%m-%d %H:%M:%S")
+                    rows.append((ts, str(row["regime"])))
+                except (ValueError, KeyError, TypeError):
+                    continue
+    except OSError as e:
+        logger.warning(f"System regime log unavailable: {e}")
+        return ""
+
+    by_day = {}
+    for ts, regime in sorted(rows):
+        day = ts.replace(tzinfo=kst).astimezone(local).date()  # log timestamps are KST
+        if start <= day <= end and day.weekday() < 5:
+            by_day[day] = regime_label(regime, "ko", code=False)
+    if not by_day:
+        logger.warning(f"No {market} system regime snapshot for {start} ~ {end}")
+        return ""
+    if len(by_day) > 1 and len(set(by_day.values())) == 1:
+        return f"한 주 내내 {next(iter(by_day.values()))}"
+    return " · ".join(f"{_WEEKDAYS[day.weekday()]} {label}" for day, label in sorted(by_day.items()))
+
+
+def _with_regime(facts: str, regime_line: str) -> str:
+    """Append the system regime to the grounded facts handed to the model."""
+    if not regime_line:
+        return facts
+    block = f"[PRISM 시스템 국면 — 이번 주 매수 판단에 실제로 쓰인 값]\n- {regime_line}"
+    return f"{facts}\n\n{block}" if facts else block
+
+
+async def _generate_kr_report(start, end, regime_line: str = "") -> str:
     """Generate KR market intelligence report via Firecrawl search + Claude."""
     from report_generator import generate_firecrawl_search_response
     from weekly_market_facts import build_kr_facts
@@ -50,7 +113,6 @@ async def _generate_kr_report(start, end) -> str:
     # 날짜는 tbs 최신성 필터로 제어하고, 쿼리는 주제별로 쪼갠다.
     queries = [
         "코스피 코스닥 주간 증시 마감 시황 정리",
-        "외국인 기관 순매수 순매도 수급 동향 코스피",
         "이번주 증시 주도 테마 급등 업종 특징주",
         "다음주 증시 전망 주요 경제지표 실적발표 일정",
     ]
@@ -59,10 +121,13 @@ async def _generate_kr_report(start, end) -> str:
         f"위 자료를 바탕으로 {md}({period}) 한 주간의 한국 주식시장 인텔리전스 리포트를 작성해줘.\n\n"
         "포함 내용:\n"
         f"1. {md} KOSPI/KOSDAQ 주요 흐름 요약 (지수 수치는 검증 데이터 사용)\n"
-        "2. 가장 주목받은 테마 3개와 대표 종목 (종목명을 반드시 명시)\n"
-        "3. 외국인/기관 수급 동향 (금액은 검증 데이터의 주간 누적 순매수 사용)\n"
-        "4. 다음 주 주요 일정 및 이벤트\n"
-        "5. 개인투자자를 위한 전략 제안\n\n"
+        "2. 가장 주목받은 테마 3개와 대표 종목 (종목명을 반드시 명시, "
+        "검증 데이터에 '주간 상승률 상위'가 있으면 실제로 오른 그 종목들과 등락률을 먼저 반영)\n"
+        "3. 다음 주 주요 일정 및 이벤트\n"
+        "4. 다음 주에 지켜볼 점 2~3개 (무엇이 확인되면 시장 해석이 달라지는지)\n\n"
+        f"{_NO_VERDICT_RULES}"
+        # No market-wide investor flow data is fetched yet, so the section would only say "unknown".
+        "- 외국인·기관 수급은 확정 자료가 없으므로 항목을 만들지 않는다.\n\n"
         "텔레그램 메시지 형태로 이모지 포함하여 작성. 4000자 이내."
     )
 
@@ -74,8 +139,9 @@ async def _generate_kr_report(start, end) -> str:
         sources=["news", "web"],     # 뉴스 채널은 발행일이 붙어 필터링이 가능하다
         location="KR",
         include_domains=_KR_DOMAINS,
-        grounded_facts=build_kr_facts(start, end),
+        grounded_facts=_with_regime(build_kr_facts(start, end), regime_line),
         period_label=period,
+        opinion_style=False,
     )
     if not result:
         logger.error("Failed to generate KR intelligence report")
@@ -83,7 +149,7 @@ async def _generate_kr_report(start, end) -> str:
     return result
 
 
-async def _generate_us_report(start, end) -> str:
+async def _generate_us_report(start, end, regime_line: str = "") -> str:
     """Generate US market intelligence report via Firecrawl search + Claude."""
     from report_generator import generate_firecrawl_search_response
     from weekly_market_facts import build_us_facts
@@ -105,7 +171,8 @@ async def _generate_us_report(start, end) -> str:
         "2. 가장 주목받은 섹터 3개와 대표 종목 (티커 명시)\n"
         "3. 연준(Fed) 관련 동향 및 금리 전망\n"
         "4. 다음 주 주요 일정 (FOMC, 실적 발표 등)\n"
-        "5. 개인투자자를 위한 전략 제안\n\n"
+        "5. 다음 주에 지켜볼 점 2~3개 (무엇이 확인되면 시장 해석이 달라지는지)\n\n"
+        f"{_NO_VERDICT_RULES}\n"
         "한국어로, 텔레그램 메시지 형태로 이모지 포함하여 작성. 4000자 이내."
     )
 
@@ -117,8 +184,9 @@ async def _generate_us_report(start, end) -> str:
         sources=["news", "web"],
         location="US",
         include_domains=_US_DOMAINS,
-        grounded_facts=build_us_facts(start, end),
+        grounded_facts=_with_regime(build_us_facts(start, end), regime_line),
         period_label=period,
+        opinion_style=False,
     )
     if not result:
         logger.error("Failed to generate US intelligence report")
@@ -153,19 +221,25 @@ async def generate_weekly_intelligence() -> str:
     start, end = resolve_week_range(today.date())
     logger.info(f"Weekly intelligence period: {start} ~ {end}")
 
-    kr_report = await _generate_kr_report(start, end)
-    us_report = await _generate_us_report(start, end)
+    kr_regime = _system_regime_line("KR", start, end)
+    us_regime = _system_regime_line("US", start, end)
+    kr_report = await _generate_kr_report(start, end, kr_regime)
+    us_report = await _generate_us_report(start, end, us_regime)
 
     sections = [
         f"🔥 PRISM 주간 Firecrawl 인텔리전스 ({date_display})",
         f"📅 대상 기간: {start:%Y.%m.%d} ~ {end:%m.%d}",
     ]
 
+    def _section(title: str, regime_line: str, report: str) -> str:
+        regime = f"🧭 PRISM 시스템 국면(매수 판단 기준): {regime_line}\n\n" if regime_line else ""
+        return f"\n{title}\n━━━━━━━━━━━━━━━━━━━━\n{regime}{report}"
+
     if kr_report:
-        sections.append(f"\n🇰🇷 한국시장 인텔리전스\n━━━━━━━━━━━━━━━━━━━━\n{kr_report}")
+        sections.append(_section("🇰🇷 한국시장 인텔리전스", kr_regime, kr_report))
 
     if us_report:
-        sections.append(f"\n🇺🇸 미국시장 인텔리전스\n━━━━━━━━━━━━━━━━━━━━\n{us_report}")
+        sections.append(_section("🇺🇸 미국시장 인텔리전스", us_regime, us_report))
 
     if not kr_report and not us_report:
         sections.append("\n⚠️ Firecrawl 리포트 생성에 실패했습니다. 로그를 확인해주세요.")

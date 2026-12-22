@@ -9,8 +9,7 @@ speak about a single session, and that is where the traps are:
 1. weekly output is unchanged            — the Sunday report must not regress
 2. daily prose drops the weekly wording  — "금요일 종가" on a Tuesday is a lie the
                                            LLM will faithfully repeat
-3. movers refuses baseline == end        — close(x)/close(x) is +0.0% for every
-                                           stock; silent corruption, not an error
+3. movers refuses baseline == end        — one session leaves no window to measure
 4. facts never block the event loop      — one KIS scan shared by N callers
 5. timeouts degrade to no facts          — an ungrounded answer beats a hung bot
 6. every command call site merges facts  — the failure mode is silent omission
@@ -53,6 +52,7 @@ _TICKERS = {"KOSPI": ["005930", "000660"], "KOSDAQ": ["247540"]}
 _NAMES = {"005930": "삼성전자", "000660": "SK하이닉스", "247540": "에코프로비엠"}
 # close by (yyyymmdd, ticker) — day 2 moves, day 5 moves more
 _CLOSES = {
+    "20260724": {"005930": 95.0, "000660": 205.0, "247540": 48.0},
     "20260727": {"005930": 100.0, "000660": 200.0, "247540": 50.0},
     "20260728": {"005930": 110.0, "000660": 190.0, "247540": 55.0},
     "20260731": {"005930": 120.0, "000660": 180.0, "247540": 60.0},
@@ -78,9 +78,7 @@ def _install_fakes(monkey: dict) -> None:
         )
 
     def fake_all_ticker_ohlcv(ymd: str):
-        closes = _CLOSES.get(ymd)
-        if closes is None:
-            return pd.DataFrame()
+        closes = _CLOSES[max(_CLOSES)]  # the live snapshot only ranks today's trading value
         return pd.DataFrame(
             {
                 "종가": [closes[t] for t in _NAMES],
@@ -89,12 +87,17 @@ def _install_fakes(monkey: dict) -> None:
             index=list(_NAMES),
         )
 
+    def fake_ticker_ohlcv(start: str, end: str, ticker: str):
+        rows = [d for d in sorted(_CLOSES) if start <= d <= end]
+        return pd.DataFrame({"종가": [_CLOSES[d][ticker] for d in rows]}, index=pd.to_datetime(rows))
+
     def fake_ticker_list(ymd: str, market: str = "KOSPI"):
         return _TICKERS.get(market, [])
 
     table = {
         "get_index_ohlcv_by_date": fake_index_ohlcv,
         "get_market_ohlcv_by_ticker": fake_all_ticker_ohlcv,
+        "get_market_ohlcv_by_date": fake_ticker_ohlcv,
         "get_market_ticker_list": fake_ticker_list,
         "get_market_ticker_name": lambda tk: _NAMES.get(tk, tk),
     }
@@ -113,7 +116,7 @@ def test_weekly_unchanged() -> None:
     """The Sunday report is live. Its wording must survive this refactor."""
     print("\n[1] weekly output unchanged")
     out = wmf.build_kr_facts(date(2026, 7, 27), date(2026, 7, 31))
-    check("weekly keeps '주간 시가'", "주간 시가" in out)
+    check("weekly measures from '전주 종가'", "전주 종가" in out and "주간 시가" not in out)
     check("weekly keeps '금요일 종가'", "금요일 종가" in out)
     check("weekly marks unsupported market flows UNKNOWN", "시장 전체 투자자 수급: UNKNOWN" in out)
     check("weekly keeps '주간 상승률 상위'", "주간 상승률 상위" in out)

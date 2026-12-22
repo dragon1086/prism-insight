@@ -645,6 +645,69 @@ def test_confirmed_settlement_counts_once_and_latches_three_losses(setup):
     assert len(b.executed) == 1
 
 
+@pytest.mark.parametrize("daily", [False, True])
+def test_new_halt_replaces_prior_notice_once_without_reopening_risk(setup, daily):
+    runtime, broker, now, _ = setup
+    runtime.tick()
+    state = runtime.state()
+    previous = now[0] - 86400
+    state.update(halt_notified=True, halted_at=previous, incident_normal_resume="prior")
+    state["breaker"] = dict(blocked=False, reasons=[], consecutive_losses=0 if daily else 2)
+    runtime._save(state)
+    runtime.automatic_normalization_enabled = True
+    runtime.recovery_enabled = True
+    if daily:
+        broker.ctx["daily_net_pnl"] = -400
+    else:
+        broker.evidence = dict(intents=[terminal()], settlement=settlement())
+    runtime.tick()
+    first = runtime.state()
+    assert first["breaker"]["reasons"] == ["daily_loss" if daily else "three_losses"]
+    assert first["halted_at"] == now[0] and first["halt_notified"]
+    now[0] += 300
+    runtime.tick()
+    notices = runtime.conn.execute(
+        "SELECT event_id,body FROM llm_scenario_outbox WHERE kind='HALTED'").fetchall()
+    assert len(notices) == 1
+    assert notices[0][0] == f"halt:{first['halted_at']}"
+    assert "자동 재평가" not in notices[0][1]
+    assert "승인 전 자동 재개하지 않습니다" in notices[0][1]
+    assert runtime.state()["breaker"] == first["breaker"]
+    assert broker.executed == ["action-1"]
+
+
+def test_halt_with_prior_manual_resume_cannot_advertise_automatic_recovery(setup):
+    runtime, broker, _, _ = setup
+    runtime.automatic_normalization_enabled = runtime.recovery_enabled = True
+    state = runtime.state()
+    state.update(incident_normal_resume="prior",
+                 breaker=dict(blocked=True, reasons=["three_losses"], consecutive_losses=3))
+    runtime._save(state)
+    assert runtime.tick()["reason"] == "new_risk_halted"
+    body, = runtime.conn.execute(
+        "SELECT body FROM llm_scenario_outbox WHERE kind='HALTED'").fetchone()
+    assert "자동 재평가" not in body
+    assert not broker.executed
+
+
+def test_halt_retry_keeps_identity_and_only_queues_once(setup, monkeypatch):
+    runtime, broker, now, _ = setup
+    broker.ctx["daily_net_pnl"] = -400
+    notice = runtime._notice
+    monkeypatch.setattr(runtime, "_notice", lambda *args, **kwargs: False)
+    assert runtime.tick()["reason"] == "new_risk_halted"
+    stamp = runtime.state()["halted_at"]
+    assert not runtime.state()["halt_notified"]
+    monkeypatch.setattr(runtime, "_notice", notice)
+    for _ in range(2):
+        now[0] += 300
+        assert runtime.tick()["reason"] == "new_risk_halted"
+    assert runtime.conn.execute(
+        "SELECT event_id FROM llm_scenario_outbox WHERE kind='HALTED'").fetchall() == [
+            (f"halt:{stamp}",)]
+    assert not broker.executed
+
+
 def test_daily_loss_blocks_entry_not_reconciliation(setup):
     r, b, _, _ = setup
     b.ctx["daily_net_pnl"] = -400
@@ -1002,3 +1065,45 @@ def test_runtime_routes_exact_post_approval_rejection_to_one_in_slot_attempt(set
     assert observed==(['action-1','action-1'] if enabled else [])
     assert result['reason']==('awaiting_exact_evidence' if enabled else 'conditional_entry_stale_prewrite')
     assert '_approved_rearm_intent' not in result
+
+
+def test_demo_streak_tracking_preserves_history_and_reaches_review(setup):
+    r, b, now, _ = setup
+    r.tick()
+    state = r.state()
+    state["breaker"] = dict(consecutive_losses=2, completed_ids=["old-1", "old-2"])
+    state["incident_normal_resume"] = "previous"
+    r._save(state)
+    b.evidence = dict(intents=[terminal()], settlement=settlement())
+    r.observe_loss_streak = True
+    r.propose = lambda s, c: wait_proposal(s, c, action_id=f"wait-{int(c['now'])}")
+    now[0] += 300
+    result = r.tick()
+    assert result["status"] == "wait", result
+    breaker = r.state()["breaker"]
+    assert breaker["consecutive_losses"] == 3 and not breaker["blocked"]
+    assert breaker["completed_ids"] == ["old-1", "old-2", "scenario-1"]
+    b.evidence = {}
+    now[0] += 300
+    result = r.tick()
+    assert result["status"] == "wait", result
+    assert r.state()["breaker"] == breaker
+    assert b.executed == ["action-1"]
+    r.observe_loss_streak = False
+    now[0] += 300
+    assert r.tick()["reason"] == "new_risk_halted"
+
+
+@pytest.mark.parametrize("prior,daily", [(True, False), (False, True), (True, True)])
+def test_observation_cannot_release_latches_or_ignore_daily_loss(setup, prior, daily):
+    r, b, _, _ = setup
+    state = r.state()
+    state["breaker"] = dict(consecutive_losses=4, blocked=prior, reasons=["three_losses"] if prior else [])
+    r._save(state)
+    r.observe_loss_streak = True
+    if daily:
+        b.ctx["daily_net_pnl"] = -400
+    assert r.tick()["reason"] == "new_risk_halted"
+    assert set(r.state()["breaker"]["reasons"]) == (
+        ({"three_losses"} if prior else set()) | ({"daily_loss"} if daily else set()))
+    assert not b.executed

@@ -14,8 +14,10 @@ LLM에게 "이 숫자만 써라"라고 전달할 수 있는 텍스트 블록을 
 from __future__ import annotations
 
 import logging
+import time
 from datetime import date, datetime, timedelta
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 
@@ -94,7 +96,7 @@ _PERIOD_LABELS = {
         "daily_closes": "일별 종가",
         "flow": "주간 누적 순매수", "movers": "주간 상승률 상위",
         "span": "주간",
-        "ref": "전주 종가",  # baseline 경로 전용 (주간은 사용하지 않음)
+        "ref": "전주 종가",
     },
     "daily": {
         "open": "시가", "close": "종가",
@@ -109,6 +111,18 @@ _PERIOD_LABELS = {
 
 def _ymd(d: date) -> str:
     return d.strftime("%Y%m%d")
+
+
+# Calendar days fetched ahead of the week to find the previous session's close
+# (long holiday closures such as Chuseok stay inside this window).
+_PRIOR_CLOSE_LOOKBACK_DAYS = 10
+
+
+def _split_at(df, start: date):
+    """(rows before `start`, rows from `start` on) of a date-indexed, ascending frame."""
+    days = [idx.date() if hasattr(idx, "date") else idx for idx in df.index]
+    n = sum(day < start for day in days)
+    return df.iloc[:n], df.iloc[n:]
 
 
 # ---------------------------------------------------------------------------
@@ -146,10 +160,12 @@ def _kr_index_block(
     """
     지수 블록.
 
-    baseline 이 없으면(주간) 구간 첫 시가 → 마지막 종가로 구간 수익률을 낸다.
+    baseline 이 없으면(주간) **전주 마지막 종가 대비** 주간 등락률을 낸다.
+    구간 전에 거래일이 조회되지 않을 때만 구간 첫 시가를 기준으로 쓰고,
+    문구도 그렇게 적는다.
 
     baseline 이 있으면(일간) **전일 종가 대비** 등락률을 낸다. 시가 대비가
-    아니다 — 한국 시장에서 "등락률"은 전일 종가 기준이고, 언론·HTS 가 모두
+    아니다 — 한국 시장에서 "등락률"은 직전 종가 기준이고, 언론·HTS 가 모두
     그 숫자를 쓴다. 시가 대비(장중 변동)를 확정값이라며 넘기면 기사 수치와
     어긋나 오히려 근거를 오염시킨다.
     실측 2026-07-31 KOSPI: 시가 대비 +16.57% vs 전일 종가 대비 +17.91%.
@@ -158,7 +174,7 @@ def _kr_index_block(
     if get_index_ohlcv_by_date is None:
         return []
 
-    fetch_from = baseline or start
+    fetch_from = baseline or start - timedelta(days=_PRIOR_CLOSE_LOOKBACK_DAYS)
     lines: list[str] = []
     for name, ticker in (("KOSPI", KOSPI_INDEX), ("KOSDAQ", KOSDAQ_INDEX)):
         try:
@@ -183,9 +199,15 @@ def _kr_index_block(
                 ref = float(df.iloc[-2][c_close])
                 ref_label = labels["ref"]
             else:
-                session = df
-                ref = float(df.iloc[0][c_open])
-                ref_label = labels["open"]
+                prior, session = _split_at(df, start)
+                if session.empty:
+                    continue
+                if len(prior):
+                    ref = float(prior.iloc[-1][c_close])
+                    ref_label = labels["ref"]
+                else:
+                    ref = float(session.iloc[0][c_open])
+                    ref_label = labels["open"]
 
             last_close = float(session.iloc[-1][c_close])
             week_high = float(session[c_high].max()) if c_high else last_close
@@ -212,68 +234,85 @@ def _kr_investor_block(start: date, end: date, labels: dict) -> list[str]:
     return ["- 시장 전체 투자자 수급: UNKNOWN (KIS 시장별 투자자 수급 연동 미지원)"]
 
 
+_MOVERS_UNIVERSE = 300
+_MOVERS_PAUSE_SEC = 0.1  # paces the per-ticker daily-chart reads of the Sunday batch
+
+
 def _kr_movers_block(
     baseline: date, end: date, labels: dict, top_n: int = 7
 ) -> list[str]:
     """
-    등락률 상위 종목.
+    등락률 상위 종목: `baseline` 이하 마지막 종가 → `end` 이하 마지막 종가.
 
-    baseline/end 두 시점의 KIS 스냅샷이 확보된 경우만 직접 계산한다.
-    현재 스냅샷을 과거 날짜 데이터로 대체하지 않는다.
+    KIS 는 과거 시점의 전 종목 스냅샷을 주지 않는다. 그래서 지금 스냅샷은
+    거래대금 상위 종목을 고르는 데만 쓰고, 등락률은 종목별 수정주가 일봉의
+    날짜가 찍힌 종가로 계산한다. 현재가를 과거 종가로 대신하지 않고, 주중
+    액면병합·분할도 수정주가라 가짜 급등락으로 잡히지 않는다.
 
-    ⚠️ baseline 은 end 와 **다른 거래일**이어야 한다. 같은 날을 넘기면
-    close(x)/close(x)-1 이라 전 종목이 +0.0% 로 나온다 — 예외가 아니라
-    조용히 틀린 값이 리포트에 실린다. 일간 팩트는 resolve_recent_sessions()
-    가 돌려주는 직전 거래일을 baseline 으로 쓴다.
+    ⚠️ baseline 은 end 와 **다른 거래일**이어야 한다. 같은 날이면 기준 종가와
+    마지막 종가가 같은 봉이라 비교할 구간이 없다. 일간 팩트는
+    resolve_recent_sessions() 가 돌려주는 직전 거래일을 baseline 으로 쓴다.
     """
-    get_ohlcv_by_ticker = _market_data_fn("get_market_ohlcv_by_ticker")
+    get_snapshot = _market_data_fn("get_market_ohlcv_by_ticker")
+    get_history = _market_data_fn("get_market_ohlcv_by_date")
     get_ticker_list = _market_data_fn("get_market_ticker_list")
     get_ticker_name = _market_data_fn("get_market_ticker_name")
-    if get_ohlcv_by_ticker is None:
-        return ["- 종목 등락률: UNKNOWN (KIS 비교 시점 스냅샷 미확보)"]
+    unknown = ["- 종목 등락률: UNKNOWN (KIS 비교 시점 스냅샷 미확보)"]
+    if get_snapshot is None or get_history is None:
+        return unknown
 
     if baseline == end:
         logger.warning(
             f"[facts] movers skipped: baseline == end ({end}); "
-            "every stock would print +0.0%"
+            "no window to measure"
         )
         return []
 
+    today = _ymd(datetime.now(ZoneInfo("Asia/Seoul")).date())
     try:
-        first = get_ohlcv_by_ticker(_ymd(baseline))
-        last = get_ohlcv_by_ticker(_ymd(end))
-        if first is None or last is None or first.empty or last.empty:
-            return ["- 종목 등락률: UNKNOWN (KIS 비교 시점 스냅샷 미확보)"]
-
-        c_close_f, c_close_l = _col(first, "close"), _col(last, "close")
-        c_amount = _col(last, "amount")
-        if not (c_close_f and c_close_l and c_amount):
-            logger.warning(f"[facts] movers: unexpected columns {list(last.columns)}")
+        snapshot = get_snapshot(today)
+        if snapshot is None or snapshot.empty:
+            return unknown
+        c_amount = _col(snapshot, "amount")
+        if not c_amount:
+            logger.warning(f"[facts] movers: unexpected columns {list(snapshot.columns)}")
             return []
 
         # 거래대금 상위 300종목으로 한정해 품절주·동전주 노이즈 제거
-        universe = last.nlargest(300, c_amount)
-        joined = universe.join(first[[c_close_f]], rsuffix="_start", how="inner")
-        start_col = f"{c_close_f}_start" if c_close_f == c_close_l else c_close_f
-
-        pct = (joined[c_close_l] / joined[start_col] - 1.0) * 100
-        pct = pct[pct.notna()]
-        if pct.empty:
-            return []
+        fetch_from = _ymd(baseline - timedelta(days=_PRIOR_CLOSE_LOOKBACK_DAYS))
+        rows: dict[str, tuple] = {}
+        for ticker in snapshot.nlargest(_MOVERS_UNIVERSE, c_amount).index:
+            time.sleep(_MOVERS_PAUSE_SEC)
+            bars = get_history(fetch_from, _ymd(end), ticker)
+            c_close = _col(bars, "close") if bars is not None and not bars.empty else None
+            if not c_close:
+                continue
+            prior, week = _split_at(bars, baseline + timedelta(days=1))
+            if prior.empty or week.empty:
+                continue  # listed inside the window, or no session traded in it
+            ref = float(prior.iloc[-1][c_close])
+            if ref > 0:
+                rows[ticker] = (week.index[-1], (float(week.iloc[-1][c_close]) / ref - 1.0) * 100)
+        if not rows:
+            return unknown
+        # A stock halted on the window's last session would report a stale change.
+        last_session = max(day for day, _ in rows.values())
+        pct = {tk: change for tk, (day, change) in rows.items() if day == last_session}
     except Exception as e:  # noqa: BLE001
         logger.warning(f"[facts] movers fetch failed: {e}")
-        return ["- 종목 등락률: UNKNOWN (KIS 비교 시점 스냅샷 미확보)"]
+        return unknown
 
     lines: list[str] = []
     for market in ("KOSPI", "KOSDAQ"):
         try:
             subset = pct
             if get_ticker_list is not None:
-                tickers = set(get_ticker_list(_ymd(end), market=market) or [])
-                subset = pct[pct.index.isin(tickers)]
-            if subset.empty:
+                # Today's listing: KIS has no historical universe, and the names are today's anyway.
+                tickers = set(get_ticker_list(today, market=market) or [])
+                subset = {tk: v for tk, v in pct.items() if tk in tickers}
+            if not subset:
                 continue
-            top = subset.nlargest(top_n)
+            top = sorted(subset.items(), key=lambda item: -item[1])[:top_n]
 
             def label(tk: str) -> str:
                 if get_ticker_name is None:
@@ -283,9 +322,9 @@ def _kr_movers_block(
                 except Exception:  # noqa: BLE001
                     return tk
 
-            names = ", ".join(f"{label(tk)} {v:+.1f}%" for tk, v in top.items())
+            names = ", ".join(f"{label(tk)} {v:+.1f}%" for tk, v in top)
             lines.append(
-                f"- {market} {labels['movers']}(거래대금 상위 300 내): {names}"
+                f"- {market} {labels['movers']}(거래대금 상위 {_MOVERS_UNIVERSE} 내): {names}"
             )
         except Exception as e:  # noqa: BLE001
             logger.warning(f"[facts] {market} movers ranking failed: {e}")
@@ -308,27 +347,27 @@ def build_kr_facts(
                     일간이면 start == end == 최근 거래일.
         kind: "weekly" | "daily". 숫자가 아니라 **문구**를 고른다. 일간 종가를
               주간 문구로 넘기면 LLM 이 "금요일 종가"라고 받아쓴다.
-        baseline: movers 등락률의 기준 시점. 생략하면 start.
-                  주간은 start(월요일)가 곧 기준이라 기존 동작과 동일하고,
-                  일간은 직전 거래일을 넘겨야 한다(같은 날이면 전부 0%).
+        baseline: 일간 등락률의 기준 시점(직전 거래일). 같은 날을 넘기면 movers 가 빠진다.
+                  주간은 넘기지 않는다. 지수와 movers 모두 전주 마지막 종가가 기준이다.
         include_movers: 등락률 상위 블록 포함 여부.
 
             대화형 호출은 include_movers=False로 전체 시장 조회를 생략한다.
-            KIS의 과거 시점 스냅샷이 없으면 등락률은 UNKNOWN으로 유지한다.
+            스냅샷이나 일봉을 받지 못하면 등락률은 UNKNOWN으로 유지한다.
     """
     if kind not in _PERIOD_LABELS:
         raise ValueError(f"unknown kind {kind!r}; expected 'weekly' or 'daily'")
     labels = _PERIOD_LABELS[kind]
     baseline = baseline or start
 
-    # 주간은 구간 시가 기준, 일간은 전일 종가 기준. 주간 경로에 baseline 을
-    # 넘기면 살아 있는 일요일 리포트의 숫자가 바뀌므로 daily 에서만 넘긴다.
+    # 주간은 전주 종가 기준(블록이 직접 찾는다), 일간은 넘겨받은 직전 거래일 종가 기준.
     index_lines = _kr_index_block(
         start, end, labels, baseline=baseline if kind == "daily" else None
     )
     investor_lines = _kr_investor_block(start, end, labels)
     movers_lines = (
-        _kr_movers_block(baseline, end, labels) if include_movers else []
+        _kr_movers_block(
+            baseline if kind == "daily" else start - timedelta(days=1), end, labels
+        ) if include_movers else []
     )
     lines = index_lines + investor_lines + movers_lines
 
@@ -363,7 +402,7 @@ _US_TICKERS = (
     ("S&P 500", "^GSPC"),
     ("NASDAQ 종합", "^IXIC"),
     ("다우존스", "^DJI"),
-    ("러셀2000", "^RUT"),
+    ("러셀2000 ETF(IWM)", "IWM"),  # KIS lists no Russell 2000 index (frgn_code.mst)
     ("VIX", "^VIX"),
     ("미국 10년물 금리", "^TNX"),
 )
@@ -402,7 +441,8 @@ def build_us_facts(
     미국 시장 검증 수치 블록. 실패 시 빈 문자열.
 
     KR 과 달리 movers 블록이 없어 종목 등락률용 baseline 은 필요 없지만, 지수
-    등락률의 기준점 문제는 동일하다. baseline 을 주면 전일 종가 대비로 낸다.
+    등락률의 기준점 문제는 동일하다. baseline 을 주면 전일 종가 대비로, 없으면(주간)
+    전주 마지막 종가 대비로 낸다.
     """
     if kind not in _PERIOD_LABELS:
         raise ValueError(f"unknown kind {kind!r}; expected 'weekly' or 'daily'")
@@ -411,7 +451,9 @@ def build_us_facts(
 
     lines: list[str] = []
     # 미국장은 한국 대비 하루 늦게 마감되므로 여유를 둔다
-    fetch_start = (baseline or start).strftime("%Y-%m-%d")
+    fetch_start = (
+        baseline or start - timedelta(days=_PRIOR_CLOSE_LOOKBACK_DAYS)
+    ).strftime("%Y-%m-%d")
     fetch_end = (end + timedelta(days=2)).strftime("%Y-%m-%d")
 
     for name, ticker in _US_TICKERS:
@@ -430,8 +472,15 @@ def build_us_facts(
                 ref = float(hist.iloc[-2]["Close"])
                 ref_label = labels["ref"]
             else:
-                ref = float(hist.iloc[0]["Open"])
-                ref_label = labels["open"]
+                prior, week = _split_at(hist, start)
+                if week.empty:
+                    continue
+                if len(prior):
+                    ref = float(prior.iloc[-1]["Close"])
+                    ref_label = labels["ref"]
+                else:
+                    ref = float(week.iloc[0]["Open"])
+                    ref_label = labels["open"]
 
             last_close = float(hist.iloc[-1]["Close"])
             pct = (last_close - ref) / ref * 100 if ref else 0.0

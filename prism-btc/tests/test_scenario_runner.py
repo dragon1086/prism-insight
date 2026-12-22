@@ -445,3 +445,22 @@ def test_invalid_retry_evidence_still_runs_protection_and_never_model(monkeypatc
     result=r._run_once(c,b,execute=True,calculated_review=True)
     assert result['status']=='blocked'and result['reason']=='provider_retry_evidence_invalid'
     assert calls==['protect']
+
+
+@pytest.mark.parametrize("flags", [["--protect-only"], ["--execute"], ["--execute", "--calculated-review"]])
+def test_preload_only_before_calculated_decisions(tmp_path, monkeypatch, flags):
+    from live import scenario_broker, shared_entry_coordinator
+    runner, path, calls = _main_failure_fixture(tmp_path, monkeypatch, ValueError(), "run")
+    monkeypatch.setattr(sys, "argv", ["scenario_runner", *flags, "--root-db", str(path)])
+    monkeypatch.setattr(shared_entry_coordinator, "configuration_environment",
+                        lambda: {"BTC_DEMO_CURSOR_PRELOAD_SECONDS": "1"})
+    monkeypatch.setattr(scenario_broker, "preload_flat_decision", lambda broker, value: calls.append(value))
+    def run(*args, **kwargs):
+        calls.append("run")
+        return {"status": "wait"}
+
+    monkeypatch.setattr(runner, "run_once", run)
+    monkeypatch.setattr(runner, "record_health", lambda *a, **k: None)
+    monkeypatch.setattr(runner, "forward_run", lambda *a, **k: None)
+    assert runner.main() == 0
+    assert calls == (["1"] if "--calculated-review" in flags else []) + ["run", "delivery"]

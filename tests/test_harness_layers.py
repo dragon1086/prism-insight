@@ -174,6 +174,27 @@ def test_backtest_trust_report_reaches_every_layer(tmp_path, monkeypatch):
     assert "(재알림) 연구" in again and "'백테스트 신뢰도'" in again
 
 
+def test_turn_close_reaches_every_layer(tmp_path, monkeypatch):
+    """User rule 2026-12-21: each KR/US trading or research turn ends with what changed and the next step to beat the market."""
+    core = (ROOT / "docs/HARNESS_CORE_ko.md").read_text(encoding="utf-8")
+    assert "'턴 마무리'" in core and '"Turn close"' in core
+    harness = (ROOT / "docs/TRADING_CHANGE_REVIEW_HARNESS.md").read_text(encoding="utf-8")
+    section = harness.split("## Turn close", 1)[1].split("\n## ", 1)[0]
+    for needle in ("**이번에 알게 된 것**", "**시장 이기기에 주는 뜻**", "**다음 개선 1순위**", "**정해 주실 것**",
+                   "**Check the record before proposing.**", "새로 안 것 없음", "**A proposal is not approval.**"):
+        assert needle in section, needle
+    assert "Turn close" in (ROOT / "skills/prism-trading-change-review/SKILL.md").read_text(encoding="utf-8")
+    monkeypatch.setattr(hook.tempfile, "gettempdir", lambda: str(tmp_path))
+    for prompt in ("미국 백테스트 다시 돌려줘", "다음 연구 ㄱㄱ", "손절 넓혀볼까"):  # first time, repeat, stock-only
+        text = hook.run("prompt", {"session_id": "s5", "prompt": prompt})["hookSpecificOutput"]["additionalContext"]
+        assert text.count("턴 마무리") == 1, prompt
+    btc = hook.run("prompt", {"session_id": "s5", "prompt": "BTC 손절 바꿔줘"})
+    assert "턴 마무리" not in btc["hookSpecificOutput"]["additionalContext"]
+    edit = hook.run("edit", {"session_id": "s6", "tool_input": {"file_path": str(ROOT / "trigger_batch.py")}})
+    assert "prism-trading-change-review" in edit["hookSpecificOutput"]["additionalContext"]
+    assert "턴 마무리" not in edit["hookSpecificOutput"]["additionalContext"]  # file edits get the checklist only
+
+
 def test_hook_never_fails_on_bad_input(capsys, monkeypatch):
     monkeypatch.setattr("sys.stdin", type("S", (), {"read": lambda self: "not json"})())
     assert hook.main(["hook.py", "prompt"]) == 0

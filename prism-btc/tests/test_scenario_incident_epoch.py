@@ -1287,3 +1287,101 @@ def test_normal_resume_reaches_regular_model_and_broker_path(flat_incident):
     assert len([w for w in i['exchange'].writes if w[0]=='place'])==1
     assert [(child['intent_id'], child['kind']) for child in broker.children('normal-scenario')]==[('normal-approved','entry')]
     assert not any(entry['scenario_id']=='normal-scenario' for entry in policy.historical(broker.conn))
+
+
+def test_fee_padding_does_not_halt_archive_or_overlapping_scan(epoch_funding):
+    i, _, transaction, _ = epoch_funding
+    original = copy.deepcopy(transition(i))
+    broker = restarted(i)
+    transaction['fee'] = '0.000000000000'
+    assert policy.monitor(broker, refresh=True)
+    assert not policy.halted(broker.conn)
+    assert not policy.new_risk_blocked(broker)
+    assert policy.receipt(broker.conn) == original
+    assert not i['exchange'].writes
+    transaction['fee'] = '0.000000000001'
+    assert policy.monitor(broker, refresh=True)
+    assert policy.halted(broker.conn) and policy.new_risk_blocked(broker)
+
+
+def test_fee_padding_release_keeps_normal_authorization_and_later_blocks(epoch_funding):
+    i, _, transaction, _ = epoch_funding
+    broker, _, expected = _normal_resume_fixture(i)
+    policy.restore_normal_risk(broker, **expected)
+    conn = broker.conn
+    state = broker._recovery_state()
+    archive = copy.deepcopy(policy.receipt(conn)['financial_sources'])
+    transaction['fee'] = '0.000000000000'
+    pair = next(row for row in archive['transactions'] if row['id'] == transaction['id'])
+    pair['fee'] = transaction['fee']
+    archive['transactions'].sort(key=digest)
+    policy.record_late(broker, dict(scenario_id='s1', archived_financial_sources=archive))
+    assert policy.halted(conn)
+    pending = policy._events(conn, policy.HALT)
+    policy.release_monitor_gap(broker, expected_halts_sha256=digest(pending))
+    assert policy._events(conn, policy.HALT) == pending
+    with pytest.raises(ValueError, match='no_active_halt'):
+        policy.release_monitor_gap(broker, expected_halts_sha256=digest(pending))
+    assert broker._recovery_state() == state
+    assert not policy.halted(conn) and not policy.new_risk_blocked(broker)
+    new = restarted(i)
+    assert policy.monitor(new, refresh=True) and not policy.new_risk_blocked(new)
+    assert not i['exchange'].writes
+    policy.record_late(new, dict(status='HISTORICAL_MONITOR_OR_COVERAGE_GAP', reason='other'))
+    assert policy.new_risk_blocked(new)
+    policy.release_monitor_gap(new, expected_halts_sha256=digest(policy._events(conn, policy.HALT)))
+    assert not policy.new_risk_blocked(new)
+    conn.execute("DELETE FROM llm_scenario_broker_evidence WHERE rowid=(SELECT rowid FROM "
+                 "llm_scenario_broker_evidence WHERE kind=? ORDER BY rowid DESC LIMIT 1 OFFSET 1)",
+                 (policy.MONITOR_RELEASE,))
+    with pytest.raises(ValueError, match='normal_resume_release_changed'):
+        policy.new_risk_blocked(new)
+
+
+def test_archive_fee_padding_preserves_identity_and_raw_fields():
+    archive = dict(executions=[{'execId': 'x'}], transactions=[
+        dict(id='a', fee='0.001200', amount=1), dict(id='b', fee='-0.2')])
+    current = dict(executions=archive['executions'], transactions=[
+        dict(id='b', fee='-0.2000'), dict(id='a', fee='0.0012', amount=1)])
+    assert policy._fee_scale_only(archive, current)
+    assert policy._fee_scale_only(current, archive)
+    assert not policy._fee_scale_only(archive, archive)
+    for value in ('0.0012000000001', '-0.0012', '1.2e-3', 'nan', ' 0.0012', None, 0.0012):
+        bad = copy.deepcopy(current)
+        bad['transactions'][1]['fee'] = value
+        assert not policy._fee_scale_only(archive, bad)
+    for patch in (dict(id='b'), dict(id='c'), dict(amount=True), dict(other='x')):
+        bad = copy.deepcopy(current)
+        bad['transactions'][1].update(patch)
+        assert not policy._fee_scale_only(archive, bad)
+    for rows in ([], current['transactions'][:1], current['transactions']*2):
+        assert not policy._fee_scale_only(archive, dict(current, transactions=rows))
+    assert not policy._fee_scale_only(archive, dict(current, executions=[]))
+    assert not policy._fee_scale_only(archive, dict(current, extra=[]))
+    assert archive['transactions'][0]['fee'] == '0.001200'
+
+
+@pytest.mark.parametrize('fault', ['amount', 'live_change', 'foreign', 'missing', 'extra'])
+def test_release_never_excuses_other_financial_evidence(epoch_funding, fault):
+    i, _, transaction, _ = epoch_funding
+    archive = copy.deepcopy(transition(i)['financial_sources'])
+    broker = restarted(i)
+    row = next(x for x in archive['transactions'] if x['id'] == transaction['id'])
+    row['fee'] = '0.00'
+    evidence = dict(scenario_id='s1', archived_financial_sources=archive)
+    if fault == 'amount':
+        row['fee'] = '0.00000001'
+    elif fault == 'live_change':
+        transaction['fee'] = '0.00000001'
+    elif fault == 'foreign':
+        evidence['scenario_id'] = 'other'
+    elif fault == 'missing':
+        archive['transactions'].remove(row)
+    else:
+        evidence['other'] = True
+    policy.record_late(broker, evidence)
+    with pytest.raises(ValueError):
+        policy.release_monitor_gap(broker, expected_halts_sha256=digest(policy.active_halts(broker.conn)))
+    assert policy.halted(broker.conn)
+    assert not policy._events(broker.conn, policy.MONITOR_RELEASE)
+    assert not i['exchange'].writes

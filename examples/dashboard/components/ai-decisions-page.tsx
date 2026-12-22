@@ -161,7 +161,9 @@ export function AIDecisionsPage({ data, market = "KR" }: AIDecisionsPageProps) {
                         {[
                           { label: t("aiDecisions.analysisPricePoint"), value: formatCurrency(decision.current_price), tone: "text-foreground" },
                           { label: t("table.buyPrice"), value: formatCurrency(stock.buy_price || 0), tone: "text-foreground" },
-                          { label: t("table.targetPrice"), value: formatCurrency(stock.target_price || 0), tone: "text-success" },
+                          ...(stock.target_price != null
+                            ? [{ label: t("table.targetPrice"), value: formatCurrency(stock.target_price), tone: "text-success" }]
+                            : []),
                           { label: t("table.stopLoss"), value: formatCurrency(stock.stop_loss || 0), tone: "text-destructive" },
                           {
                             label: t("table.profitRate"),

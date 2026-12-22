@@ -10,7 +10,7 @@
 #   3) 시세 갱신 정지 — last_processed_30m_ns 나이 > 90분 → alert (없으면 warn)
 #   4) 자산 이상     — latest_equity 기록 없음 → warn / demo & equity<=0 → alert
 #   5) 포지션 고착   — entry_time 20일+ 경과 포지션 → warn
-#   6) 섀도우-데모 괴리 — demo&shadow equity 둘 다 있고 |차이|>15% → warn
+#   6) 섀도우-데모 괴리 — 동일 시점의 최근 평가액이 있고 |차이|>15% → warn
 #   7) API 키 만료 예정 — --daily 에서만 Bybit GET 조회. 14일 이내 warn / 3일 이내 alert
 #
 # 안전 원칙: 모든 SQL/전송 실패를 흡수한다. 어떤 예외도 밖으로 던지지 않는다.
@@ -477,20 +477,24 @@ def _check_stale_positions(conn, mode: str, now: datetime) -> dict | None:
 
 
 def _check_shadow_divergence(conn, mode: str, now: datetime) -> dict | None:
-    """6) 섀도우-데모 괴리: demo&shadow equity 둘 다 있고 |차이|>15% → warn."""
+    """Compare only matching, recent bar observations from the two equity curves."""
     if mode != "demo":
         return None
-    try:
-        demo_eq = tracking.latest_equity(conn, "demo")
-        shadow_eq = tracking.latest_equity(conn, "shadow")
-    except Exception:  # noqa: BLE001
+    demo = tracking.latest_equity_point(conn, "demo")
+    shadow = tracking.latest_equity_point(conn, "shadow")
+    if demo is None or shadow is None:
         return None
-    if demo_eq is None or shadow_eq is None or shadow_eq == 0:
-        return None
+    demo_at, shadow_at = _parse_ts(demo[0]), _parse_ts(shadow[0])
+    demo_eq, shadow_eq = demo[1], shadow[1]
+    if (demo_at is None or demo_at != shadow_at
+            or not timedelta(0) <= now - demo_at <= timedelta(minutes=_PRICE_MAX_MIN)
+            or not math.isfinite(demo_eq) or not math.isfinite(shadow_eq) or shadow_eq <= 0):
+        return {"level": "info", "code": "shadow_unavailable",
+                "msg": "같은 시점의 유효한 최근 평가액이 없어 데모와 섀도우의 차이를 계산하지 않았습니다."}
     diff_pct = 100.0 * (demo_eq - shadow_eq) / abs(shadow_eq)
     if abs(diff_pct) > _SHADOW_DIVERGENCE_PCT:
         return {"level": "warn", "code": "shadow_divergence",
-                "msg": (f"이론(섀도우) 대비 큰 괴리 {diff_pct:+.1f}% — "
+                "msg": (f"{_kst_time(demo_at)} 섀도우 대비 평가액 차이 {diff_pct:+.1f}% — "
                         f"체결/슬리피지 점검")}
     return None
 
@@ -595,6 +599,8 @@ _CODE_TAG = {
     "equity_zero": "자산이상",
     "stale_position": "포지션고착",
     "shadow_divergence": "괴리",
+    "shadow_unavailable": "비교불가",
+    "historical_unsettled_excluded": "과거 미정산",
     "key_expiry": "키만료",
 }
 

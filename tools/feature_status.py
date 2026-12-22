@@ -437,6 +437,17 @@ def _decide_raised_stop_close(env: dict, crontab: str):
 
 
 # Registry: (id, korean label, decision function)
+def _decide_safe_sleeve(env: dict, crontab: str):
+    """Safe-asset sleeve (prism_core/safe_sleeve.py): observe-only, records what would be parked; no orders."""
+    raw = (env.get("SAFE_SLEEVE_MODE") or _cron_get_inline_env(crontab, "SAFE_SLEEVE_MODE") or "").strip().lower()
+    evidence = f"SAFE_SLEEVE_MODE={raw or '(unset)'}"
+    if raw != "observe":
+        return "OFF", evidence
+    if not _cron_has_script(crontab, "safe_sleeve_observe.py"):
+        return "미스케줄", f"{evidence}, safe_sleeve_observe.py cron=없음"
+    return "SHADOW", f"{evidence} (기록만, 주문 없음)"
+
+
 FEATURES = [
     ("oauth_llm",        "OAuth LLM 백엔드(ChatGPT 구독)",          _decide_oauth_llm),
     ("loop_a",           "Hardstop — 고빈도 손절 (구 Loop A)",                  _decide_loop_a),
@@ -471,6 +482,7 @@ FEATURES = [
     ("vision_pipeline",  "비전 배관·렌더QA (S1/S2)",                  _decide_vision_pipeline),
     ("vision_buy_qa",    "비전 매수 품질검사 (S3/S3.5)",               _decide_vision_buy_qa),
     ("vision_publish",   "비전 이미지 발행 (S6)",                     _decide_vision_publish),
+    ("safe_sleeve", "대기 자금 단기 상품 관찰 (주문 없음, 현금 완충 20% 초과분)", _decide_safe_sleeve),
 ]
 
 

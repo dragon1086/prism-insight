@@ -45,6 +45,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 from prism_core.micro_split_live import dashboard_capacity, dashboard_fields, used_slots  # noqa: E402
 from prism_core.slot_weight import account_profit_rate  # noqa: E402
+from prism_core import season as season3  # noqa: E402
 
 # KIS US Stock Trading import.
 # Loaded via importlib.util from an explicit path so prism-us/trading/__init__.py
@@ -1394,6 +1395,17 @@ class USDashboardDataGenerator:
                 trading_history, market_condition
             )
 
+            # Season 3 (from 2027-01-01): account valuation basis, no target prices or summed returns
+            season3_block = season3.dashboard_block(
+                conn, "us",
+                {"S&P 500": {m['date']: m['spx_index'] for m in market_condition if m.get('spx_index')},
+                 "NASDAQ": {m['date']: m['nasdaq_index'] for m in market_condition if m.get('nasdaq_index')}},
+                trading_history, previous_start=self.US_SEASON1_START_DATE)
+            if season3_block:
+                for rows in (holdings, trading_history, watchlist, holding_decisions):
+                    season3.hide_target_prices(rows)
+                prism_performance = []
+
             # Operating costs (shared across markets)
             operating_costs = {
                 'month': '2026-01',
@@ -1425,7 +1437,8 @@ class USDashboardDataGenerator:
                 'market_condition': market_condition,
                 'prism_performance': prism_performance,
                 'holding_decisions': holding_decisions,
-                'trading_insights': trading_insights
+                'trading_insights': trading_insights,
+                'season3': season3_block,
             }
 
             conn.close()

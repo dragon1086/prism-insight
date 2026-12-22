@@ -200,6 +200,26 @@ class USPerformanceTrackerBatch:
             logger.error(f"[{ticker}] Price fetch failed: {e}")
             return None
 
+    def split_multiple(self, ticker: str, analysis_date: str) -> float:
+        """Product of stock splits from the analysis day on (10.0 for a 10-for-1); 1.0 when none or unknown.
+
+        The current quote is on the post-split basis while analysis_price is not (SNDK read as -94% in 2026-11).
+        A split dated on the analysis (KST) day counts: the US price used then was the previous session's close.
+        """
+        try:
+            import pandas as pd
+            from prism_core.us_market_data import history
+
+            day = pd.Timestamp(str(analysis_date).split(' ')[0])
+            # A week earlier so a split on the first wanted day still has a previous bar to compare with.
+            hist = history(ticker, start=day - pd.Timedelta(days=7), auto_adjust=False)
+            splits = hist['Stock Splits'][hist.index.tz_localize(None) >= day]
+            multiple = float(splits[(splits > 0) & (splits != 1)].prod())
+            return multiple if multiple > 0 else 1.0
+        except Exception as e:
+            logger.warning(f"[{ticker}] Split multiple unavailable, using 1.0: {e}")
+            return 1.0
+
     def calculate_days_elapsed(self, analysis_date: str) -> int:
         """
         Calculate days elapsed since analysis.
@@ -395,6 +415,14 @@ class USPerformanceTrackerBatch:
                 logger.warning(f"[{ticker}] Price fetch failed, skipping")
                 stats['errors'] += 1
                 continue
+
+            # Put the analysis price on today's split basis
+            multiple = self.split_multiple(ticker, analysis_date)
+            if multiple != 1.0:
+                logger.info(f"  Stock splits since analysis: x{multiple:g}")
+                analysis_price = analysis_price / multiple
+                # target and stop were set on the same pre-split basis as the analysis price
+                record = {**record, **{k: record[k] / multiple for k in ('target_price', 'stop_loss') if record.get(k)}}
 
             # Calculate return rate
             return_rate = self.calculate_return(analysis_price, current_price)

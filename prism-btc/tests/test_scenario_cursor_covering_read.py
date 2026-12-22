@@ -276,3 +276,70 @@ def test_read_ahead_cannot_delay_a_failed_capture(live, monkeypatch):
     finally:
         release.set()
     assert finished.wait(2)
+
+
+def test_flat_decision_preload_is_bounded_and_never_replaces_validation(live, monkeypatch):
+    import threading
+    from live import scenario_broker as adapter
+
+    broker, _ = live
+    db = broker.conn
+    broker._incident_epoch_bound = "test"
+    db.execute("UPDATE llm_scenario_state SET body=?", (json.dumps(dict(active=None)),))
+    db.commit()
+    done = threading.Event()
+    monkeypatch.setattr(adapter, "_read_cursor_pages", lambda path, stop: done.set())
+    adapter.preload_flat_decision(broker, "1")
+    assert done.is_set() and not db.in_transaction
+    db.execute("INSERT INTO llm_scenario_broker_evidence VALUES(?,?,?)", (epoch.FINANCE_CURSOR, 1, '{}'))
+    db.commit()
+    with pytest.raises(ValueError, match="finance_cursor_corrupt"):
+        epoch._verified_latest_cursors(epoch._cursor_rows(db), {"test"})
+
+
+@pytest.mark.parametrize("budget", [None, "0", "-1", "inf", "nan", "disabled", "3600"])
+def test_preload_rejects_invalid_budget(live, monkeypatch, budget):
+    from live import scenario_broker as adapter
+
+    broker, _ = live
+    broker._incident_epoch_bound = "test"
+    monkeypatch.setattr(broker, "_recovery_state", lambda: pytest.fail("unexpected state read"))
+    adapter.preload_flat_decision(broker, budget)
+
+
+@pytest.mark.parametrize("case", ["active", "unknown", "pending", "read_only", "no_epoch"])
+def test_preload_skips_nonflat_or_uncertain_state(live, monkeypatch, case):
+    from live import scenario_broker as adapter
+
+    broker, _ = live
+    broker._incident_epoch_bound = None if case == "no_epoch" else "test"
+    broker.execution_enabled = case != "read_only"
+    state: dict = {"active": None}
+    if case == "unknown":
+        state = {}
+    elif case == "active":
+        state = {"active": {"side": "LONG"}}
+    monkeypatch.setattr(broker, "_recovery_state", lambda: state)
+    monkeypatch.setattr(epoch, "unresolved", lambda db: ["pending"] if case == "pending" else [])
+    monkeypatch.setattr(adapter.threading, "Thread", lambda **kw: pytest.fail("unexpected read"))
+    adapter.preload_flat_decision(broker, "1")
+
+
+def test_preload_stops_slow_reader_without_waiting_for_completion(live, monkeypatch):
+    import threading
+    from live import scenario_broker as adapter
+
+    broker, _ = live
+    broker._incident_epoch_bound = "test"
+    monkeypatch.setattr(broker, "_recovery_state", lambda: {"active": None})
+    monkeypatch.setattr(broker, "_active", lambda: None)
+    monkeypatch.setattr(epoch, "unresolved", lambda db: [])
+    finished = threading.Event()
+
+    def read(path, stop):
+        if stop.wait(2):
+            finished.set()
+
+    monkeypatch.setattr(adapter, "_read_cursor_pages", read)
+    adapter.preload_flat_decision(broker, "0.01")
+    assert finished.wait(1)

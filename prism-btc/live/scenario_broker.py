@@ -60,7 +60,7 @@ def _read_cursor_pages(path, stop):
 
 @contextmanager
 def _flat_cursor_read_ahead(broker):
-    stop = None
+    stop = worker = None
     if broker.execution_enabled and getattr(broker, "_incident_epoch_bound", None):
         try:
             if not getattr(broker, "_cursor_hint_started", False) and broker._active() is None:
@@ -71,12 +71,31 @@ def _flat_cursor_read_ahead(broker):
                 worker.start()
                 broker._cursor_hint_started = True
         except (OSError, sqlite3.Error, ValueError, RuntimeError):
-            pass  # An optional hint cannot block protection or alter the decision.
+            worker = None  # An optional hint cannot block protection or alter the decision.
     try:
-        yield
+        yield worker
     finally:
         if stop is not None:
             stop.set()
+
+
+def preload_flat_decision(broker, budget):
+    """Warm pages before the decision lock. Never reuse a result as account evidence."""
+    from live.scenario_incident_epoch import unresolved
+    try:
+        seconds = float(budget)
+        if (not 0 < seconds <= 10 or not broker.execution_enabled or not broker._incident_epoch_bound
+                or broker.environment != "demo" or broker.lane != "MAIN" or broker.conn.in_transaction):
+            return
+        state = broker._recovery_state()
+        if (not isinstance(state, dict) or "active" not in state or state["active"] is not None
+                or unresolved(broker.conn)):
+            return
+        with _flat_cursor_read_ahead(broker) as worker:
+            if worker is not None:
+                worker.join(timeout=seconds)
+    except (OSError, sqlite3.Error, ValueError, TypeError, RuntimeError, OverflowError):
+        return  # The ordinary locked reconciliation still validates the full history.
 
 
 class BrokerNotReady(ValueError):

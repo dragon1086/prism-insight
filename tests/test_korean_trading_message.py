@@ -175,3 +175,33 @@ def test_hold_reason_display_does_not_repeat_a_stored_ai_reason():
     shown = hold_reason_display(stored, scenario)
     assert shown == "AI 판단: no_entry — AI 사유: " + scenario["rejection_reason"]
     assert shown.count("R/R floor") == 1
+
+
+def test_buy_gate_refusals_render_in_korean_with_numbers_kept():
+    # 2026-12-21 현대오토에버 hold message showed the gate sentence in English.
+    raw = ('보류 사유: 결정론적 게이트: price is 44.3% of the 52-week high (< 75%) in moderate_bear; '
+           'loss width 6.20% > 5.00%; effective score 4 < required 5 (sideways)')
+    assert render_korean_trading_message(raw) == (
+        '보류 사유: 결정론적 게이트: 현재가가 52주 최고가의 44.3%로 기준 75% 미만(보통 약세장); '
+        '손절 폭 6.20%(한도 5.00% 초과); 유효 점수 4점, 기준 5점 미만(횡보장)')
+    extended = ('previous session is a bull label with the index already extended '
+                '(vs 200-session average 0.18, 120-session return 0.25)')
+    assert render_korean_trading_message(extended) == (
+        '강세장 표시지만 지수가 이미 많이 올라 첫 매수 쉼(200일 평균 대비 0.18, 120일 수익률 0.25)')
+
+
+def test_every_hard_gate_finding_is_rendered_without_english():
+    import re
+    import cores.buy_gate as gate
+    source = open(gate.__file__, encoding='utf-8').read()
+    # Each blocking finding's message template with its format fields filled ({regime} -> a regime code, else a number).
+    blocks = re.findall(r'_finding\(\s*"(\w+)",\s*((?:f?"[^"]*"\s*)+)(,\s*hard=False)?', source)
+    samples = {}
+    for code, body, soft in blocks:
+        if not soft:
+            text = ''.join(re.findall(r'f?"([^"]*)"', body))
+            samples[code] = re.sub(r'\{[^}]*\}', lambda m: 'sideways' if 'regime' in m[0] else '1.5', text)
+    leftovers = {code: rendered for code, rendered in
+                 ((code, render_korean_trading_message(text)) for code, text in samples.items())
+                 if re.search(r'[A-Za-z]{3,}', rendered)}
+    assert len(samples) >= 20 and not leftovers

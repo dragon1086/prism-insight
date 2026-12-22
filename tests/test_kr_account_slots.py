@@ -238,7 +238,7 @@ def test_kr_portfolio_message_reads_slots_and_regime_from_the_agent(monkeypatch)
     conn.row_factory = sqlite3.Row
     conn.execute("CREATE TABLE stock_holdings (ticker, company_name, buy_price, current_price, buy_date, scenario,"
                  " target_price, stop_loss, account_key)")
-    conn.execute("CREATE TABLE trading_history (profit_rate, scenario, account_key)")
+    conn.execute("CREATE TABLE trading_history (profit_rate, scenario, account_key, sell_date)")
     conn.execute("INSERT INTO stock_holdings VALUES ('005930', '삼성전자', 100, 110, '2026-12-14 10:00:00', ?, 130, 93, 'k')",
                  (json.dumps({"regime_entry_policy": {"position_fraction": 0.5}, account_slots.STAMP: 15}),))
     agent = StockTrackingAgent.__new__(StockTrackingAgent)

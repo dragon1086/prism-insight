@@ -1724,6 +1724,7 @@ async def generate_firecrawl_search_response(
     grounded_facts: str = "",
     period_label: str = "",
     include_source_links: bool = False,
+    opinion_style: bool = True,
 ) -> Optional[str]:
     """
     Firecrawl /search plus shared LLM analysis.
@@ -1740,6 +1741,8 @@ async def generate_firecrawl_search_response(
                         These override anything found on the web.
         period_label: Explicit period the report covers, e.g. "2026-07-20 ~ 2026-07-24"
         include_source_links: Append clickable URLs for evidence referenced by the model.
+        opinion_style: Append the one-verdict opinion guide (buy/hold/sell/wait). Market-wide
+                       digests that must not issue a verdict pass False.
 
     Returns:
         str: Generated analysis, or None on error
@@ -1834,7 +1837,7 @@ async def generate_firecrawl_search_response(
                 "근거가 부족하면 그 대목을 조용히 빼고 확실한 내용으로 채우세요.\n"
                 "- 텔레그램 메시지 형태로, 이모지를 포함하여 자연스럽게 작성하세요.\n"
                 "- 마크다운 형식 대신 텔레그램에 적합한 플레인 텍스트로 작성하세요.\n"
-                f"{TELEGRAM_OPINION_STYLE_GUIDE}"
+                f"{TELEGRAM_OPINION_STYLE_GUIDE if opinion_style else ''}"
             ),
             server_names=[]
         )

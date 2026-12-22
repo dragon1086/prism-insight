@@ -15,6 +15,7 @@ import { StanceLeaderboardPage } from "@/components/stance-leaderboard-page"
 import { OpsReportPage } from "@/components/ops-report-page"
 import { StockDetailModal } from "@/components/stock-detail-modal"
 import { ProjectFooter } from "@/components/project-footer"
+import { Season3Dashboard } from "@/components/season3-panels"
 import { useLanguage } from "@/components/language-provider"
 import { useMarket } from "@/components/market-selector"
 import { TriggerReliabilityBadge } from "@/components/trigger-reliability-badge"
@@ -201,7 +202,11 @@ function DashboardContent() {
       />
 
       <main className="container mx-auto px-4 py-6 max-w-[1600px]">
-        {activeTab === "dashboard" && (
+        {activeTab === "dashboard" && data.season3 && (
+          <Season3Dashboard data={data} market={market} onStockClick={handleStockClick} />
+        )}
+
+        {activeTab === "dashboard" && !data.season3 && (
           <div className="space-y-5">
             {/* 운영 비용 카드 - 최상단 배치 */}
             <OperatingCostsCard costs={data.operating_costs} />
@@ -283,7 +288,7 @@ function DashboardContent() {
 
         {activeTab === "ai-decisions" && <AIDecisionsPage data={data} market={market} />}
 
-        {activeTab === "trading" && <TradingHistoryPage history={data.trading_history} summary={data.summary} prismPerformance={data.prism_performance} marketCondition={data.market_condition} market={market} />}
+        {activeTab === "trading" && <TradingHistoryPage history={data.trading_history} summary={data.summary} prismPerformance={data.prism_performance} marketCondition={data.market_condition} market={market} season3={data.season3} />}
 
         {activeTab === "watchlist" && <WatchlistPage watchlist={data.watchlist} market={market} />}
 

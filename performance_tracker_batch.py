@@ -161,6 +161,25 @@ class PerformanceTrackerBatch:
             logger.error(f"[{ticker}] Price query failed: {e}")
             return None
 
+    def split_factor(self, ticker: str, analyzed_date: str) -> float:
+        """Adjusted ÷ raw close on the analysis day; it differs from 1 only after a split, merger or issue.
+
+        Today's close is on the post-action basis while analyzed_price is not (011930 reverse split read as
+        +760.1% after its 2026-04-16 analysis). Unknown stays 1.0, the previous behavior.
+        """
+        try:
+            day = datetime.strptime(str(analyzed_date).split(' ')[0], "%Y-%m-%d")
+            start, end = (day - timedelta(days=10)).strftime("%Y%m%d"), day.strftime("%Y%m%d")
+            adjusted = get_market_ohlcv_by_date(start, end, ticker, adjusted=True)
+            raw = get_market_ohlcv_by_date(start, end, ticker, adjusted=False)
+            column = 'Close' if 'Close' in adjusted.columns else '종가'
+            last = max(adjusted.index.intersection(raw.index))
+            factor = float(adjusted.loc[last, column]) / float(raw.loc[last, column])
+            return factor if factor > 0 else 1.0
+        except Exception as e:
+            logger.warning(f"[{ticker}] Split factor unavailable, using 1.0: {e}")
+            return 1.0
+
     def calculate_days_elapsed(self, analyzed_date: str) -> int:
         """Calculate days elapsed since analysis date
 
@@ -341,6 +360,12 @@ class PerformanceTrackerBatch:
                 logger.warning(f"[{ticker}] Price query failed, skipping")
                 stats['errors'] += 1
                 continue
+
+            # Put the analysis price on today's basis (splits, mergers and issues since the analysis day)
+            factor = self.split_factor(ticker, analyzed_date)
+            if factor != 1.0:
+                logger.info(f"  Split/issue factor since analysis: {factor:.4f}")
+                analyzed_price = analyzed_price * factor
 
             # Calculate return
             return_rate = self.calculate_return(analyzed_price, current_price)

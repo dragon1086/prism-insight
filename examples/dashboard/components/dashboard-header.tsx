@@ -20,6 +20,9 @@ interface DashboardHeaderProps {
   onMarketChange?: (market: Market) => void
 }
 
+// Same switch as prism_core/season.py (2027-01-01 KST); a page prerendered before then hydrates to S3
+const SEASON_BADGE = Date.now() >= Date.parse("2027-01-01T00:00:00+09:00") ? "S3" : "S2"
+
 export function DashboardHeader({ activeTab, onTabChange, lastUpdated, market = "KR", onMarketChange }: DashboardHeaderProps) {
   const { theme, setTheme } = useTheme()
   const { language, setLanguage, t } = useLanguage()
@@ -119,7 +122,7 @@ export function DashboardHeader({ activeTab, onTabChange, lastUpdated, market = 
                   }`}
                 >
                   {m.label}
-                  {market === m.id && <span className="text-[10px] text-muted-foreground font-normal">S2</span>}
+                  {market === m.id && <span suppressHydrationWarning className="text-[10px] text-muted-foreground font-normal">{SEASON_BADGE}</span>}
                 </button>
               ))}
             </div>

@@ -88,4 +88,5 @@ review / LIVE review).
 - SHADOW/LIVE only with explicit user approval. Report deploy verification and the first
   scheduled run separately.
 
-Finish with a short Korean report: conclusion, key numbers, next action.
+Finish with a short Korean report: conclusion, key numbers, next action, then the turn-close
+block (harness "Turn close").

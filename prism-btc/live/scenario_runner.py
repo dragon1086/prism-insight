@@ -49,14 +49,15 @@ _ERROR_TYPES = {"Exception", "ValueError", "RuntimeError", "PermissionError", "T
 def run_once(conn, broker, *, execute=False, protect_only=False,
              snapshot=collect_snapshot, proposal=propose, calculated_review=False, entry_contract_enabled=False,
              convergence_entry_enabled=False, opposed_entry_room_ratio=None, pre_target_protection=None, first_close_slots=0,
-             holding_comparison_fraction=None, residual_window=None, size_trial=None):
+             holding_comparison_fraction=None, residual_window=None, size_trial=None, observe_loss_streak=False):
     with run_capture(conn):
         return _run_once(conn, broker, execute=execute, protect_only=protect_only,
                          snapshot=snapshot, proposal=proposal, calculated_review=calculated_review,
                          entry_contract_enabled=entry_contract_enabled, convergence_entry_enabled=convergence_entry_enabled,
                          opposed_entry_room_ratio=opposed_entry_room_ratio, pre_target_protection=pre_target_protection,
                          first_close_slots=first_close_slots, holding_comparison_fraction=holding_comparison_fraction,
-                         residual_window=residual_window, size_trial=size_trial)
+                         residual_window=residual_window, size_trial=size_trial,
+                         observe_loss_streak=observe_loss_streak)
 
 
 def _provider_retry_at(conn, now):
@@ -90,7 +91,7 @@ def _provider_retry_at(conn, now):
 def _run_once(conn, broker, *, execute=False, protect_only=False,
               snapshot=collect_snapshot, proposal=propose, calculated_review=False, entry_contract_enabled=False,
              convergence_entry_enabled=False, opposed_entry_room_ratio=None, pre_target_protection=None, first_close_slots=0,
-             holding_comparison_fraction=None, residual_window=None, size_trial=None):
+             holding_comparison_fraction=None, residual_window=None, size_trial=None, observe_loss_streak=False):
     if type(convergence_entry_enabled) is not bool:
         raise ValueError('convergence_entry_flag_must_be_bool')
     if convergence_entry_enabled:
@@ -133,6 +134,7 @@ def _run_once(conn, broker, *, execute=False, protect_only=False,
         opposed_entry_room_ratio=opposed_entry_room_ratio,
         pre_target_protection=pre_target_protection, first_close_slots=first_close_slots,
         holding_comparison_fraction=holding_comparison_fraction, residual_window=residual_window, size_trial=size_trial,
+        observe_loss_streak=observe_loss_streak,
         calculated_review_propose=operational_calculated_propose if calculated_review else None,
         research_review_mode=CALCULATED_REVIEW_MODE if calculated_review else "legacy")
     return runtime.tick()
@@ -349,7 +351,11 @@ def main():
         protection_options = {}
         if args.execute and args.calculated_review:
             from live.shared_entry_coordinator import configuration_environment
-            protection_options = decision_protection_options(configuration_environment())
+            from live.scenario_broker import preload_flat_decision
+            environment = configuration_environment()
+            protection_options = decision_protection_options(environment)
+            if control["state"] == "active":
+                preload_flat_decision(broker, environment.get("BTC_DEMO_CURSOR_PRELOAD_SECONDS"))
         result=run_once(conn,broker,execute=args.execute,protect_only=args.protect_only,
                         snapshot=snapshot,proposal=operational_propose,
                         calculated_review=args.calculated_review, entry_contract_enabled=args.entry_contract,

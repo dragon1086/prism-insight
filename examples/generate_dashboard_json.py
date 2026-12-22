@@ -38,6 +38,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 sys.path.insert(0, str(TRADING_DIR))
 
 from prism_core.account_slots import DEFAULT as DEFAULT_SLOTS, kr_slots  # noqa: E402
+from prism_core import season as season3  # noqa: E402
 from prism_core.micro_split_live import dashboard_capacity, dashboard_fields, used_slots  # noqa: E402
 from prism_core.slot_weight import account_profit_rate  # noqa: E402
 
@@ -1308,6 +1309,17 @@ class DashboardDataGenerator:
                 trading_history, market_condition
             )
 
+            # Season 3 (from 2027-01-01): account valuation basis, no target prices or summed returns
+            season3_block = season3.dashboard_block(
+                conn, "kr",
+                {"KOSPI": {m['date']: m['kospi_index'] for m in market_condition if m.get('kospi_index')},
+                 "KOSDAQ": {m['date']: m['kosdaq_index'] for m in market_condition if m.get('kosdaq_index')}},
+                trading_history, previous_start="2025-09-29")
+            if season3_block:
+                for rows in (holdings, trading_history, watchlist, holding_decisions):
+                    season3.hide_target_prices(rows)
+                prism_performance = []
+
             # 전체 데이터 구성
             dashboard_data = {
                 'generated_at': datetime.now().isoformat(),
@@ -1327,7 +1339,8 @@ class DashboardDataGenerator:
                 'market_condition': market_condition,
                 'prism_performance': prism_performance,  # 날짜별 프리즘 시뮬레이터 수익률 추가
                 'holding_decisions': holding_decisions,
-                'trading_insights': trading_insights  # 매매 인사이트 데이터 추가
+                'trading_insights': trading_insights,  # 매매 인사이트 데이터 추가
+                'season3': season3_block,
             }
             
             conn.close()

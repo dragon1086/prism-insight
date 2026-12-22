@@ -170,7 +170,8 @@ class ScenarioRuntime:
                  research_review_mode="legacy", entry_contract_enabled=False, pending_renewal_enabled=False,
                  entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False,
                  opposed_entry_room_ratio=None, pre_target_protection=None, prepared_reaction_room_enabled=False, first_close_slots=0,
-                 holding_comparison_fraction=None, residual_window=None, size_trial=None):
+                 holding_comparison_fraction=None, residual_window=None, size_trial=None,
+                 observe_loss_streak=False):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
@@ -221,6 +222,7 @@ class ScenarioRuntime:
         self.propose, self.snapshot, self.clock = propose, snapshot, clock
         self.recovery_enabled = recovery_enabled or automatic_normalization_enabled or bool(incident_epoch.epoch(conn))
         self.automatic_normalization_enabled = automatic_normalization_enabled
+        self.observe_loss_streak = observe_loss_streak is True
         self.calculated_review_enabled = calculated_review_enabled
         self.calculated_review_propose = calculated_review_propose
         with mutation_lock(conn):
@@ -371,6 +373,17 @@ class ScenarioRuntime:
                 getattr(self.broker, "lane", None) == "MAIN" and
                 REQUIRED_CAPABILITIES <= set(getattr(self.broker, "capabilities", ())))
 
+    def _update_breaker(self, state, context, **completion):
+        previous = state["breaker"]
+        current = update_circuit_breaker(previous, observe_loss_streak=self.observe_loss_streak,
+            **{k: context[k] for k in ("day", "day_start_equity", "daily_net_pnl")},
+            **completion)
+        # A notice belongs to one uninterrupted halt, including enqueue retries.
+        if current["blocked"] and not previous.get("blocked"):
+            state.pop("halt_notified", None)
+            state.pop("halted_at", None)
+        state["breaker"] = current
+
     def _reconcile(self, state, *, observed_at=None):
         result = self.broker.reconcile() or {}
         active = state["active"]
@@ -467,8 +480,7 @@ class ScenarioRuntime:
                 context = self.broker.context()
                 if settlement["execution_ids"]:
                     old_count = state["breaker"].get("consecutive_losses", 0)
-                    state["breaker"] = update_circuit_breaker(state["breaker"],
-                        **{k: context[k] for k in ("day", "day_start_equity", "daily_net_pnl")},
+                    self._update_breaker(state, context,
                         completed_scenario_id=active["scenario_id"], completed_net_pnl=settlement["net_pnl"])
                     if (state.get("recovery", {}).get("scenario_id") == active["scenario_id"]
                             and state["recovery"].get("policy_version") != 2):
@@ -525,8 +537,7 @@ class ScenarioRuntime:
             for order in json.loads(body)["open_entries"]:
                 if pending.get(order["id"]) != order:
                     raise ValueError("live_order_risk_not_reserved")
-        state["breaker"] = update_circuit_breaker(state["breaker"],
-            **{k: ctx[k] for k in ("day", "day_start_equity", "daily_net_pnl")})
+        self._update_breaker(state, ctx)
         active = state["active"]
         observe_review(active, ctx, self.clock() if observed_at is None else observed_at)
         ctx.update(review_contract_version=1,
@@ -657,7 +668,8 @@ class ScenarioRuntime:
             reasons=set(state["breaker"].get("reasons",[]))
             event={"kind":"HALTED","timestamp":stamp,"reason_code":
                    "DAILY_LOSS" if "daily_loss" in reasons else "THREE_LOSSES",
-                   "automatic_normalization":self.automatic_normalization_enabled and reasons=={"three_losses"}}
+                   "automatic_normalization": (self.automatic_normalization_enabled
+                       and reasons == {"three_losses"} and not state.get("incident_normal_resume"))}
             state["halt_notified"]=self._notice(f"halt:{stamp}",event,observed_at=observed_at)
         self._save(state)
         return ctx
