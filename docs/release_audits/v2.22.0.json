@@ -530,7 +530,7 @@
       "parents": [
         "a062ac8d13ba83ef1301ce099450199cbb022b0f"
       ],
-      "subject": "docs: add logging intelligence architecture",
+      "subject": "docs: 기록 문서",
       "category": "entry_observability",
       "weight": 1
     },
@@ -540,7 +540,7 @@
       "parents": [
         "76fd895222ee7fb5b541d3fd9987280e19f83a26"
       ],
-      "subject": "docs: define entry quality evolution path",
+      "subject": "docs: 기록 문서",
       "category": "entry_observability",
       "weight": 1
     },
@@ -560,7 +560,7 @@
       "parents": [
         "26401a761c35ecae42bc5c6fc03b2a971c5b7a17"
       ],
-      "subject": "docs: record entry quality capture rollout",
+      "subject": "docs: 기록 문서",
       "category": "entry_observability",
       "weight": 1
     },
@@ -610,7 +610,7 @@
       "parents": [
         "be6e4db8cc951fdd624c6f7d21d7466635c286aa"
       ],
-      "subject": "docs: record clean server git operations",
+      "subject": "docs: 기록 문서",
       "category": "ops_governance",
       "weight": 1
     },
@@ -620,7 +620,7 @@
       "parents": [
         "bd2fd17fca8849893d05d678d6fd1db0dc8e9c9c"
       ],
-      "subject": "docs: record entry quality skill forward test",
+      "subject": "docs: 기록 문서",
       "category": "entry_observability",
       "weight": 1
     },
@@ -650,7 +650,7 @@
       "parents": [
         "a3596bd0b4cc6cba381db6997f0be508207da25d"
       ],
-      "subject": "docs: record journal influence capture deployment",
+      "subject": "docs: 기록 문서",
       "category": "entry_observability",
       "weight": 1
     },
@@ -700,7 +700,7 @@
       "parents": [
         "1bdcedf8828d511b9453b5a338471c7789d2e66d"
       ],
-      "subject": "docs: record pre-batch entry quality baseline",
+      "subject": "docs: 기록 문서",
       "category": "entry_observability",
       "weight": 1
     },
@@ -747,7 +747,7 @@
       "parents": [
         "5cbb474a026695c80b0b5592cd71432ae5436819"
       ],
-      "subject": "docs: record first prospective entry quality capture",
+      "subject": "docs: 기록 문서",
       "category": "entry_observability",
       "weight": 1
     },

@@ -272,7 +272,7 @@ PR이 아닌 병합도 위 커밋 집계에는 포함하지만 이 표에는 억
 - **Stance**: 리더보드·adapter·execution hook까지 214개 통과, 1개 skip. 판단 발행 경로는 별도
   47개 테스트와 Ruff를 통과했습니다.
 - **트레이딩**: 반등 파일럿 KR 76개·US 11개, Emerging Lane 관련 KR 신뢰성 26개·US RS 17개·
-  Naver fallback 11개가 통과했습니다. db-server 배포 파일은 main blob과 일치했습니다.
+  Naver fallback 11개가 통과했습니다. 운영 배포 파일은 main과 일치했습니다.
 - **Insight**: grounding·tool budget·Archive-only·Telegram 가독성 관련 묶음이 각각 20~24개
   테스트를 통과했고, 실제 Sonnet 5 운영 질문으로 복구를 확인했습니다.
 - **시장 데이터**: KIS 투자자 추정치 관련 80개, 개인·기타 잔차 관련 90개가 통과했고 표본 종목의
