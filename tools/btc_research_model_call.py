@@ -135,9 +135,22 @@ def _runtime_readiness(phase, timeout, *, _clock=time.time, _run=subprocess.run,
         raise RuntimeReadinessError('invalid_local_clock')
     if not remote_clock and 300 - before % 300 < minimum:
         raise RuntimeReadinessError('scheduled_tick_near')
+    target = _environ.get('PRISM_BTC_RESEARCH_TARGET', 'legacy')
+    probe = _REMOTE_READINESS
+    if target == 'backend':
+        # Use the same bounded proof on the decision host. Never fall back to
+        # the relay's old database or cron when the second hop is unavailable.
+        probe = probe.replace('/root/prism-insight', '/var/lib/prism-btc/app')
+        command = ['. /etc/prism-observability/tunnel.env && exec ssh -o BatchMode=yes '
+                   '-o StrictHostKeyChecking=yes -o ConnectTimeout=5 -o LogLevel=ERROR '
+                   'root@"$PRISM_BACKEND_HOST" /var/lib/prism-btc/runtime/bin/python -', head, cron]
+    elif target == 'legacy':
+        command = ['/usr/bin/python3', '-', head, cron]
+    else:
+        raise RuntimeReadinessError('invalid_readiness_target')
     try:
         result = _run(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', '-o', 'LogLevel=ERROR',
-                       'prism-db', '/usr/bin/python3', '-', head, cron], input=_REMOTE_READINESS,
+                       'prism-db', *command], input=probe,
                       capture_output=True, text=True, timeout=12)
     except (OSError, ValueError, TypeError, subprocess.SubprocessError):
         raise RuntimeReadinessError('remote_check_failed') from None

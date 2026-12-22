@@ -381,6 +381,7 @@ jobs:
             prism-btc/tests/test_scenario_allocation_chase.py \
             prism-btc/tests/test_scenario_allocation_review.py \
             prism-btc/tests/test_scenario_priced_risk_allocation.py \
+            prism-btc/tests/test_scenario_first_break.py \
             prism-btc/tests/test_scenario_immediate_reduce_contract.py \
             prism-btc/tests/test_scenario_immediate_reduce_execution.py \
             prism-btc/tests/test_scenario_reduction_replay.py \

@@ -6,7 +6,8 @@ from live.scenario_provenance import review_policy_binding
 
 def test_review_binding_does_not_dispatch_module_names(monkeypatch):
     before = review_policy_binding()  # Warm ordinary dependencies first.
-    assert len(before['source_sha256']) == 38
+    assert len(before['source_sha256']) == 39
+    assert 'live/scenario_first_break.py' in before['source_sha256']
     assert 'utils/btc_review_references.py' in before['source_sha256']
     assert 'live/scenario_review_storage.py' in before['source_sha256']
     assert 'live/scenario_oauth.py' in before['source_sha256']

@@ -364,3 +364,19 @@ def test_incident_reader_is_read_only_and_missing_stays_unknown(tmp_path):
     assert check(path)is True
     with sqlite3.connect(path)as c:c.execute('UPDATE llm_scenario_model_incident SET active=2')
     assert check(path)is None
+
+
+def test_backend_guard_checks_only_the_decision_host():
+    run, calls = runner()
+    env = dict(ENV, PRISM_BTC_RESEARCH_TARGET='backend')
+    transport._runtime_readiness('SELECT', 75, _clock=clock(BASE+10, BASE+10.4), _run=run, _environ=env)
+    (argv, kwargs), = calls
+    assert argv[-2:] == [HEAD, CRON]
+    assert 'ssh -o BatchMode=yes' in argv[-3] and 'StrictHostKeyChecking=yes' in argv[-3]
+    assert '/root/prism-insight' not in kwargs['input']
+    assert '/var/lib/prism-btc/app/stock_tracking_db.sqlite' in kwargs['input']
+    assert '/var/lib/prism-btc/app' in kwargs['input']
+    env['PRISM_BTC_RESEARCH_TARGET'] = 'unrecognized'
+    with pytest.raises(transport.RuntimeReadinessError, match='invalid_readiness_target'):
+        transport._runtime_readiness('SELECT', 75, _clock=clock(BASE+10), _run=run, _environ=env)
+    assert len(calls)==1

@@ -18,7 +18,7 @@ import sys
 import time
 import uuid
 import ast
-from live import scenario_immediate_reduce, scenario_management_quarantine, scenario_incident_epoch
+from live import scenario_immediate_reduce, scenario_management_quarantine, scenario_incident_epoch, scenario_first_break
 import types
 import importlib.metadata
 import inspect
@@ -86,6 +86,7 @@ def review_policy_binding(*, research_mode="legacy"):
         'live/scenario_entry_plans.py': scenario_entry_plans,
         'live/scenario_prepared_entry_room.py': scenario_prepared_entry_room,
         'live/scenario_holding_choices.py': scenario_holding_choices,
+        'live/scenario_first_break.py': scenario_first_break,
         'live/scenario_runner_economics.py': scenario_runner_economics,
         'live/scenario_position_flow.py': scenario_position_flow,
         'live/scenario_immediate_reduce.py': scenario_immediate_reduce,
@@ -216,7 +217,7 @@ def _manifest():
                     'live/scenario_runner_economics.py',
                     'live/scenario_fee_projection.py', 'live/scenario_entry_economics.py', 'live/scenario_entry_geometry.py',
                     'live/scenario_management_quarantine.py',
-                    'live/scenario_incident_epoch.py',
+                    'live/scenario_incident_epoch.py', 'live/scenario_first_break.py',
                     'live/scenario_entry_thesis.py',
                     'live/scenario_entry_contract.py',
                     'live/scenario_entry_goal.py',
