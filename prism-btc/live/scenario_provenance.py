@@ -45,7 +45,7 @@ def review_policy_binding(*, research_mode="legacy"):
                       scenario_model_input, scenario_preview, scenario_runtime,
                       scenario_entry_contract, scenario_position_flow, scenario_pending_renewal, scenario_entry_goal,
                       scenario_entry_display, scenario_analysis_frames, scenario_explanation, scenario_fee_projection, scenario_entry_economics, scenario_entry_geometry, scenario_entry_plans,
-                      scenario_prepared_entry_room, scenario_holding_choices, scenario_first_break, scenario_runner_economics,
+                      scenario_prepared_entry_room, scenario_holding_choices, scenario_runner_economics,
                       scenario_review_storage)
     from core import scenario_limit_prices, llm_scenario, scenario_stop_policy, scenario_convergence
     from core import scenario_pending_renewal as pending_renewal_core
