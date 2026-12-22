@@ -536,13 +536,19 @@ def record_equity(
     conn.commit()
 
 
-def latest_equity(conn: sqlite3.Connection, mode: Mode = "shadow") -> float | None:
-    """가장 최근 기록된 equity (없으면 None) — 가상 계좌 복원용."""
-    r = conn.execute(
-        "SELECT equity FROM btc_equity_curve WHERE mode=? ORDER BY id DESC LIMIT 1",
+def latest_equity_point(conn: sqlite3.Connection, mode: Mode) -> tuple[str, float] | None:
+    """Read the observation time and value from the same recorded row."""
+    row = conn.execute(
+        "SELECT ts, equity FROM btc_equity_curve WHERE mode=? ORDER BY id DESC LIMIT 1",
         (mode,),
     ).fetchone()
-    return float(r["equity"]) if r is not None else None
+    return (row[0], float(row[1])) if row is not None else None
+
+
+def latest_equity(conn: sqlite3.Connection, mode: Mode = "shadow") -> float | None:
+    """가장 최근 기록된 equity (없으면 None) — 가상 계좌 복원용."""
+    point = latest_equity_point(conn, mode)
+    return point[1] if point is not None else None
 
 
 def peak_equity(conn: sqlite3.Connection, mode: Mode = "shadow") -> float | None:

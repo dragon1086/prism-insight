@@ -150,7 +150,7 @@ def _healthy_conn() -> sqlite3.Connection:
     conn = _root_conn()
     _heartbeat(conn, minutes_ago=5)
     _set_price_ns(conn, minutes_ago=10)
-    tracking.record_equity(conn, 10000.0, mode="demo")
+    tracking.record_equity(conn, 10000.0, mode="demo", ts=_iso(_NOW))
     return conn
 
 
@@ -645,19 +645,56 @@ def test_fresh_position_not_stale(captured):
 # 6) 섀도우-데모 괴리
 # ---------------------------------------------------------------------------
 
+def test_old_demo_equity_is_not_an_execution_loss(captured):
+    conn = _healthy_conn()
+    tracking.record_equity(conn, 7900, mode="demo", ts=_iso(_NOW - timedelta(days=80)))
+    tracking.record_equity(conn, 10000, mode="shadow", ts=_iso(_NOW - timedelta(minutes=45)))
+    result = healthcheck.notify_health(conn, "demo", now=_NOW)
+    assert result == {"issues": 1, "sent": False, "level": "info"}
+    assert not captured
+    msg = conn.execute("SELECT message FROM btc_events WHERE kind='health'").fetchone()[0]
+    assert "shadow_unavailable" in msg and "%" not in msg and "슬리피지" not in msg
+
+
+@pytest.mark.parametrize("demo,shadow", [
+    (_iso(_NOW), _iso(_NOW - timedelta(minutes=30))),
+    (_iso(_NOW - timedelta(days=1)), _iso(_NOW - timedelta(days=1))),
+    (_iso(_NOW + timedelta(seconds=1)), _iso(_NOW + timedelta(seconds=1))),
+    ("invalid", "invalid"),
+])
+def test_shadow_comparison_requires_same_fresh_observation(demo, shadow):
+    conn = _healthy_conn()
+    tracking.record_equity(conn, 8000, mode="shadow", ts=_iso(_NOW))
+    tracking.record_equity(conn, 10000, mode="demo", ts=demo)
+    tracking.record_equity(conn, 8000, mode="shadow", ts=shadow)
+    issues = healthcheck.run_healthcheck(conn, "demo", now=_NOW)
+    assert [(i["level"], i["code"]) for i in issues] == [("info", "shadow_unavailable")]
+
+
+def test_unavailable_comparison_does_not_hide_account_alert(captured):
+    conn = _healthy_conn()
+    tracking.record_equity(conn, 0, mode="demo", ts=_iso(_NOW))
+    tracking.record_equity(conn, 8000, mode="shadow", ts=_iso(_NOW - timedelta(days=1)))
+    result = healthcheck.notify_health(conn, "demo", now=_NOW)
+    assert result["level"] == "alert" and result["sent"]
+    assert "자산이상" in captured[0] and "슬리피지" not in captured[0]
+
+
 def test_shadow_divergence_detected(captured):
     conn = _healthy_conn()  # demo equity 10000.
-    tracking.record_equity(conn, 8000.0, mode="shadow")  # 차이 +25% > 15%.
+    same_bar = _NOW.astimezone(timezone(timedelta(hours=9)))
+    tracking.record_equity(conn, 8000.0, mode="shadow", ts=_iso(same_bar))
 
     issues = healthcheck.run_healthcheck(conn, "demo", now=_NOW)
     div = [i for i in issues if i["code"] == "shadow_divergence"]
     assert len(div) == 1
     assert div[0]["level"] == "warn"
+    assert "+25.0%" in div[0]["msg"] and "21:00:00 KST" in div[0]["msg"]
 
 
 def test_shadow_divergence_within_tolerance(captured):
     conn = _healthy_conn()  # demo 10000.
-    tracking.record_equity(conn, 9500.0, mode="shadow")  # 차이 ~+5.3% < 15%.
+    tracking.record_equity(conn, 9500.0, mode="shadow", ts=_iso(_NOW))  # 차이 ~+5.3% < 15%.
     issues = healthcheck.run_healthcheck(conn, "demo", now=_NOW)
     assert not any(i["code"] == "shadow_divergence" for i in issues)
 
