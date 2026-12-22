@@ -135,6 +135,48 @@ def record_late(broker, evidence):
         broker.conn.commit()
 
 
+def _financial_key(kind, row):
+    """Comparison only. Keep the exact payload for receipts and audit hashes."""
+    if kind == 'transactions':
+        fee = row.get('fee')
+        if isinstance(fee, str) and re.fullmatch(r'-?(?:0|[1-9][0-9]*)[.][0-9]+', fee):
+            row = dict(row, fee=fee.rstrip('0').rstrip('.'))
+    return kind, digest(row)
+
+
+def _fee_scale_only(before, after):
+    """API rows are sorted by raw digest, so fee padding can reorder the list."""
+    for data in (before, after):
+        if not isinstance(data, dict) or set(data) != {'executions', 'transactions'}:
+            return False
+        rows = data['transactions']
+        if not isinstance(rows, list) or not rows or not all(
+                isinstance(r, dict) and isinstance(r.get('id'), str) and r['id'] for r in rows):
+            return False
+        if len({r['id'] for r in rows}) != len(rows):
+            return False
+    if digest(before['executions']) != digest(after['executions']):
+        return False
+    left, right = before['transactions'], after['transactions']
+    return (sorted(map(digest, left)) != sorted(map(digest, right))
+            and {_financial_key('transactions', r) for r in left}
+            == {_financial_key('transactions', r) for r in right})
+
+
+def _check_releasable_halts(conn, halts):
+    for halt in halts:
+        require(set(halt) == {'reason', 'evidence'} and halt['reason'] == 'historical_evidence_changed'
+                and isinstance(halt['evidence'], dict), 'release_contains_financial_evidence')
+        evidence = halt['evidence']
+        if (evidence.get('status') == 'HISTORICAL_MONITOR_OR_COVERAGE_GAP'
+                and set(evidence) <= {'status', 'error_type', 'reason'}):
+            continue
+        require(set(evidence) == {'scenario_id', 'archived_financial_sources'}
+                and any(r['scenario_id'] == evidence['scenario_id']
+                        and _fee_scale_only(r['financial_sources'], evidence['archived_financial_sources'])
+                        for r in receipts(conn)), 'release_contains_financial_evidence')
+
+
 def active_halts(conn):
     halts = _events(conn, HALT)
     releases = _events(conn, MONITOR_RELEASE)
@@ -144,9 +186,7 @@ def active_halts(conn):
         body = event['body']
         require(body.get('epoch_id') == epoch(conn), 'release_epoch_changed')
         if body.get('halts_sha256') == digest(halts):
-            require(all(h.get('evidence', {}).get('status') == 'HISTORICAL_MONITOR_OR_COVERAGE_GAP'
-                        and set(h.get('evidence', {})) <= {'status', 'error_type', 'reason'} for h in halts),
-                    'release_contains_financial_evidence')
+            _check_releasable_halts(conn, halts)
             return []
     return halts
 
@@ -163,9 +203,7 @@ def _monitor_release_evidence(broker, expected_halts_sha256):
             and broker.session.endpoint == ENDPOINT and broker.environment == 'demo', 'epoch_identity_changed')
     halts = _events(broker.conn, HALT)
     require(halts and digest(halts) == expected_halts_sha256, 'release_halts_changed')
-    require(all(h.get('evidence', {}).get('status') == 'HISTORICAL_MONITOR_OR_COVERAGE_GAP'
-                and set(h.get('evidence', {})) <= {'status', 'error_type', 'reason'} for h in halts),
-            'release_contains_financial_evidence')
+    _check_releasable_halts(broker.conn, halts)
     observed = monitor(broker, refresh=True)
     account = flat_probe(broker)['account']
     require(observed and 0 <= broker.clock()-observed['started_at'] <= 10, 'release_observation_expired')
@@ -188,9 +226,13 @@ def _monitor_release_evidence(broker, expected_halts_sha256):
 
 
 def release_monitor_gap(broker, *, expected_halts_sha256):
-    """Record a monitoring-only release after complete revalidation."""
+    """Explicitly acknowledge a verified gap or fee-format-only halt."""
     with mutation_lock(broker.conn):
+        require(halted(broker.conn), 'no_active_halt')
         body, _ = _monitor_release_evidence(broker, expected_halts_sha256)
+        # Keep the original normal-risk approval bound across later releases.
+        if _events(broker.conn, NORMAL_RESUME):
+            body['previous_release_sha256'] = _events(broker.conn, MONITOR_RELEASE)[-1]['sha256']
         _append(broker.conn, MONITOR_RELEASE, dict(body=body, sha256=digest(body)), broker.clock())
         broker.conn.commit()
         return body
@@ -249,10 +291,16 @@ def _normal_resume_verified(conn, state, epoch_id):
     require(marker == event.get('sha256') == digest(event.get('body')), 'normal_resume_receipt_corrupt')
     body = event['body']
     releases = _events(conn, MONITOR_RELEASE)
-    require(body.get('epoch_id') == epoch_id and releases
-            and body.get('monitor_release_sha256') == releases[-1].get('sha256')
-            == digest(releases[-1].get('body')), 'normal_resume_release_changed')
-    return True
+    require(body.get('epoch_id') == epoch_id and releases, 'normal_resume_release_changed')
+    expected = releases[-1].get('sha256')
+    for release in reversed(releases):
+        proof = release.get('body')
+        require(isinstance(proof, dict) and proof.get('epoch_id') == epoch_id
+                and expected == release.get('sha256') == digest(proof), 'normal_resume_release_changed')
+        if expected == body.get('monitor_release_sha256'):
+            return True
+        expected = proof.get('previous_release_sha256')
+    raise ValueError('incident_epoch_normal_resume_release_changed')
 
 
 _STORED_CURSOR = re.compile(
@@ -352,10 +400,11 @@ def monitor(broker, *, refresh=False):
             archive = (finance if start_ms == value['financial_start_ms'] and end_ms == value['financial_end_ms'] else
                 historical_finance(broker, value['financial_start_ms'], value['financial_end_ms'],
                     children, initial=False))
-            if archive != value['financial_sources']:
+            original = value['financial_sources']
+            if digest(archive) != digest(original) and not _fee_scale_only(original, archive):
                 record_late(broker, dict(archived_financial_sources=archive, scenario_id=value['scenario_id']))
-            baseline = {digest(row) for rows in value['financial_sources'].values() for row in rows}
-            fresh = {kind: [row for row in rows if digest(row) not in baseline] for kind, rows in finance.items()}
+            baseline = {_financial_key(kind, row) for kind, rows in original.items() for row in rows}
+            fresh = {kind: [row for row in rows if _financial_key(kind, row) not in baseline] for kind, rows in finance.items()}
             if any(fresh.values()):
                 record_late(broker, dict(financial_sources=fresh, scenario_id=value['scenario_id']))
             mark('financial_observation')
