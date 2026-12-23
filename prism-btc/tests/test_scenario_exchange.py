@@ -406,3 +406,40 @@ def test_fractional_average_pnl_reconciles_to_real_accounting(tmp_path):
 def test_invalid_configuration(kwargs):
     with pytest.raises(ValueError):
         OfflineBybitSession(**kwargs)
+
+
+@pytest.mark.parametrize("side,d", [("Buy", 1), ("Sell", -1)])
+def test_untriggered_entry_cancel_is_deactivated_when_ack_takes_effect(side, d):
+    s = session(cancel_latency_ms=50)
+    ident = order(s, side=side, price=str(100+d), triggerBy="MarkPrice",
+                  triggerPrice=str(100+d), triggerDirection=1 if d > 0 else 2)
+    s.advance(100, 100+2*d, 100, 1000)
+    s.cancel_order(orderId=ident)
+    s.advance(149, 100, 100, 1000)
+    assert s.get_open_orders(orderId=ident)["result"]["list"][0]["orderStatus"] == "Untriggered"
+    s.advance(150, 100, 100+d, 1000)
+    assert not s.get_open_orders(orderId=ident)["result"]["list"]
+    row, = s.get_order_history(orderId=ident)["result"]["list"]
+    assert row["orderStatus"] == "Deactivated"
+    assert row["cumExecQty"] == row["leavesQty"] == "0"
+    assert row["updatedTime"] == "150" and not s.executions
+
+
+@pytest.mark.parametrize("side,d", [("Buy", 1), ("Sell", -1)])
+@pytest.mark.parametrize("resolution", ["cancel", "partial", "fill"])
+def test_triggered_limit_rests_as_new_and_cannot_rearm(side, d, resolution):
+    s = session(cancel_latency_ms=50)
+    ident = order(s, side=side, price=str(100+d), triggerBy="MarkPrice",
+                  triggerPrice=str(100+d), triggerDirection=1 if d > 0 else 2)
+    s.advance(100, 100, 100, 1000)
+    s.cancel_order(orderId=ident)
+    s.advance(110, 100+2*d, 100+d, 1000)
+    row, = s.get_open_orders(orderId=ident)["result"]["list"]
+    assert row["orderStatus"] == "New" and row["updatedTime"] == "110"
+    assert not s.executions
+    s.advance(120, 100, 100, {"cancel": 0, "partial": 400, "fill": 1000}[resolution])
+    s.advance(150, 100, 100, 1000)
+    final, = s.get_order_history(orderId=ident)["result"]["list"]
+    assert final["orderStatus"] == ("Filled" if resolution == "fill" else "Cancelled")
+    assert Decimal(final["cumExecQty"]) == Decimal({"cancel": "0", "partial": ".4", "fill": "1"}[resolution])
+    assert len(s.executions) == int(resolution != "cancel")
