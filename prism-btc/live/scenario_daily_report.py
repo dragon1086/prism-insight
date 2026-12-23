@@ -31,7 +31,18 @@ def unavailable(now=None):
     return f'📊 BTC 데모 시나리오 요약\n🕐 {stamp(time.time() if now is None else now)}\n\n⚠️ 운영 자료 확인 필요'
 
 
-def _account(conn, now, activated):
+def account_point(conn, now, control):
+    # A current epoch is bound by its receipt, not a legacy activation field.
+    if control['main_uid'] != existing_account_bindings(conn)[0]:
+        raise ValueError('binding_unconfirmed')
+    if control['version'] == 2:
+        from live.scenario_incident_epoch import epoch, receipt
+        if epoch(conn) != control['epoch_id']:
+            raise ValueError('epoch_changed')
+        activated = number(receipt(conn)['cutover_at'])
+    else:
+        activated = number(control['started_at'] if control['state']=='transition' else control['activated_at'])
+
     row = conn.execute("SELECT captured_at,body FROM llm_scenario_broker_evidence WHERE kind='account' ORDER BY rowid DESC LIMIT 1").fetchone()
     if not row:
         raise ValueError('account_missing')
@@ -42,7 +53,12 @@ def _account(conn, now, activated):
     if not (activated <= captured <= now and 0 <= now-captured <= 180
             and activated <= stored <= now and 0 <= now-stored <= 180 and abs(stored-captured) <= 10):
         raise ValueError('account_stale')
-    equity, position = number(observed['equity']), observed['position']
+    return observed, captured, number(observed['equity'])
+
+
+def _account(conn, now, control):
+    observed, captured, equity = account_point(conn, now, control)
+    position = observed['position']
     size = number(position['size'])
     if (equity <= 0 or size < 0 or position.get('symbol') != 'BTCUSDT'
             or position.get('positionIdx') != 0 or number(position['leverage']) != 10
@@ -230,10 +246,18 @@ def build_report(conn, *, now=None):
     except Exception:
         return unavailable(now)
     state = {'active':'운영 중','paused':'일시 중지','transition':'전환 점검 중'}[control['state']]
+    if control['version'] == 2 and control['state'] == 'active':
+        from live.scenario_incident_epoch import epoch, halted
+        try:
+            if epoch(conn) != control['epoch_id']:
+                return unavailable(now)
+            if halted(conn):
+                state = '신규 진입 중단'
+        except Exception:
+            return unavailable(now)
     lines = [f'📊 BTC 데모 시나리오 요약 · {state}', f'🕐 {stamp(now)}', '']
     try:
-        activated = number(control['started_at'] if control['state']=='transition' else control['activated_at'])
-        lines.extend(_account(conn,now,activated))
+        lines.extend(_account(conn,now,control))
     except Exception:
         lines.append('💰 계좌 자료 미확인 · 현재 잔량/보호 확인 필요')
     lines.append('')

@@ -443,6 +443,20 @@ def _check_execution_stalled(conn, mode: str, now: datetime) -> dict | None:
 
 def _check_equity(conn, mode: str, now: datetime) -> dict | None:
     """4) 자산 이상: 기록 없음 → warn / demo & equity<=0 → alert."""
+    if mode == "demo":
+        from live.scenario_control import read_control
+        from live.scenario_daily_report import account_point, number
+        try:
+            control = read_control(conn)
+            if control and control["version"] == 2:
+                _, _, equity = account_point(conn, number(now.timestamp()), control)
+                if equity <= 0:
+                    return {"level": "alert", "code": "equity_zero",
+                            "msg": "데모 계좌의 최근 평가액이 0 이하입니다."}
+                return None
+        except Exception:
+            return {"level": "warn", "code": "equity_missing",
+                    "msg": "현재 데모 계좌의 최신 평가 기록을 확인할 수 없습니다."}
     try:
         eq = tracking.latest_equity(conn, mode)
     except Exception:  # noqa: BLE001
@@ -479,6 +493,12 @@ def _check_stale_positions(conn, mode: str, now: datetime) -> dict | None:
 def _check_shadow_divergence(conn, mode: str, now: datetime) -> dict | None:
     """Compare only matching, recent bar observations from the two equity curves."""
     if mode != "demo":
+        return None
+    from live.scenario_control import read_control
+    control = read_control(conn)
+    if control and control["version"] == 2:
+        # The old bar curve belongs to the retired strategy. A broker wallet
+        # observation is not a corresponding shadow portfolio valuation.
         return None
     demo = tracking.latest_equity_point(conn, "demo")
     shadow = tracking.latest_equity_point(conn, "shadow")
