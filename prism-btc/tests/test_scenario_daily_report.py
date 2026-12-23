@@ -348,3 +348,68 @@ def test_compressed_account_produces_same_daily_report():
     raw = conn.execute("SELECT body FROM llm_scenario_broker_evidence WHERE kind='account'").fetchone()[0]
     conn.execute("UPDATE llm_scenario_broker_evidence SET body=? WHERE kind='account'", (review_storage(raw),))
     assert build_report(conn, now=NOW) == expected
+
+
+def _epoch_account():
+    from live.scenario_management_quarantine import digest
+    from live.scenario_incident_epoch import KIND
+    conn = fixture()
+    approval = dict(main_uid='123')
+    receipt = dict(epoch_id='epoch', approval=approval, approval_sha256=digest(approval),
+                   cutover_at=NOW-60)
+    control = dict(version=2, state='active', main_uid='123', epoch_id='epoch',
+                   approval_sha256=digest(approval), epoch_protocol=1)
+    conn.execute("UPDATE llm_scenario_control SET body=?", (json.dumps(control),))
+    conn.execute("INSERT INTO llm_scenario_broker_evidence VALUES(?,?,?)",
+                 (KIND, NOW-60, json.dumps(dict(body=receipt, sha256=digest(receipt)))))
+    return conn
+
+
+def test_epoch_account_report_and_health_share_the_latest_account():
+    from datetime import datetime, timezone
+    from live import healthcheck
+    from live.scenario_incident_epoch import HALT
+    conn = _epoch_account()
+    conn.execute("INSERT INTO llm_scenario_broker_evidence VALUES(?,?,?)",
+                 (HALT, NOW-15, json.dumps(dict(reason='historical_evidence_changed'))))
+    conn.execute('CREATE TABLE btc_equity_curve(id INTEGER PRIMARY KEY,mode TEXT,ts TEXT,equity REAL)')
+    now = datetime.fromtimestamp(NOW, timezone.utc)
+    for mode, value in [('demo', 0), ('shadow', 10000)]:
+        conn.execute('INSERT INTO btc_equity_curve(mode,ts,equity) VALUES(?,?,?)',
+                     (mode, now.isoformat(), value))
+    before = conn.total_changes
+    text = build_report(conn, now=NOW)
+    assert '9,647.71 USDT' in text and '신규 진입 중단' in text
+    assert '운영 중' not in text
+    assert healthcheck._check_equity(conn, 'demo', now) is None
+    assert healthcheck._check_shadow_divergence(conn, 'demo', now) is None
+    assert conn.total_changes == before
+
+
+@pytest.mark.parametrize('fault', ['prior_epoch', 'binding', 'receipt', 'zero', 'future', 'missing'])
+def test_epoch_health_never_uses_legacy_equity_as_fallback(fault):
+    from datetime import datetime, timezone
+    from live import healthcheck
+    conn = _epoch_account()
+    now = datetime.fromtimestamp(NOW, timezone.utc)
+    conn.execute('CREATE TABLE btc_equity_curve(id INTEGER PRIMARY KEY,mode TEXT,ts TEXT,equity REAL)')
+    conn.execute('INSERT INTO btc_equity_curve(mode,ts,equity) VALUES(?,?,?)',
+                 ('demo', now.isoformat(), 12000))
+    if fault == 'receipt':
+        conn.execute("DELETE FROM llm_scenario_broker_evidence WHERE kind!='account'")
+    elif fault == 'binding':
+        conn.execute("DELETE FROM btc_meta")
+    elif fault == 'missing':
+        conn.execute("DELETE FROM llm_scenario_broker_evidence WHERE kind='account'")
+    else:
+        row = json.loads(conn.execute("SELECT body FROM llm_scenario_broker_evidence WHERE kind='account'").fetchone()[0])
+        if fault == 'zero':
+            row['equity'] = 0
+        else:
+            row['captured_at'] = NOW-61 if fault == 'prior_epoch' else NOW+1
+        conn.execute("UPDATE llm_scenario_broker_evidence SET body=?,captured_at=? WHERE kind='account'",
+                     (json.dumps(row), row['captured_at']))
+    issue = healthcheck._check_equity(conn, 'demo', now)
+    assert issue is not None
+    assert issue['code'] == ('equity_zero' if fault == 'zero' else 'equity_missing')
+    assert '9,647' not in build_report(conn, now=NOW)
