@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import math
 import os
+import re
 
 CHECKS = (
-    "complete_market_data", "baseline_trade_parity", "event_time_funding",
+    "complete_market_data", "event_time_funding",
     "mark_to_market_nav", "causal_execution", "shared_capital_limits",
     "outcome_blind_selection", "future_invariance_verified",
     "fault_injection_passed", "exact_fill_linkage", "holdout_untouched",
@@ -23,8 +24,55 @@ METRICS = (
 )
 
 
+_EVENTS = ("orders", "fills", "settlements")
+_HASH = re.compile(r"[0-9a-f]{64}")
+
+
+def _fingerprint(value):
+    return isinstance(value, str) and _HASH.fullmatch(value) is not None
+
+
+def baseline_matches(proof):
+    """Compare independently captured, ordered baseline windows, never a strategy variant.
+
+    Each digest covers the full normalized event including its identity and time.
+    Source authenticity and the predeclared interval require independent review.
+    """
+    if not isinstance(proof, dict):
+        return False
+    first, last = proof.get("first_slot"), proof.get("last_slot")
+    if type(first) is not int or type(last) is not int or not 0 <= first <= last:
+        return False
+    observed, replayed = proof.get("observed"), proof.get("replayed")
+    if observed is replayed:
+        return False
+    for rows in (observed, replayed):
+        if not isinstance(rows, list) or len(rows) != last - first + 1:
+            return False
+        seen: dict[str, set[str]] = {name: set() for name in _EVENTS}
+        for slot, row in enumerate(rows, first):
+            if (not isinstance(row, dict) or type(row.get("slot")) is not int
+                    or row["slot"] != slot or not _fingerprint(row.get("inputs"))
+                    or not _fingerprint(row.get("decision"))):
+                return False
+            for name in _EVENTS:
+                events = row.get(name)
+                if not isinstance(events, list):
+                    return False
+                for event in events:
+                    if not _fingerprint(event) or event in seen[name]:
+                        return False
+                    seen[name].add(event)
+        # A flat or entirely unfilled window cannot establish trade parity.
+        if not all(seen.values()):
+            return False
+    return observed == replayed
+
+
 def evaluate(evidence):
     missing = [name for name in CHECKS if evidence.get(name) is not True]
+    if not baseline_matches(evidence.get("baseline_trade_parity")):
+        missing.append("baseline_trade_parity")
     # The floor belongs to the registered research environment, not the
     # candidate's own result packet. Missing configuration cannot promote.
     try:

@@ -8,8 +8,23 @@ def payoff_floor(monkeypatch):
     monkeypatch.setenv("BTC_RESEARCH_PAYOFF_FLOOR", "2")
 
 
+def baseline():
+    from copy import deepcopy
+    from backtest.scenario_tape import digest
+    rows = [
+        dict(slot=slot, inputs=digest(["state", slot]), decision=digest(["decision", slot]),
+             orders=[], fills=[], settlements=[])
+        for slot in (10, 11, 12)
+    ]
+    rows[0]["orders"].append(digest(["order", 10]))
+    rows[1]["fills"].append(digest(["entry", 11]))
+    rows[2]["fills"].append(digest(["exit", 12]))
+    rows[2]["settlements"].append(digest(["net", 12]))
+    return dict(first_slot=10, last_slot=12, observed=rows, replayed=deepcopy(rows))
+
+
 def evidence():
-    return {**dict.fromkeys(CHECKS, True), "oos_closed_trades": 100,
+    return {**dict.fromkeys(CHECKS, True), "baseline_trade_parity": baseline(), "oos_closed_trades": 100,
             "oos_net_return": .08, "oos_net_payoff": 3.,
             "forward_confirmed_trades": 30, "oos_net_return_delta": .05,
             "paired_return_delta_ci95_lower": .01, "baseline_mtm_mdd": .2,
@@ -57,3 +72,53 @@ def test_unconfigured_payoff_target_is_not_a_pass(floor, monkeypatch):
     else:
         monkeypatch.setenv("BTC_RESEARCH_PAYOFF_FLOOR", floor)
     assert evaluate(evidence())["status"] == "INSUFFICIENT"
+
+
+def test_boolean_is_not_baseline_evidence():
+    assert evaluate(evidence() | {"baseline_trade_parity": True})["status"] == "INSUFFICIENT"
+
+
+@pytest.mark.parametrize("field", ["inputs", "decision", "orders", "fills", "settlements"])
+def test_each_replayed_event_must_match(field):
+    from backtest.scenario_tape import digest
+    proof = baseline()
+    row = proof["replayed"][1]
+    row[field] = [digest("changed")] if isinstance(row[field], list) else digest("changed")
+    result = evaluate(evidence() | {"baseline_trade_parity": proof})
+    assert result == {"status": "INSUFFICIENT", "reasons": ["baseline_trade_parity"],
+                      "auto_activate": False}
+
+
+@pytest.mark.parametrize("change", [
+    lambda rows: rows.pop(0),
+    lambda rows: rows.pop(),
+    lambda rows: rows.reverse(),
+    lambda rows: rows[1].update(slot=10),
+    lambda rows: rows[1].update(slot=11.0),
+    lambda rows: rows[1].update(inputs="MISSING"),
+    lambda rows: rows[1].update(decision=None),
+    lambda rows: rows[1].pop("fills"),
+    lambda rows: rows[1].update(fills=["unknown"]),
+    lambda rows: rows[2].update(fills=rows[1]["fills"]),
+    lambda rows: rows[0].update(orders=[]),
+    lambda rows: rows[2].update(settlements=[]),
+])
+def test_equal_but_incomplete_or_duplicated_windows_are_not_proof(change):
+    proof = baseline()
+    for key in ("observed", "replayed"):
+        change(proof[key])
+    assert evaluate(evidence() | {"baseline_trade_parity": proof})["status"] == "INSUFFICIENT"
+
+
+def test_matching_events_in_different_order_are_not_parity():
+    from backtest.scenario_tape import digest
+    proof = baseline()
+    proof["observed"][1]["fills"].append(digest("partial"))
+    proof["replayed"][1]["fills"].insert(0, digest("partial"))
+    assert evaluate(evidence() | {"baseline_trade_parity": proof})["status"] == "INSUFFICIENT"
+
+
+def test_one_sided_slot_type_change_cannot_match_by_numeric_equality():
+    proof = baseline()
+    proof["replayed"][0]["slot"] = 10.0
+    assert evaluate(evidence() | {"baseline_trade_parity": proof})["status"] == "INSUFFICIENT"
