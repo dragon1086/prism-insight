@@ -2282,3 +2282,45 @@ def test_child_lookup_gap_audit_failure_cannot_release_fence(live, monkeypatch):
     assert calls == ["child_lookup_gap"]
     assert b.context()["legacy_fenced"]
     assert [w[0] for w in exchange.writes] == ["place"]
+
+
+@pytest.mark.parametrize("quantity", ["0.1", "0.10", "0.100"])
+def test_full_entry_keeps_resting_targets_when_fill_precision_changes(live, monkeypatch, quantity):
+    from tests.test_scenario_pending_entry_targets import delayed_fill
+
+    broker, exchange, _ = delayed_fill(live, monkeypatch)
+    broker.reconcile()
+    targets = [c["link_id"] for c in broker.children() if c["kind"] == "tp"]
+    assert len(targets) == 2
+    before = list(exchange.writes)
+    exchange.fills[0]["execQty"] = quantity
+    monkeypatch.setattr(exchange, "get_executions", type(exchange).get_executions.__get__(exchange))
+    for _ in range(2):
+        broker.reconcile()
+        assert exchange.writes == before
+        assert targets == [c["link_id"] for c in broker.children() if c["kind"] == "tp"]
+        assert all(exchange.orders[key]["orderStatus"] == "New" for key in targets)
+        assert exchange.orders["native"]["orderStatus"] == "Untriggered"
+        assert not broker.capture_account()["legacy_fenced"]
+
+
+@pytest.mark.parametrize("change", ["partial", "different_intent", "other_generation", "multiple_entries"])
+def test_open_generation_retains_only_exact_full_quantity_identity(live, change):
+    from decimal import Decimal
+
+    broker, _ = live
+    entered = Decimal("0.100")
+    original = broker._exit_generation("parent", Decimal("0.1"))
+    entry = dict(kind="entry", intent_id="parent", request=dict(qty="0.1"))
+    target = dict(kind="tp", intent_id="parent", local_id=original + ":near")
+    children = [entry, target]
+    assert broker._open_generation("parent", entered, children) == original
+    if change == "partial":
+        entered = Decimal("0.050")
+    elif change == "different_intent":
+        target["intent_id"] = "other"
+    elif change == "other_generation":
+        target["local_id"] = "other:near"
+    else:
+        children.append(dict(entry))
+    assert broker._open_generation("parent", entered, children) == broker._exit_generation("parent", entered)
