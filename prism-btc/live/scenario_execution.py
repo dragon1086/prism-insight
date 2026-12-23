@@ -109,9 +109,12 @@ class ScenarioExecution:
         control=read_control(self.conn)
         return bool(control and control["state"]=="active" and control["main_uid"]==self.expected_main_uid)
 
-    def _fail(self, reason):
+    def _fail(self, reason, *, lookup_issue=None):
         from live.scenario_broker import BrokerNotReady
-        raise BrokerNotReady(reason)
+        error = BrokerNotReady(reason)
+        if lookup_issue:
+            error.lookup_issue = lookup_issue
+        raise error
 
     def _target_preflight_fail(self, reason):
         from live.scenario_broker import BrokerTargetPreflightRejected
@@ -341,7 +344,8 @@ class ScenarioExecution:
         if not rows and historical and child['status'] == 'UNKNOWN':
             return child  # Absence never becomes a terminal assertion.
         if len(rows)!=1:
-            self._fail("exact_order_not_found_or_ambiguous")
+            self._fail("exact_order_not_found_or_ambiguous",
+                       lookup_issue="exact_order_ambiguous" if rows else "order_history_empty")
         order = rows[0]
         request = child["request"]
         if ((not native and order.get("orderLinkId") != link) or order.get("symbol")!="BTCUSDT" or
@@ -380,7 +384,8 @@ class ScenarioExecution:
                     self._fail("conditional_entry_fill_exceeded_limit")
             qty += amount
         if qty!=decimal(order.get("cumExecQty")) or qty>decimal(order["qty"]):
-            self._fail("execution_quantity_unreconciled")
+            self._fail("execution_quantity_unreconciled",
+                       lookup_issue="execution_quantity_mismatch" if executions else "executions_empty")
         if order["orderStatus"] in LIVE and decimal(order.get("leavesQty")) != decimal(order["qty"])-qty:
             self._fail("order_remaining_quantity_unreconciled")
         evidence = dict(order=order,executions=executions)

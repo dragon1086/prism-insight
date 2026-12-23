@@ -24,7 +24,8 @@ log = logging.getLogger(__name__)
 SERVICE = "prism-btc-scenario"
 # Full accounting snapshots remain in SQLite. The asynchronous btc.research
 # exporter supplies bounded facts; legacy btc.exit.snapshot is not this strategy.
-FORWARDED_KINDS = frozenset({"decision_input", "intent_committed", "exchange_call", "settlement_recorded"})
+FORWARDED_KINDS = frozenset({"decision_input", "intent_committed", "exchange_call", "settlement_recorded",
+                             "child_lookup_gap"})
 _NUMERIC = (int, float, bool)
 
 
@@ -45,8 +46,26 @@ def _scalars(mapping, *, skip=()):
             if k not in skip and (isinstance(v, _NUMERIC) or v is None)}
 
 
+def lookup_summary(child_kind, issue):
+    """Use the same closed vocabulary before storage and on export."""
+    roles = {"entry", "tp", "partial_sl", "native_sl", "reduce", "exit"}
+    issues = {
+        "exact_order_query_unknown", "order_history_empty", "exact_order_ambiguous",
+        "exact_order_identity_conflict", "order_state_unknown", "entry_order_terms_changed",
+        "conditional_entry_terms_changed", "native_parent_identity_conflict", "reduce_order_terms_changed",
+        "executions_empty", "execution_quantity_mismatch", "execution_identity_conflict",
+        "execution_value_invalid", "conditional_entry_fill_exceeded_limit",
+        "order_remaining_quantity_unreconciled", "broker_query_failed", "broker_transport_unknown",
+        "evidence_cursor_cycle", "evidence_page_bound", "evidence_identity_conflict",
+    }
+    return {"child_kind": child_kind if type(child_kind) is str and child_kind in roles else "other",
+            "lookup_issue": issue if type(issue) is str and issue in issues else "other"}
+
+
 def summarize(kind, body):
     """Bounded, ID-free attributes for one audit kind."""
+    if kind == "child_lookup_gap":
+        return lookup_summary(body.get("child_kind"), body.get("lookup_issue"))
     if kind == "decision_input":
         context = body.get("context") or {}
         snapshot = body.get("snapshot") or {}

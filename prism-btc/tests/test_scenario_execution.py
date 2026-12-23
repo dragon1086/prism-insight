@@ -2203,3 +2203,82 @@ def test_eligible_exit_sync_still_sees_racing_fill(live, monkeypatch):
     b._sync_exits(plan, "a1", reconciled=observed)
     assert len(exchange.writes) == writes
     assert next(c for c in b.children() if c["kind"] == "tp")["status"] == "TERMINAL"
+
+
+@pytest.mark.parametrize("gap,expected", [
+    ("missing_order", "order_history_empty"),
+    ("ambiguous_order", "exact_order_ambiguous"),
+    ("missing_fill", "executions_empty"),
+    ("short_fill", "execution_quantity_mismatch"),
+    ("wrong_side", "execution_identity_conflict"),
+])
+def test_lookup_gap_is_audited_without_relaxing_protection(live, tmp_path, monkeypatch, gap, expected):
+    from live.scenario_provenance import run_capture
+    from live.scenario_protection_cycle import run_protection_cycle
+
+    b, exchange = live
+    spool = tmp_path / "lookup.jsonl"
+    monkeypatch.setenv("PRISM_OBSERVABILITY_SPOOL", str(spool))
+    plan = persist(b, entries=[dict(id="e1", price=102, quantity=.1, trigger_price=101)],
+                   take_profits=[dict(id="tp1", price=105, fraction=1)],
+                   chase=dict(max_bps=0, max_reprices=0))
+    b.execute(plan, "a1")
+    link = next(iter(exchange.orders))
+    exchange.fill(link, .1)
+    with monkeypatch.context() as patch:
+        if gap == "missing_order":
+            patch.setattr(exchange, "get_order_history", lambda **params: reply([]))
+        elif gap == "ambiguous_order":
+            order = exchange.orders[link]
+            patch.setattr(exchange, "get_order_history",
+                          lambda **params: reply([order, dict(order, orderId="different")]))
+        elif gap == "wrong_side":
+            patch.setattr(exchange, "fills", [dict(exchange.fills[0], side="Sell")])
+        elif gap == "short_fill":
+            patch.setattr(exchange, "fills", [dict(exchange.fills[0], execQty=".05")])
+        else:
+            patch.setattr(exchange, "fills", [])
+        with run_capture(b.conn):
+            result = run_protection_cycle(b.conn, b)
+        assert result["status"] == "protection_checked" and not result["verified_flat"]
+        assert b.context()["legacy_fenced"]
+        assert exchange.orders["native"]["orderStatus"] == "Untriggered"
+        assert [item[0] for item in exchange.writes] == ["place"]
+    with run_capture(b.conn):
+        b.reconcile()
+        b.reconcile()
+    assert not b.context()["legacy_fenced"]
+    assert sum(c["kind"] == "tp" for c in b.children()) == 1
+    assert [item[0] for item in exchange.writes] == ["place", "place"]
+    row, = b.conn.execute("SELECT scenario_id,intent_id,body FROM llm_scenario_audit_events "
+                          "WHERE kind='child_lookup_gap'")
+    assert row[:2] == ("s1", "a1")
+    assert json.loads(row[2]) == {"schema_version": 1, "child_kind": "entry", "lookup_issue": expected}
+    event, = (e for e in map(json.loads, spool.read_text().splitlines())
+              if e["event_type"] == "btc.scenario.child_lookup_gap")
+    assert event["attributes"]["lookup_issue"] == expected
+    assert event["attributes"]["child_kind"] == "entry"
+    assert link not in json.dumps(event)
+
+
+def test_child_lookup_gap_audit_failure_cannot_release_fence(live, monkeypatch):
+    from live import scenario_provenance as audit
+
+    b, exchange = live
+    b.execute(persist(b), "a1")
+    exchange.fill(next(iter(exchange.orders)), .1)
+    exchange.fills = []
+    calls = []
+    original = audit.record
+
+    def broken(kind, *args, **kwargs):
+        if kind == "child_lookup_gap":
+            calls.append(kind)
+            raise RuntimeError("optional audit unavailable")
+        return original(kind, *args, **kwargs)
+
+    monkeypatch.setattr(audit, "record", broken)
+    assert b.reconcile()["protection_confirmed"]
+    assert calls == ["child_lookup_gap"]
+    assert b.context()["legacy_fenced"]
+    assert [w[0] for w in exchange.writes] == ["place"]
