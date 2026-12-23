@@ -64,3 +64,5 @@ Run the smallest relevant offline tests locally; follow the user's scope for bro
 (the current BTC agreement leaves the full suite to PR CI). Update the roadmap only where evidence
 changed, and state separately: implementation / tests / CI / deployment / forward observation /
 profitability proof. Name the next task. Report in short Korean.
+
+Follow “승패별 복기와 보고” in `docs/BTC_RESEARCH_WORKFLOW_ko.md` on every BTC trading or research turn, including short follow-ups.

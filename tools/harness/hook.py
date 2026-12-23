@@ -310,6 +310,11 @@ def run(mode: str, payload: dict) -> dict | None:
     if mode == "edit" and not new:
         return None  # one checklist per domain per session is enough while editing
     message = build_message(domains, new)
+    if mode == "prompt" and domains & {"btc", "review", "stock", "research"}:
+        message += ("\n실거래 복기에서 수익이면 강점 강화, 손실이면 손실 원인과 보완안을 찾고 "
+                    "기존 수익 거래 보존과 손실 개선을 함께 검증한다.")
+    if mode == "prompt" and "btc" in domains:
+        message += "\nBTC 마무리: 이번에 배운 교훈 → 다음 개선 방향 → 다음 검증 계획 → 현재 상태."
     if mode == "prompt" and domains & {"stock", "research"}:
         message += "\n" + TURN_CLOSE  # every turn, not once per session
     return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": message}}

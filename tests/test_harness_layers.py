@@ -217,3 +217,16 @@ def test_btc_profitability_review_preserves_winners_and_checks_direction():
         assert title in (ROOT / path).read_text()
     for reminder in (" ".join(hook.FULL["btc"]), hook.SHORT["btc"]):
         assert title in reminder and "롱·숏 대칭성" in reminder
+
+
+def test_btc_review_feedback_on_first_and_repeat_prompts(tmp_path, monkeypatch):
+    monkeypatch.setattr(hook.tempfile, "gettempdir", lambda: str(tmp_path))
+    for prompt in ("BTC 매매 복기", "비트코인 손실 연구", "BTCUSDT 수익"):
+        response = hook.run("prompt", {"session_id": "feedback", "prompt": prompt})
+        text = response["hookSpecificOutput"]["additionalContext"]
+        for part in ("이번에 배운 교훈", "다음 개선 방향", "다음 검증 계획", "현재 상태"):
+            assert text.count(part) == 1
+        for part in ("수익 거래 보존", "강점 강화", "손실 원인", "보완안"):
+            assert part in text
+    stock = hook.run("prompt", {"session_id": "feedback", "prompt": "주식 손절 복기"})
+    assert "BTC 마무리" not in stock["hookSpecificOutput"]["additionalContext"]
