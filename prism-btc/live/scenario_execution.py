@@ -1279,6 +1279,19 @@ class ScenarioExecution:
     def _exit_generation(intent_id, entered):
         return hashlib.sha256(encoded([intent_id, str(entered)]).encode()).hexdigest()[:16]
 
+    def _open_generation(self, intent_id, entered, children):
+        # Pending targets use the request quantity. Later fills can add trailing
+        # zeros. Reuse only an existing generation for the same fully filled lot.
+        entries = [c for c in children if c["kind"] == "entry"]
+        if len(entries) == 1 and entries[0]["intent_id"] == intent_id:
+            requested = decimal(entries[0]["request"]["qty"])
+            if requested == entered and str(requested) != str(entered):
+                prior = self._exit_generation(intent_id, requested)
+                if any(c["kind"] == "tp" and c["intent_id"] == intent_id
+                       and c["local_id"].startswith(prior + ":") for c in children):
+                    return prior
+        return self._exit_generation(intent_id, entered)
+
     def _unchanged_open(self, payload, intent_id, observed):
         """Recognize a filled, protected OPEN with all original targets still resting."""
         if (payload["action"] != "OPEN" or payload.get("partial_stops")
@@ -1300,7 +1313,7 @@ class ScenarioExecution:
         entered = sum((decimal(e["execQty"]) for e in evidence["executions"]), Decimal(0))
         if entered <= 0 or entered != decimal(observed["position"]["size"]):
             return False
-        prefix = self._exit_generation(intent_id, entered) + ":"
+        prefix = self._open_generation(intent_id, entered, children) + ":"
         targets = [c for c in children if c["kind"] == "tp"]
         expected = {prefix + t["id"] for t in payload["take_profits"]}
         if (len(targets) != len(expected) or len(expected) != len(payload["take_profits"])
@@ -1348,7 +1361,8 @@ class ScenarioExecution:
         allocation=decimal(basis[0])+entered-decimal(basis[1])
         if allocation<0:
             self._fail("exit_allocation_basis_conflict")
-        generation=self._exit_generation(intent_id, entered)
+        generation = (self._open_generation(intent_id, entered, children) if payload["action"] == "OPEN"
+                      else self._exit_generation(intent_id, entered))
         context=targets=None
         if payload["action"] == "ADJUST":
             decision_table=self.conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='llm_scenario_decisions'").fetchone()
