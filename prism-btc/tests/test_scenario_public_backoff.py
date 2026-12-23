@@ -8,14 +8,17 @@ from collector import bybit_public as public
 from live.scenario_preview import collect_snapshot
 
 
-def response(code=0, rows=None):
+def response(code=0, rows=None, *, reset=None, server_ms=1800000000000):
     return SimpleNamespace(raise_for_status=lambda: None,
-        json=lambda: {"retCode": code, "result": {"list": rows or [["ok"]]}})
+        headers={"X-Bapi-Limit-Reset-Timestamp": reset} if reset is not None else {},
+        json=lambda: {"retCode": code, "time": server_ms, "result": {"list": rows or [["ok"]]}})
 
 
 @pytest.fixture
 def transport(monkeypatch):
-    calls, sleeps, replies = [], [], []
+    calls = []
+    sleeps: list[float] = []
+    replies: list[SimpleNamespace | Exception] = []
     def get(url, **kwargs):
         calls.append((url, kwargs))
         reply = replies.pop(0)
@@ -32,6 +35,43 @@ def test_scenario_recovers_only_transient_public_rate_limit(transport):
     replies.extend([response(10006), response()])
     assert public._get_klines("30", retries=3, retry_rate_limit_only=True) == [["ok"]]
     assert len(calls) == 2 and sleeps == [1]
+
+
+def test_scenario_respects_server_reset_within_original_budget(transport, caplog):
+    calls, sleeps, replies = transport
+    replies.extend([response(10006, reset="1800000001500"), response(10006), response()])
+    assert public._get_klines("60", retries=3, retry_rate_limit_only=True) == [["ok"]]
+    assert sleeps == [1.5, 1.5] and len(calls) == 3
+    assert "interval=60 attempt=1 reset_ms=1500" in caplog.text
+
+
+@pytest.mark.parametrize("reset,server_ms", [
+    (None, 1800000000000), ("bad", 1800000000000), ("1800000001000", None),
+    ("1800000001500", True), ("1800000000", 1800000000000),
+    ("1799999999999", 1800000000000), ("1800000000050", 1800000000000),
+])
+def test_unknown_past_or_early_reset_keeps_backoff(transport, reset, server_ms):
+    calls, sleeps, replies = transport
+    replies.extend([response(10006, reset=reset, server_ms=server_ms), response()])
+    assert public._get_klines("30", retry_rate_limit_only=True) == [["ok"]]
+    assert sleeps == [1] and len(calls) == 2
+
+
+@pytest.mark.parametrize("retries,reset", [(2, "1800000001001"), (5, "1800000003001")])
+def test_scenario_does_not_retry_before_reset_or_exceed_budget(transport, retries, reset):
+    calls, sleeps, replies = transport
+    replies.extend([response(10006, reset=reset), response()])
+    with pytest.raises(ValueError, match="^public_rate_limited$"):
+        public._get_klines("60", retries=retries, retry_rate_limit_only=True)
+    assert len(calls) == 1 and not sleeps
+
+
+def test_scenario_can_use_entire_budget_once(transport):
+    calls, sleeps, replies = transport
+    replies.extend([response(10006, reset="1800000003000"), response(10006), response()])
+    with pytest.raises(ValueError, match="^public_rate_limited$"):
+        public._get_klines("D", retry_rate_limit_only=True)
+    assert len(calls) == 2 and sleeps == [3]
 
 
 def test_persistent_rate_limit_has_three_attempt_cap_and_no_final_sleep(transport):
