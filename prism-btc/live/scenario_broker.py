@@ -895,9 +895,18 @@ class ScenarioDemoBroker(ScenarioExecution):
         for child in self.children(active["scenario_id"]):
             try:
                 self._query_child(child)
-            except Exception:
+            except Exception as exc:
                 failed_links.append(child["link_id"])
                 unknown=True
+                # Buffer only fixed categories. A failed lookup is not a missing fill.
+                with suppress(Exception):
+                    from live.scenario_ledger import lookup_summary
+                    from live.scenario_provenance import record
+                    issue = None
+                    if type(exc) is BrokerNotReady:
+                        issue = getattr(exc, "lookup_issue", None) or exc.args[0]
+                    record("child_lookup_gap", lookup_summary(child["kind"], issue),
+                           scenario_id=active["scenario_id"], intent_id=child["intent_id"])
         observed=self.capture_account()
         if observed["legacy_fenced"] and not unknown:
             try:

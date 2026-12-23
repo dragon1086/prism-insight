@@ -96,3 +96,10 @@ def test_decision_input_joins_the_runs_single_scenario(spool):
     ledger.forward_audits([row("decision_input"), row("exchange_call", "s_1"), row("exchange_call", "s_2")])
     ambiguous = spool()[2]
     assert ambiguous["event_type"] == "btc.scenario.decision_input" and ambiguous.get("trace_id") != intent["trace_id"]
+
+
+@pytest.mark.parametrize("value", [RAW_ORDER_ID, None, ["entry"], {"secret": "value"}])
+def test_child_lookup_gap_filters_untrusted_values(value):
+    assert ledger.summarize("child_lookup_gap", {
+        "child_kind": value, "lookup_issue": value, "orderId": RAW_ORDER_ID,
+    }) == {"child_kind": "other", "lookup_issue": "other"}
