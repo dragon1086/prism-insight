@@ -35,6 +35,11 @@ def _unsupported_attached_exit(params):
             params.get("slOrderType") not in (None, "", "Market"))
 
 
+def _conditional_entry(order):
+    return (not order["reduceOnly"] and order["orderType"] == "Limit"
+            and order.get("triggerBy") == "MarkPrice" and bool(order.get("triggerPrice")))
+
+
 def _money(value):
     # Stable exchange-style USDT precision also survives broker float parsing.
     return value.quantize(Decimal('.00000001'))
@@ -306,7 +311,9 @@ class ScenarioExchange:
             if order["orderStatus"] not in self.LIVE:
                 continue
             if kind == "cancel":
-                order.update(orderStatus="Cancelled", leavesQty="0", updatedTime=str(ts_ms))
+                dormant = _conditional_entry(order) and order["orderStatus"] == "Untriggered"
+                order.update(orderStatus="Deactivated" if dormant else "Cancelled",
+                             leavesQty="0", updatedTime=str(ts_ms))
             else:
                 changes = payload[1]
                 if "qty" in changes and _d(changes["qty"]) < _d(order["cumExecQty"]):
@@ -335,7 +342,11 @@ class ScenarioExchange:
                 if not hit:
                     continue
                 order["_triggered"] = True
-                order["orderStatus"] = "Triggered"
+                if _conditional_entry(order):
+                    # The trigger is latched even when the limit has to rest.
+                    order.update(orderStatus="New", updatedTime=str(ts_ms))
+                else:
+                    order["orderStatus"] = "Triggered"
             sign = 1 if order["side"] == "Buy" else -1
             if order["reduceOnly"] and self.position * sign >= 0:
                 order.update(orderStatus="Cancelled", leavesQty="0")
