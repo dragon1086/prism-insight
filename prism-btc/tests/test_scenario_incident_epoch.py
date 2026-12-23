@@ -1067,6 +1067,58 @@ def test_monitor_deadline_blocks_only_this_cycle(flat_incident, monkeypatch, cap
     assert i['exchange'].writes == []
 
 
+@pytest.mark.parametrize('method', ['get_executions', 'get_transaction_log', 'get_positions'])
+def test_failed_monitor_reports_only_safe_call_timing(flat_incident, monkeypatch, caplog, method):
+    i = flat_incident
+    transition(i)
+    broker = restarted(i)
+
+    def failed_read(**kwargs):
+        raise TimeoutError('private account detail')
+
+    monkeypatch.setattr(i['exchange'], method, failed_read)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger=policy.__name__):
+        assert policy.monitor(broker, refresh=True) is None
+    assert policy.halted(broker.conn) and policy.new_risk_blocked(broker)
+    assert i['exchange'].writes == []
+    events = policy.active_halts(broker.conn)
+    expected = 'incident_epoch_positions_incomplete' if method == 'get_positions' else 'observation_failed'
+    assert events[-1]['evidence']['reason'] == expected
+    assert set(events[-1]['evidence']) == {'error_type', 'reason', 'status'}
+    warnings = [r.getMessage() for r in caplog.records
+                if r.getMessage().startswith('incident_monitor_call_timing ')]
+    assert len(warnings) == 1
+    assert 'reason=observation_failed ' in warnings[0]
+    timing = json.loads(warnings[0].split(' calls=', 1)[1])
+    assert [x['method'] for x in timing['calls'] if not x['ok']] == [method]
+    assert all(set(x) == {'method', 'ok', 'elapsed_ms'} for x in timing['calls'])
+    assert 'private account detail' not in caplog.text
+    monkeypatch.setattr(policy.logging.getLogger(policy.__name__), 'warning',
+                        lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError('logger failed')))
+    assert policy.monitor(broker, refresh=True) is None
+    assert policy.active_halts(broker.conn) == events
+    assert policy.new_risk_blocked(broker) and not i['exchange'].writes
+
+
+def test_monitor_logs_no_exception_text_and_keeps_original_halt(flat_incident, monkeypatch, caplog):
+    i = flat_incident
+    transition(i)
+    broker = restarted(i)
+
+    def fail(*args):
+        raise ValueError('incident_epoch_private_marker')
+
+    monkeypatch.setattr(policy, 'account_sources', fail)
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger=policy.__name__):
+        assert policy.monitor(broker, refresh=True) is None
+    assert 'reason=observation_failed ' in caplog.text
+    assert 'private_marker' not in caplog.text
+    assert policy.halted(broker.conn)
+    assert not i['exchange'].writes
+
+
 def test_monitor_timing_logging_failure_still_fails_closed(flat_incident, monkeypatch):
     i = flat_incident
     transition(i)

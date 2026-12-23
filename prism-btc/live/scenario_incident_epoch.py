@@ -437,19 +437,19 @@ def monitor(broker, *, refresh=False):
     except Exception as exc:
         mark('incomplete')
         reason = str(exc) if isinstance(exc, ValueError) and str(exc).startswith('incident_epoch_') else 'observation_failed'
+        # Deadlines only block this cycle. All other failures retain the original halt evidence.
         if reason not in {'incident_epoch_monitor_child_lookup_deadline',
                           'incident_epoch_monitor_finance_deadline',
                           'incident_epoch_monitor_account_deadline'}:
             record_late(broker, dict(status='HISTORICAL_MONITOR_OR_COVERAGE_GAP',
                                     error_type=type(exc).__name__, reason=reason))
-        else:
-            # A late observation only blocks this cycle (no fresh observation);
-            # the next one re-reads from the last cursor, so nothing is skipped.
-            with suppress(Exception):
-                started_ms = (int(started * 1000) if type(started) in (int, float)
-                              and math.isfinite(started) else None)
-                logging.getLogger(__name__).warning('incident_monitor_call_timing started_ms=%s reason=%s calls=%s',
-                    started_ms, reason, json.dumps(timing, separators=(',', ':'), allow_nan=False))
+            # Only the fixed deadline labels above are safe to copy into logs.
+            reason = 'observation_failed'
+        with suppress(Exception):
+            started_ms = (int(started * 1000) if type(started) in (int, float)
+                          and math.isfinite(started) else None)
+            logging.getLogger(__name__).warning('incident_monitor_call_timing started_ms=%s reason=%s calls=%s',
+                started_ms, reason, json.dumps(timing, separators=(',', ':'), allow_nan=False))
     finally:
         _MONITOR_CALL_TIMING.reset(token)
     return broker._incident_observation
