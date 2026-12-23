@@ -25,6 +25,14 @@ log = logging.getLogger(__name__)
 KlineRow = list[str]
 
 
+def _reset_delay_ms(raw: str | None, server_ms: object) -> int | None:
+    # Compare both timestamps on the exchange clock. Accept only epoch milliseconds.
+    if (type(server_ms) is not int or not 10**12 <= server_ms < 10**13
+            or not isinstance(raw, str) or len(raw) != 13 or not raw.isascii() or not raw.isdecimal()):
+        return None
+    return max(0, int(raw) - server_ms)
+
+
 def _get_klines(
     interval: str,
     end_ms: int | None = None,
@@ -44,6 +52,7 @@ def _get_klines(
         params["end"] = end_ms
 
     attempts = min(retries, 3) if retry_rate_limit_only else retries
+    remaining_ms = sum(1000 * 2**i for i in range(attempts - 1)) if retry_rate_limit_only else 0
     for attempt in range(attempts):
         try:
             resp = requests.get(
@@ -54,15 +63,22 @@ def _get_klines(
             resp.raise_for_status()
             data = resp.json()
             if data.get("retCode") != 0:
-                log.warning("Bybit retCode %s: %s", data.get("retCode"), data.get("retMsg"))
-                if retry_rate_limit_only:
-                    # Scenario public reads only: never retry a ban, auth,
-                    # transport error or order; no sleep after the final try.
-                    if data.get("retCode") != 10006:
-                        raise RuntimeError("public_request_rejected")
-                    if attempt + 1 == attempts:
-                        raise ValueError("public_rate_limited")
-                time.sleep(2 ** attempt)
+                if not retry_rate_limit_only:
+                    log.warning("Bybit retCode %s: %s", data.get("retCode"), data.get("retMsg"))
+                    time.sleep(2 ** attempt)
+                    continue
+                if data.get("retCode") != 10006:
+                    log.warning("Bybit rejected public klines interval=%s retCode=%s", interval, data.get("retCode"))
+                    raise RuntimeError("public_request_rejected")
+                reset_ms = _reset_delay_ms(resp.headers.get("X-Bapi-Limit-Reset-Timestamp"), data.get("time"))
+                log.warning("Bybit retCode 10006 interval=%s attempt=%s reset_ms=%s",
+                            interval, attempt + 1, reset_ms)
+                # Respect the reset without extending the original backoff budget.
+                delay_ms = max(reset_ms or 0, min(remaining_ms, 1000 * 2**attempt))
+                if attempt + 1 == attempts or delay_ms < 1000 or delay_ms > remaining_ms:
+                    raise ValueError("public_rate_limited")
+                time.sleep(delay_ms / 1000)
+                remaining_ms -= delay_ms
                 continue
             return data["result"]["list"]
         except requests.RequestException as exc:
