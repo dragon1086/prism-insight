@@ -21,7 +21,7 @@ from cores.llm.features import insight_image  # noqa: E402
 from cores.llm.features.insight_image import (  # noqa: E402
     build_insight_image_for,
     render_insight_image,
-    _build_caption,
+    _ai_line,
     _classify_axes,
     _ko_base_type,
     _ko_verdict,
@@ -163,6 +163,29 @@ class TestRenderInsightImage:
         assert len(out) > 0
         # A dedicated caption-band axes was added on top of the 3 panels.
         assert len(fig.axes) == n_before + 1
+        # Without computed facts nothing is drawn from the model's own numbers.
+        assert not fig.axes[0].patches and len(fig.axes[0].lines) == 1
+
+    def test_computed_facts_draw_the_base_box_on_the_real_base(self):
+        import pandas as pd
+
+        from cores.llm.features.chart_facts import compute_chart_facts
+
+        closes = [60 + i * 40 / 59 for i in range(60)] + [97.0] * 20
+        df = pd.DataFrame({"Open": closes, "High": [c * 1.01 for c in closes], "Low": [c * 0.99 for c in closes],
+                           "Close": closes, "Volume": [1000.0] * 80, "RS": [100.0 + i for i in range(80)]},
+                          index=pd.bdate_range("2026-01-02", periods=80))
+        facts = compute_chart_facts(df, "KR")
+        fig = _three_panel_fig()
+        out = render_insight_image(
+            fig, _make_analysis(), ticker="005930", company_name="삼성전자",
+            price_min=65000.0, price_max=76000.0, ohlc_df=df, facts=facts,
+        )
+        assert isinstance(out, bytes) and len(out) > 0
+        box = fig.axes[0].patches[0]
+        assert box.get_x() == facts["pivot_idx"] and box.get_width() == facts["base_end_idx"] - facts["pivot_idx"]
+        assert abs(box.get_y() - facts["base_low"]) < 1e-6
+        assert abs(box.get_y() + box.get_height() - facts["pivot"]) < 1e-6
 
 
 # --------------------------------------------------------------------------- #
@@ -177,36 +200,17 @@ class TestKoreanCaption:
         # Unknown values fall back to the raw string (no crash).
         assert _ko_base_type("mystery-base") == "mystery-base"
 
-    def test_caption_is_korean_and_untruncated(self):
-        long_rationale = (
-            "타이트한 컵앤핸들 베이스이며 상대강도 신고가를 동반합니다. "
-            "거래량은 핸들 구간에서 뚜렷하게 감소했고 피벗 돌파 시 진입을 "
-            "고려할 수 있는 구조입니다. 다만 시장 환경에 따라 변동성이 있으니 "
-            "분할 접근이 바람직합니다."
-        )
-        analysis = _make_analysis(rationale=long_rationale)
-        caption = _build_caption(
-            analysis, ticker="005930", company_name="삼성전자",
-            supports=[68000.0], resistances=[75000.0],
-            buy=[72000.0], stop=[66000.0],
-        )
-        # Korean labels present.
-        assert "베이스 유형" in caption
-        assert "품질점수" in caption
-        assert "판정" in caption
-        assert "RS 신고가" in caption
-        assert "매수 피벗" in caption
-        assert "손절" in caption
-        assert "지지" in caption and "저항" in caption
-        assert "컵앤핸들" in caption
-        assert "적합" in caption
-        # Disclaimer present and rationale NOT truncated (no ellipsis).
-        assert "투자 조언이 아닙니다" in caption
-        assert "..." not in caption
-        # Full rationale retained (textwrap may insert line breaks, so compare
-        # with whitespace collapsed — the point is nothing was truncated).
-        collapsed = "".join(caption.split())
-        assert "분할접근이바람직합니다" in collapsed
+    def test_ai_line_shows_only_the_models_read(self):
+        line = _ai_line(_make_analysis())
+        assert "컵앤핸들" in line and "적합" in line and "82/100" in line
+        # None of the model's own price numbers is printed.
+        assert "72" not in line.replace("82/100", "")
+        assert "투자 조언이 아닙니다" in insight_image._DISCLAIMER
+
+    def test_ai_line_flags_a_base_the_daily_rule_does_not_see(self):
+        assert "다름" in _ai_line(_make_analysis(), {"state": "none"})
+        assert "다름" not in _ai_line(_make_analysis(), {"state": "base"})
+        assert "다름" not in _ai_line(_make_analysis(base_type="none"), {"state": "none"})
 
     def test_classify_axes_three_panels(self):
         fig = _three_panel_fig()
@@ -287,6 +291,28 @@ class TestBuildInsightImageFor:
         assert calls["analyze"] == 1
 
     @pytest.mark.asyncio
+    async def test_computed_facts_ground_the_vision_call(self, monkeypatch):
+        import pandas as pd
+
+        monkeypatch.setattr(insight_image, "vision_available", lambda: True)
+        closes = [60 + i * 40 / 59 for i in range(60)] + [97.0] * 20
+        df = pd.DataFrame({"Open": closes, "High": [c * 1.01 for c in closes], "Low": [c * 0.99 for c in closes],
+                           "Close": closes, "Volume": [1000.0] * 80}, index=pd.bdate_range("2026-01-02", periods=80))
+        seen = {}
+
+        async def _fake_analyze(ticker, company_name=None, market=None, extra_context=None, **k):
+            seen["context"] = extra_context
+            return _make_analysis()
+
+        monkeypatch.setattr("cores.llm.features.buy_quality.analyze_base_oneil", _fake_analyze)
+        monkeypatch.setattr("cores.stock_chart.create_oneil_daily_chart", lambda *a, **k: (_three_panel_fig(), df))
+        monkeypatch.setattr("cores.llm.features.trade_history.get_trade_events", lambda *a, **k: [])
+
+        out = await build_insight_image_for("005930", "삼성전자")
+        assert isinstance(out, bytes) and len(out) > 0
+        assert "피벗 ₩101" in seen["context"] and "현재가: ₩97" in seen["context"]
+
+    @pytest.mark.asyncio
     async def test_returns_none_when_analysis_none(self, monkeypatch):
         monkeypatch.setattr(insight_image, "vision_available", lambda: True)
 
@@ -296,6 +322,7 @@ class TestBuildInsightImageFor:
         monkeypatch.setattr(
             "cores.llm.features.buy_quality.analyze_base_oneil", _fake_analyze,
         )
+        monkeypatch.setattr("cores.stock_chart.create_oneil_daily_chart", lambda *a, **k: _tiny_fig())
 
         out = await build_insight_image_for("005930", "삼성전자")
         assert out is None
