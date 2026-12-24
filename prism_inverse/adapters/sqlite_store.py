@@ -19,7 +19,7 @@ from prism_inverse.domain.lane import CLOSED as LIVE_CLOSED, REJECTED as LIVE_RE
 from prism_inverse.domain.models import Decision, EtfSnapshot, EtfSpec, LeaderState, Position
 from prism_inverse.domain.virtual import CLOSED, VirtualTrade
 
-SCHEMA_VERSION = 3  # v3 (S5): inv_live_positions, the real positions that mirror virtual trades
+SCHEMA_VERSION = 4  # v3 (S5): inv_live_positions; v4: its exit_price, ret, slots (display)
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "runtime" / "inverse_lane.sqlite"
 
 _SCHEMA = """
@@ -50,16 +50,19 @@ CREATE TABLE IF NOT EXISTS inv_virtual_trades (
 CREATE TABLE IF NOT EXISTS inv_live_positions (
   position_id TEXT PRIMARY KEY, account TEXT, market TEXT, trade_id TEXT, family TEXT, product TEXT, status TEXT,
   qty INTEGER, entry_price REAL, opened TEXT, filled TEXT, order_no TEXT, exit_reason TEXT, exit_ordered TEXT,
-  exit_order_no TEXT, closed TEXT, error TEXT, updated_at TEXT);
+  exit_order_no TEXT, closed TEXT, error TEXT, updated_at TEXT, exit_price REAL, ret REAL, slots REAL);
 """
 _TRADE_COLS = [f.name for f in fields(VirtualTrade)]
 _LIVE_COLS = [f.name for f in fields(LivePosition)]
-_LIVE_SELECT = ("SELECT position_id, account, market, trade_id, family, product, status, qty, entry_price, opened, filled, order_no, exit_reason, exit_ordered, exit_order_no, closed, error "
+_LIVE_SELECT = ("SELECT position_id, account, market, trade_id, family, product, status, qty, entry_price, opened, filled, order_no, exit_reason, exit_ordered, exit_order_no, closed, error, exit_price, ret, slots "
                 "FROM inv_live_positions WHERE market=? AND status NOT IN (?, ?) ORDER BY opened, position_id")
-_LIVE_UPSERT = ("INSERT OR REPLACE INTO inv_live_positions (position_id, account, market, trade_id, family, product, status, qty, entry_price, opened, filled, order_no, exit_reason, exit_ordered, exit_order_no, closed, error, updated_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+_LIVE_UPSERT = ("INSERT OR REPLACE INTO inv_live_positions (position_id, account, market, trade_id, family, product, status, qty, entry_price, opened, filled, order_no, exit_reason, exit_ordered, exit_order_no, closed, error, exit_price, ret, slots, updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
 if _LIVE_SELECT.split("SELECT ", 1)[1].split(" FROM")[0].split(", ") != _LIVE_COLS:
     raise RuntimeError("inv_live_positions SQL columns differ from LivePosition fields")
+_V4_COLUMNS = {"exit_price": "ALTER TABLE inv_live_positions ADD COLUMN exit_price REAL",
+               "ret": "ALTER TABLE inv_live_positions ADD COLUMN ret REAL",
+               "slots": "ALTER TABLE inv_live_positions ADD COLUMN slots REAL"}
 _LIVE_DATE_COLS = {"opened", "filled", "exit_ordered", "closed"}
 # Fixed SQL text (no string building at execute time); the check below keeps it in step with VirtualTrade.
 _TRADE_SELECT = ("SELECT trade_id, family, etf, underlying, signal_date, atr, status, entry_date, entry_open, entry_underlying, stop, target, exit_signal_date, exit_date, exit_open, exit_reason, ret, error "
@@ -77,6 +80,10 @@ class SqliteStore:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(path))
         self.db.executescript(_SCHEMA)
+        have = {r[1] for r in self.db.execute("PRAGMA table_info(inv_live_positions)")}
+        for col, sql in _V4_COLUMNS.items():   # a database created before these columns
+            if col not in have:
+                self.db.execute(sql)
         if self.db.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0] == 0:
             self.db.execute("INSERT INTO schema_version VALUES (?)", (SCHEMA_VERSION,))
         self.db.execute("UPDATE schema_version SET version=? WHERE version<?", (SCHEMA_VERSION, SCHEMA_VERSION))
@@ -165,6 +172,21 @@ class SqliteStore:
     def save_live_position(self, p: LivePosition) -> None:
         row = {k: v.isoformat() if isinstance(v, date) else v for k, v in asdict(p).items()}
         self._exec(_LIVE_UPSERT, (*(row[k] for k in _LIVE_COLS), _now()))
+
+
+def live_rows(market: str, path: Path = DEFAULT_PATH) -> list[dict]:
+    """Every live-position row of the market, oldest first, read-only (for display). No database or table = no rows."""
+    if not Path(path).exists():
+        return []
+    db = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        db.row_factory = sqlite3.Row
+        return [dict(r) for r in db.execute(
+            "SELECT * FROM inv_live_positions WHERE market=? ORDER BY opened, position_id", (market,))]
+    except sqlite3.OperationalError:   # a database from before the live lane
+        return []
+    finally:
+        db.close()
 
 
 def _now() -> str:

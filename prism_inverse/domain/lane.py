@@ -65,6 +65,9 @@ class LivePosition:
     exit_order_no: Optional[str] = None
     closed: Optional[date] = None
     error: Optional[str] = None
+    exit_price: Optional[float] = None    # the product's open on the day the sale was confirmed (display; None = unknown)
+    ret: Optional[float] = None           # exit_price / entry_price - 1
+    slots: Optional[float] = None         # stock-account slots this position was sized on (shared pool only)
 
 
 def plan_entries(rules: LaneRules, open_positions: Sequence[LivePosition], candidates: Sequence[tuple],

@@ -6,6 +6,7 @@ import { DashboardHeader } from "@/components/dashboard-header"
 import { OperatingCostsCard } from "@/components/operating-costs-card"
 import { MetricsCards } from "@/components/metrics-cards"
 import { HoldingsTable } from "@/components/holdings-table"
+import { InverseLaneCard } from "@/components/inverse-lane-card"
 import { PerformanceChart } from "@/components/performance-chart"
 import { AIDecisionsPage } from "@/components/ai-decisions-page"
 import { TradingHistoryPage } from "@/components/trading-history-page"
@@ -283,6 +284,16 @@ function DashboardContent() {
               maxHoldings={data.summary.portfolio.max_holdings}
             />
 
+          </div>
+        )}
+
+        {activeTab === "dashboard" && (
+          <div className="mt-5">
+            <InverseLaneCard
+              stockHoldings={data.holdings?.length || 0}
+              trades={data.trading_history || []}
+              market={market}
+            />
           </div>
         )}
 

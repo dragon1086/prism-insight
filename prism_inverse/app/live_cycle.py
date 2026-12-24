@@ -52,20 +52,24 @@ def us_product_map(inverse: Mapping[str, Product]) -> dict[str, Product]:
 class LiveResult:
     actions: list = field(default_factory=list)      # "<kind> <account> <product> <status> ..." lines for the log and the ops alert
     positions: list = field(default_factory=list)    # LivePosition after this run (all accounts)
+    changes: list = field(default_factory=list)      # (kind, LivePosition) in order: what the channel messages are built from
+    primary: Optional[str] = None                    # the first account: the only one the channel reports
 
 
 def run_live(market: str, day: date, trades: Sequence[VirtualTrade], product_map: Mapping[str, Product],
              rules: LaneRules, brokers: Sequence[Broker], store: LiveStore, events: EventSink,
              ref_price: Callable[[Product], Optional[float]] = lambda p: None, pool: Optional[Pool] = None,
-             confirm_only: bool = False) -> LiveResult:
+             confirm_only: bool = False,
+             open_price: Callable[[str, date], Optional[float]] = lambda code, day: None) -> LiveResult:
     """``trades``: the market's virtual trades after today's recorder run. ``ref_price``: last close of a
     product, needed for a US reserved buy (limit order); None skips the entry and records why.
     ``pool``: buy each product with ``pool.per_product`` of the stock account's slots, and only while the
     account's holdings leave that much free (unknown usage never buys).
     ``confirm_only`` (the after-open check): record what the broker already shows - a bought holding, a sold-out
     holding - and nothing else. A buy with no holding yet stays ORDERED_BUY for the evening run to judge: a
-    reject recorded on a late fill would leave a real holding the lane never sells. No order is placed."""
-    out, by_id = LiveResult(), {t.trade_id: t for t in trades}
+    reject recorded on a late fill would leave a real holding the lane never sells. No order is placed.
+    ``open_price``: the product's open on a day (the sale fills at that open); None leaves the exit price unknown."""
+    out, by_id = LiveResult(primary=brokers[0].name if brokers else None), {t.trade_id: t for t in trades}
     for broker in brokers:
         positions = {p.position_id: p for p in store.live_positions(market) if p.account == broker.name}
 
@@ -79,6 +83,7 @@ def run_live(market: str, day: date, trades: Sequence[VirtualTrade], product_map
             if "side" in extra:                                # an order: buy_ok / sell_failed ...
                 kind = f"{extra['side'].lower()}_{'ok' if extra.get('ok') else 'failed'}"
             out.actions.append(" ".join(x for x in (kind, broker.name, p.product, p.status, p.exit_reason, p.error) if x))
+            out.changes.append((kind, p))
 
         for p in list(positions.values()):                     # 1. reconcile earlier orders (never today's: they fill at the next open)
             if p.status not in (ORDERED_BUY, ORDERED_SELL) or (p.status == ORDERED_BUY and p.opened >= day) \
@@ -97,7 +102,9 @@ def run_live(market: str, day: date, trades: Sequence[VirtualTrade], product_map
                 else:
                     save(replace(p, status=REJECTED, closed=day, error="NO_FILL"), "inverse.live_reject")
             elif not held or held[0] == 0:
-                save(replace(p, status=CLOSED, closed=day, error=None), "inverse.live_exit")
+                px = open_price(p.product, day)
+                save(replace(p, status=CLOSED, closed=day, error=None, exit_price=px,
+                             ret=px / p.entry_price - 1 if px and p.entry_price else None), "inverse.live_exit")
 
         if confirm_only:
             out.positions.extend(positions.values())
@@ -147,7 +154,8 @@ def run_live(market: str, day: date, trades: Sequence[VirtualTrade], product_map
             ordered += need if pool and r.ok else 0.0
             save(LivePosition(pid, broker.name, market, t.trade_id, t.family, prod.code,
                               status=ORDERED_BUY if r.ok else REJECTED, opened=day, order_no=r.order_no,
-                              closed=None if r.ok else day, error=None if r.ok else f"BUY_FAILED: {r.message}"),
+                              closed=None if r.ok else day, error=None if r.ok else f"BUY_FAILED: {r.message}",
+                              slots=need if pool else None),
                  "inverse.live_order", side="BUY", ok=r.ok, amount=amount, multiplier=prod.multiplier)
         out.positions.extend(positions.values())
     return out

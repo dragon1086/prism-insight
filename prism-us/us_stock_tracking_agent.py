@@ -4385,6 +4385,13 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
             else:
                 message += "현재 보유 종목이 없습니다.\n\n"
 
+            try:  # inverse lane: its own ledger, listed apart with one combined line (display only)
+                from prism_inverse.adapters.portfolio_view import portfolio_text
+                message += await portfolio_text("US", self._get_current_stock_price, len(holdings or []),
+                                                total_trades, successful_trades)
+            except Exception as _inverse_error:
+                logger.warning(f"inverse lane portfolio block skipped: {_inverse_error}")
+
             if s3:
                 message += season3.trade_stats_block(s3_stats)
                 message += season3.SIMULATOR_DISCLAIMER
