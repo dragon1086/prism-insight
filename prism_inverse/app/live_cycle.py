@@ -56,11 +56,15 @@ class LiveResult:
 
 def run_live(market: str, day: date, trades: Sequence[VirtualTrade], product_map: Mapping[str, Product],
              rules: LaneRules, brokers: Sequence[Broker], store: LiveStore, events: EventSink,
-             ref_price: Callable[[Product], Optional[float]] = lambda p: None, pool: Optional[Pool] = None) -> LiveResult:
+             ref_price: Callable[[Product], Optional[float]] = lambda p: None, pool: Optional[Pool] = None,
+             confirm_only: bool = False) -> LiveResult:
     """``trades``: the market's virtual trades after today's recorder run. ``ref_price``: last close of a
     product, needed for a US reserved buy (limit order); None skips the entry and records why.
     ``pool``: buy each product with ``pool.per_product`` of the stock account's slots, and only while the
-    account's holdings leave that much free (unknown usage never buys)."""
+    account's holdings leave that much free (unknown usage never buys).
+    ``confirm_only`` (the after-open check): record what the broker already shows - a bought holding, a sold-out
+    holding - and nothing else. A buy with no holding yet stays ORDERED_BUY for the evening run to judge: a
+    reject recorded on a late fill would leave a real holding the lane never sells. No order is placed."""
     out, by_id = LiveResult(), {t.trade_id: t for t in trades}
     for broker in brokers:
         positions = {p.position_id: p for p in store.live_positions(market) if p.account == broker.name}
@@ -88,11 +92,16 @@ def run_live(market: str, day: date, trades: Sequence[VirtualTrade], product_map
             if p.status == ORDERED_BUY:
                 if held and held[0] > 0:
                     save(replace(p, status=OPEN, qty=held[0], entry_price=held[1], filled=day, error=None), "inverse.live_fill")
+                elif confirm_only:
+                    out.actions.append(f"pending {broker.name} {p.product} {p.status}")
                 else:
                     save(replace(p, status=REJECTED, closed=day, error="NO_FILL"), "inverse.live_reject")
             elif not held or held[0] == 0:
                 save(replace(p, status=CLOSED, closed=day, error=None), "inverse.live_exit")
 
+        if confirm_only:
+            out.positions.extend(positions.values())
+            continue
         for p in list(positions.values()):                     # 2. exits follow the mirrored virtual trade
             if p.status not in (OPEN, ORDERED_SELL) or (p.status == ORDERED_SELL and p.exit_ordered == day):
                 continue
