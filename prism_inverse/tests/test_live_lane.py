@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from prism_inverse.adapters.fakes import FakeBroker, FakeEvents, MemoryStore
 from prism_inverse.adapters.registry import load_us_inverse, load_us_sectors
 from prism_inverse.adapters.sqlite_store import SqliteStore
-from prism_inverse.app.live_cycle import kr_product_map, run_live, us_product_map
+from prism_inverse.app.live_cycle import LiveResult, kr_product_map, run_live, us_product_map
 from prism_inverse.app.signals_cycle import FAMILY_MAP
 from prism_inverse.domain.lane import (CLOSED, OPEN, ORDERED_BUY, ORDERED_SELL, REJECTED, KR_LANE, KR_POOL_LANE, US_LANE,
                                        LivePosition, Pool, Product, plan_entries)
@@ -74,6 +74,27 @@ def test_kr_live_follows_the_virtual_trade_from_order_to_close():
     kinds = [e for e, _ in events.events]
     assert kinds.count("inverse.live_order") == 4 and "inverse.live_fill" in kinds and "inverse.live_exit" in kinds
     assert all(f["attributes"]["live"] is True for _, f in events.events)
+
+
+def test_after_open_check_records_fills_only_and_never_orders_or_rejects():
+    store, events, b = MemoryStore(), FakeEvents(), FakeBroker()
+    pm = kr_product_map()
+    run_live("KR", D[0], [_t("KQ_X10", D[0])], pm, KR_LANE, [b], store, events)
+    # next morning, balance not showing the fill yet: stays ORDERED_BUY (a reject here would orphan a late fill)
+    r = run_live("KR", D[1], [], pm, KR_LANE, [b], store, events, confirm_only=True)
+    assert r.positions[0].status == ORDERED_BUY and r.actions == ["pending acct 251340 ORDERED_BUY"]
+    b.holdings["251340"] = (300, 3990.0)
+    r = run_live("KR", D[1], [], pm, KR_LANE, [b], store, events, confirm_only=True)
+    (p,) = r.positions
+    assert (p.status, p.qty, p.entry_price, p.filled) == (OPEN, 300, 3990.0, D[1]) and r.actions[0].startswith("fill ")
+    # an open position without its virtual trade is left alone (no MISSING_TRADE, no sell), and nothing new is bought
+    r = run_live("KR", D[2], [_t("K200_SEMI", D[2], "252670", "069500")], pm, KR_LANE, [b], store, events, confirm_only=True)
+    assert r.actions == [] and r.positions[0].status == OPEN and r.positions[0].error is None and len(b.orders) == 1
+    # sell ordered in the evening, gone from the balance the next morning -> CLOSED
+    run_live("KR", D[2], [_t("KQ_X10", D[0], status=PENDING_EXIT, exit_day=D[2], reason="NOPROG")], pm, KR_LANE, [b], store, events)
+    del b.holdings["251340"]
+    r = run_live("KR", D[3], [], pm, KR_LANE, [b], store, events, confirm_only=True)
+    assert r.positions[0].status == CLOSED and r.actions[0].startswith("exit ") and len(b.orders) == 2
 
 
 def test_rejected_or_unfilled_buys_are_recorded_and_free_the_slot():
@@ -225,6 +246,25 @@ def test_runner_live_flag_never_orders_in_dry_run_or_off(monkeypatch, capsys):
     monkeypatch.setattr("prism_inverse.adapters.kis_data.KisKrData.daily_bars", lambda self, inst, s, e: [])
     monkeypatch.setattr("prism_inverse.adapters.kis_data.KisKrData.__init__", lambda self, **k: None)
     assert R.main(["--market", "kr", "--dry-run"]) == 0 and "LIVE  skipped" in capsys.readouterr().out
+
+
+def test_runner_confirm_fills_runs_the_lane_in_confirm_only_mode_and_only_when_live(monkeypatch, capsys):
+    from tools import run_inverse_signals as R
+
+    calls, sent = [], []
+    monkeypatch.setattr("prism_inverse.adapters.sqlite_store.SqliteStore", lambda: "store")
+    monkeypatch.setattr("prism_inverse.adapters.prism_events.PrismEvents", lambda: "events")
+    monkeypatch.setattr(R, "run_live_lane", lambda *a, **k: calls.append((a, k)) or LiveResult(actions=["fill acct 251340 OPEN"]))
+    monkeypatch.setattr(R, "alert_live_actions", lambda m, d, actions: sent.append(actions))
+    monkeypatch.setenv("INVERSE_SIGNALS_MODE", "observe")
+    monkeypatch.delenv("INVERSE_LANE_LIVE_MARKETS", raising=False)
+    assert R.main(["--market", "kr", "--confirm-fills"]) == 0 and not calls                       # lane off: nothing
+    monkeypatch.setenv("INVERSE_LANE_LIVE_MARKETS", "KR")
+    assert R.main(["--market", "kr", "--confirm-fills", "--dry-run"]) == 0 and not calls          # dry-run never touches
+    assert R.main(["--market", "kr", "--confirm-fills", "--date", "2026-12-24"]) == 0
+    ((a, k),) = calls
+    assert a[:3] == ("KR", date(2026, 12, 24), []) and k == {"confirm_only": True} and sent == [["fill acct 251340 OPEN"]]
+    assert "LIVE  fill acct 251340 OPEN" in capsys.readouterr().out
 
 
 def test_default_session_date_is_the_market_zone_date():

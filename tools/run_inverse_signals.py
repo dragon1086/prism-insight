@@ -42,6 +42,8 @@ def main(argv=None) -> int:
     ap.add_argument("--market", choices=("kr", "us"), required=True)
     ap.add_argument("--date", type=date.fromisoformat, default=None, help="session date; default: today in the market's zone")
     ap.add_argument("--dry-run", action="store_true", help="compute and print; write nothing")
+    ap.add_argument("--confirm-fills", action="store_true",
+                    help="after the open: only record fills the broker already shows (no signals, no orders)")
     args = ap.parse_args(argv)
     args.date = args.date or default_date(args.market)
 
@@ -60,6 +62,15 @@ def main(argv=None) -> int:
     from prism_inverse.app.signals_cycle import run_signals, run_us_signals
 
     observe = mode == "observe"
+    if args.confirm_fills:
+        if not observe or args.market.upper() not in live_markets():
+            print("confirm-fills: the live lane is off for this market")
+            return 0
+        actions = run_live_lane(args.market.upper(), args.date, [], SqliteStore(), PrismEvents(), confirm_only=True).actions
+        for line in actions:
+            print(f"LIVE  {line}")
+        alert_live_actions(args.market.upper(), args.date, actions)
+        return 0
     store, events = SqliteStore() if observe else MemoryStore(), PrismEvents() if observe else FakeEvents()
     if args.market == "kr":
         sectors, bench = load_kr_sectors()
@@ -86,7 +97,8 @@ def main(argv=None) -> int:
 
 
 ALERT_KIND = {"buy_ok": "매수 예약", "sell_ok": "매도 예약", "buy_failed": "매수 주문 실패", "sell_failed": "매도 주문 실패",
-              "fill": "체결", "reject": "거절", "exit": "청산 확인", "unreconciled": "확인 불가"}
+              "fill": "체결", "reject": "거절", "exit": "청산 확인", "unreconciled": "확인 불가",
+              "pending": "체결 미확인(저녁에 다시 확인)"}
 
 
 def alert_live_actions(market: str, day: date, actions: list, send=None) -> bool:
@@ -103,7 +115,9 @@ def alert_live_actions(market: str, day: date, actions: list, send=None) -> bool
     for a in actions:
         kind, _, rest = a.partition(" ")
         lines.append(f"- {ALERT_KIND.get(kind, kind)}: {rest}")
-    return send(f"[인버스 레인 {market} {day.isoformat()}] 실계좌 {len(lines)}건\n" + "\n".join(lines))
+    sent = send(f"[인버스 레인 {market} {day.isoformat()}] 실계좌 {len(lines)}건\n" + "\n".join(lines))
+    print(f"ALERT {'sent' if sent else 'NOT sent'} ({len(lines)})")   # the sender logs nothing on success
+    return sent
 
 
 def live_markets() -> set[str]:
@@ -118,7 +132,7 @@ def pool_slots(market: str) -> float:
         return 0.0
 
 
-def run_live_lane(market: str, day: date, trades, store, events):
+def run_live_lane(market: str, day: date, trades, store, events, confirm_only: bool = False):
     from datetime import timedelta
 
     from prism_inverse.adapters.kis_broker import brokers_for
@@ -134,8 +148,8 @@ def run_live_lane(market: str, day: date, trades, store, events):
         k = pool_slots("KR")
         if k:   # shared pool (H-1129): stock-account slots, one position per product
             return run_live("KR", day, trades, kr_product_map(), KR_POOL_LANE, brokers_for("KR"), store, events,
-                            pool=Pool(k, float(kr_slots().money)))
-        return run_live("KR", day, trades, kr_product_map(), KR_LANE, brokers_for("KR"), store, events)
+                            pool=Pool(k, float(kr_slots().money)), confirm_only=confirm_only)
+        return run_live("KR", day, trades, kr_product_map(), KR_LANE, brokers_for("KR"), store, events, confirm_only=confirm_only)
 
     def last_close(product):
         try:
@@ -146,7 +160,7 @@ def run_live_lane(market: str, day: date, trades, store, events):
 
     k = pool_slots("US")   # shared pool (H-1129): one stock-account slot per sector product, at most three sectors
     return run_live("US", day, trades, us_product_map(load_us_inverse()), US_LANE, brokers_for("US"), store, events, last_close,
-                    pool=Pool(k) if k else None)
+                    pool=Pool(k) if k else None, confirm_only=confirm_only)
 
 
 if __name__ == "__main__":
