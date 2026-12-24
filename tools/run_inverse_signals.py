@@ -132,9 +132,10 @@ def publish_channel(market: str, messages: list) -> bool:
         import subprocess  # nosec B404 - starts this same script only
 
         # fixed arguments: this interpreter, this file, a market from the argparse choices
-        proc = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--market", market.lower(), "--post-channel"],
-                              input=json.dumps(messages), text=True, cwd=Path(__file__).resolve().parents[1], timeout=1800,
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # nosec B603  # nosemgrep
+        here = Path(__file__).resolve()
+        cmd = [sys.executable, str(here), "--market", market.lower(), "--post-channel"]
+        quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        proc = subprocess.run(cmd, input=json.dumps(messages), text=True, cwd=here.parents[1], timeout=1800, **quiet)  # nosec B603  # nosemgrep
         sent = proc.returncode == 0
     except Exception as exc:  # noqa: BLE001
         print(f"CHANNEL failed: {type(exc).__name__}: {exc}")
