@@ -143,5 +143,27 @@ def test_portfolio_text_quotes_only_filled_rows_and_survives_a_failed_quote(tmp_
     assert "청산 매매" not in text                                                          # no closed inverse trade yet
     assert "현재가: 확인 안 됨" in asyncio.run(portfolio_text("US", broken, 3, path=path))
     assert asyncio.run(portfolio_text("KR", quote, 3, path=path)) == ""                     # the other market has no history
-    block = dashboard_block("US", {"FAZ": 9.0}, path=path)
-    assert block["open"][0]["ret"] == 9.0 / 10.0 - 1 and block["stats"]["trades"] == 0
+    quoted = []
+    block = dashboard_block("US", lambda code: quoted.append(code) or 9.0, path=path)
+    assert quoted == ["FAZ"] and block["open"][0]["ret"] == 9.0 / 10.0 - 1 and block["stats"]["trades"] == 0
+
+
+def test_export_writes_the_display_view_without_account_quantity_or_amount(monkeypatch, tmp_path, capsys):
+    import json
+
+    from prism_inverse.domain.models import Bar
+    from tools import run_inverse_signals as R
+
+    rows = [dict(position_id="k@first", account="first", market="KR", trade_id="k", family="KQ_X10", product="251340",
+                 status=OPEN, qty=303, entry_price=4000.0, opened="2026-12-23", filled="2026-12-24", slots=1.0)]
+    monkeypatch.setattr("prism_inverse.adapters.portfolio_view.live_rows", lambda market, path: rows if market == "KR" else [])
+    monkeypatch.setattr(R, "product_bars", lambda market, code, day: [Bar(D[1], 4000.0, 4100.0, 3990.0, 4080.0)])
+    out = tmp_path / "inverse_lane_kr.json"
+    R.export_view("KR", D[1], out)
+    view = json.loads(out.read_text(encoding="utf-8"))
+    assert view["as_of"] == "2026-12-24" and view["generated_at"] and view["open"][0]["current_price"] == 4080.0
+    assert round(view["open"][0]["ret"], 4) == 0.02 and view["open"][0]["label"] == "KODEX 코스닥150선물인버스(251340)"
+    assert not {"account", "qty", "position_id", "order_no"} & set(view["open"][0]) and "EXPORT" in capsys.readouterr().out
+    monkeypatch.setattr(R, "product_bars", lambda market, code, day: [])                 # no bar: the price stays unknown
+    R.export_view("KR", D[1], out)
+    assert json.loads(out.read_text(encoding="utf-8"))["open"][0]["current_price"] is None

@@ -44,6 +44,8 @@ def main(argv=None) -> int:
     ap.add_argument("--dry-run", action="store_true", help="compute and print; write nothing")
     ap.add_argument("--confirm-fills", action="store_true",
                     help="after the open: only record fills the broker already shows (no signals, no orders)")
+    ap.add_argument("--export", type=Path, default=None,
+                    help="after a live run: also write the lane's display view (JSON for the dashboard card) here")
     args = ap.parse_args(argv)
     args.date = args.date or default_date(args.market)
 
@@ -68,6 +70,8 @@ def main(argv=None) -> int:
             return 0
         report_live(args.market.upper(), args.date,
                     run_live_lane(args.market.upper(), args.date, [], SqliteStore(), PrismEvents(), confirm_only=True))
+        if args.export:
+            export_view(args.market.upper(), args.date, args.export)
         return 0
     store, events = SqliteStore() if observe else MemoryStore(), PrismEvents() if observe else FakeEvents()
     if args.market == "kr":
@@ -88,6 +92,8 @@ def main(argv=None) -> int:
             print("LIVE  skipped (dry-run never orders)")
         else:
             report_live(args.market.upper(), args.date, run_live_lane(args.market.upper(), args.date, result.trades, store, events))
+            if args.export:
+                export_view(args.market.upper(), args.date, args.export)
     return 0
 
 
@@ -169,6 +175,42 @@ def pool_slots(market: str) -> float:
         return 0.0
 
 
+def product_bars(market: str, code: str, day: date) -> list:
+    """The inverse product's daily bars of the last week up to ``day``; [] when the data source cannot answer."""
+    from datetime import timedelta
+
+    from prism_inverse.adapters.kis_data import KisKrData, KisUsData
+    from prism_inverse.adapters.registry import load_us_inverse
+    from prism_inverse.domain.models import Instrument
+    from prism_inverse.ports import Unavailable, Unsupported
+
+    try:
+        if market == "KR":
+            return KisKrData(min_interval=KIS_MIN_INTERVAL).daily_bars(Instrument("KR", code, "etf"), day - timedelta(days=7), day)
+        exchange = next((p.exchange for p in load_us_inverse().values() if p.code == code), None)
+        return KisUsData().daily_bars(Instrument("US", code, "etf", exchange), day - timedelta(days=7), day)
+    except (Unavailable, Unsupported):
+        return []
+
+
+def export_view(market: str, day: date, out: Path) -> None:
+    """Write the lane's display view (what the dashboard card shows) to ``out``, replacing the file in one step."""
+    import json
+
+    from prism_inverse.adapters.portfolio_view import dashboard_block
+
+    def last(code):
+        bars = product_bars(market, code, day)
+        return bars[-1].close if bars else None
+
+    view = {**dashboard_block(market, last), "as_of": day.isoformat(),
+            "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    tmp = out.with_suffix(out.suffix + ".tmp")
+    tmp.write_text(json.dumps(view, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(out)
+    print(f"EXPORT {out} open={len(view['open'])} closed={len(view['closed'])}")
+
+
 def run_live_lane(market: str, day: date, trades, store, events, confirm_only: bool = False):
     from datetime import timedelta
 
@@ -181,16 +223,7 @@ def run_live_lane(market: str, day: date, trades, store, events, confirm_only: b
     from prism_inverse.ports import Unavailable, Unsupported
 
     def open_price(code, on):   # the product's open on the day a sale was confirmed (None = unknown)
-        try:
-            if market == "KR":
-                from prism_inverse.adapters.kis_data import KisKrData
-                bars = KisKrData(min_interval=KIS_MIN_INTERVAL).daily_bars(Instrument("KR", code, "etf"), on - timedelta(days=7), on)
-            else:
-                exchange = next((p.exchange for p in load_us_inverse().values() if p.code == code), None)
-                bars = KisUsData().daily_bars(Instrument("US", code, "etf", exchange), on - timedelta(days=7), on)
-        except (Unavailable, Unsupported):
-            return None
-        return next((b.open for b in bars if b.day == on), None)
+        return next((b.open for b in product_bars(market, code, on) if b.day == on), None)
 
     if market == "KR":
         from prism_core.account_slots import kr_slots

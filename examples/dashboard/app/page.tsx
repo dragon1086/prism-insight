@@ -290,7 +290,6 @@ function DashboardContent() {
         {activeTab === "dashboard" && (
           <div className="mt-5">
             <InverseLaneCard
-              lane={data.inverse}
               stockHoldings={data.holdings?.length || 0}
               trades={data.trading_history || []}
               market={market}

@@ -60,6 +60,9 @@ _LIVE_UPSERT = ("INSERT OR REPLACE INTO inv_live_positions (position_id, account
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
 if _LIVE_SELECT.split("SELECT ", 1)[1].split(" FROM")[0].split(", ") != _LIVE_COLS:
     raise RuntimeError("inv_live_positions SQL columns differ from LivePosition fields")
+_V4_COLUMNS = {"exit_price": "ALTER TABLE inv_live_positions ADD COLUMN exit_price REAL",
+               "ret": "ALTER TABLE inv_live_positions ADD COLUMN ret REAL",
+               "slots": "ALTER TABLE inv_live_positions ADD COLUMN slots REAL"}
 _LIVE_DATE_COLS = {"opened", "filled", "exit_ordered", "closed"}
 # Fixed SQL text (no string building at execute time); the check below keeps it in step with VirtualTrade.
 _TRADE_SELECT = ("SELECT trade_id, family, etf, underlying, signal_date, atr, status, entry_date, entry_open, entry_underlying, stop, target, exit_signal_date, exit_date, exit_open, exit_reason, ret, error "
@@ -78,9 +81,9 @@ class SqliteStore:
         self.db = sqlite3.connect(str(path))
         self.db.executescript(_SCHEMA)
         have = {r[1] for r in self.db.execute("PRAGMA table_info(inv_live_positions)")}
-        for col in ("exit_price", "ret", "slots"):   # v4: a database created before these columns
+        for col, sql in _V4_COLUMNS.items():   # a database created before these columns
             if col not in have:
-                self.db.execute(f"ALTER TABLE inv_live_positions ADD COLUMN {col} REAL")
+                self.db.execute(sql)
         if self.db.execute("SELECT COUNT(*) FROM schema_version").fetchone()[0] == 0:
             self.db.execute("INSERT INTO schema_version VALUES (?)", (SCHEMA_VERSION,))
         self.db.execute("UPDATE schema_version SET version=? WHERE version<?", (SCHEMA_VERSION, SCHEMA_VERSION))

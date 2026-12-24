@@ -220,7 +220,7 @@ export interface OperatingCosts {
   month: string
 }
 
-// Inverse ETF lane: its own ledger, shown apart from the stock rows (null = unknown, never 0)
+// Inverse ETF lane (public/inverse_lane_<market>.json): its own ledger, shown apart from the stock rows (null = unknown, never 0)
 interface InverseRow {
   code: string
   label: string
@@ -235,6 +235,8 @@ interface InverseRow {
 
 export interface InverseLane {
   market: Market
+  as_of: string
+  generated_at: string
   open: (InverseRow & { status: string; status_label: string; current_price: number | null })[]
   closed: (InverseRow & { closed: string | null; exit_price: number | null; reason: string | null })[]
   stats: {
@@ -256,7 +258,6 @@ export interface DashboardData {
   summary: Summary
   holdings: Holding[]
   real_portfolio: Holding[]
-  inverse?: InverseLane | Record<string, never>
   account_summary: AccountSummary
   operating_costs?: OperatingCosts
   trading_history: Trade[]

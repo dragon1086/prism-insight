@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
@@ -10,19 +11,34 @@ const STATUS_EN: Record<string, string> = { ORDERED_BUY: "Buy ordered", OPEN: "H
 const CLOSED_SHOWN = 10
 
 // Inverse ETF positions keep their own ledger: listed apart from the stock rows, with one combined line.
+// The batch server exports the view to public/inverse_lane_<market>.json (same route as the re-entry watch file).
 export function InverseLaneCard({
-  lane,
   stockHoldings,
   trades,
   market,
 }: {
-  lane?: InverseLane | Record<string, never>
   stockHoldings: number
   trades: Trade[]
   market: Market
 }) {
   const { language } = useLanguage()
   const ko = language === "ko"
+  const [lane, setLane] = useState<InverseLane | null>(null)
+
+  useEffect(() => {
+    let active = true
+    setLane(null)
+    fetch(`/inverse_lane_${market.toLowerCase()}.json`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((value: InverseLane | null) => {
+        if (active) setLane(value)
+      })
+    return () => {
+      active = false
+    }
+  }, [market])
+
   const open = lane?.open ?? []
   const closed = lane?.closed ?? []
   const stats = lane?.stats
@@ -48,6 +64,7 @@ export function InverseLaneCard({
           <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
             {ko ? "별도 장부" : "Separate ledger"}
           </Badge>
+          <span className="ml-auto text-xs text-muted-foreground font-mono tabular-nums">{lane?.as_of}</span>
         </div>
         <p className="text-xs text-muted-foreground">
           {ko
