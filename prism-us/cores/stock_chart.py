@@ -446,6 +446,8 @@ def create_oneil_daily_chart(
             fig.savefig(save_path, bbox_inches="tight", dpi=80)
             logger.info(f"[ONEIL][US] daily chart saved: {save_path}")
 
+        if return_df and rs_series is not None:
+            ohlc_df["RS"] = rs_series   # same dates as the candles, for the insight image
         if return_df:
             return fig, ohlc_df
         return fig

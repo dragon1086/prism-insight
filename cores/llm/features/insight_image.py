@@ -1,40 +1,28 @@
 # insight_image.py
 
 """
-Annotated insight-image renderer — Phase 6 S6 (DISPLAY-ONLY, OFF-gated).
+Annotated insight-image renderer (display only, OFF-gated, no trading effect).
 
-This is a subscriber-facing PUBLISHING feature, fully separate from trading
-decisions. It takes an :class:`~cores.llm.features.buy_quality.BaseAnalysis`
-(which carries structured price levels) and the O'Neil DAILY chart, then draws
-the annotations DETERMINISTICALLY with matplotlib at the model's price levels —
-AFTER validating those numbers against the chart's actual visible price range.
+What is drawn where:
+- Lines, boxes and every number come from ``chart_facts.compute_chart_facts``:
+  computed from the daily bars the chart shows, with the base/pivot rule the
+  re-entry logic uses. The base box sits on the real base (pivot day to its end,
+  base low to pivot), not on a guessed span.
+- The vision model (:class:`~cores.llm.features.buy_quality.BaseAnalysis`) only
+  names the pattern and writes the commentary. None of its numbers is drawn.
+- The caption band lists the computed checks one per row, then the model's read.
 
-Design principle (critical): the vision model must NEVER draw on the image. It
-returns STRUCTURED DATA (price levels + verdict); WE draw lines/labels at those
-exact y-coordinates, dropping any level that falls outside a plausible price
-band (validate_levels). This avoids hallucinated annotations on a financial
-image.
-
-Layout (subscriber-ready, S6 polish): the incoming mplfinance figure has three
-stacked panels (price / volume / RS). We grow the figure taller and re-stack
-those panels into clean, non-overlapping bands using explicit fractions
-(price : volume : RS ≈ 6 : 1.5 : 2.5), then add a dedicated CAPTION BAND at the
-bottom (its own ``axis('off')`` axes) carrying a tidy KOREAN summary + the full
-(wrapped) rationale + a disclaimer. The verdict text therefore never overlaps
-the candles, and S/R price labels sit INSIDE the plot near the left edge.
+The incoming mplfinance figure (price / volume / RS) is restyled dark, zoomed to
+the base, and re-stacked above a caption band.
 
 Public API::
 
     img = render_insight_image(daily_fig, analysis, ticker=..., company_name=...,
-                               price_min=..., price_max=...)   # -> bytes | None
+                               price_min=..., price_max=..., ohlc_df=..., facts=...)
+    img = await build_insight_image_for(ticker, company_name)  # one vision call
 
-    img = await build_insight_image_for(ticker, company_name)  # -> bytes | None
-    # Returns None when vision is unavailable; reuses ONE vision call.
-
-Constraints (mirror S1/S2/S3):
-- vision_available() gates build_insight_image_for; OFF -> None, no work.
-- Never raises to caller. Any failure returns None silently.
-- Korean font reuses cores.stock_chart's font setup (KOREAN_FONT_PROP).
+Never raises to the caller; any failure returns None. Korean font comes from
+cores.stock_chart (KOREAN_FONT_PROP).
 """
 
 from __future__ import annotations
@@ -43,28 +31,25 @@ import logging
 import textwrap
 
 from cores.llm.capabilities import vision_available
-from cores.llm.features.buy_quality import BaseAnalysis, validate_levels
+from cores.llm.features.buy_quality import BaseAnalysis
+from cores.llm.features.chart_facts import compute_chart_facts, market_key
 
 logger = logging.getLogger(__name__)
 
-# --- Premium dark theme palette (subscriber-facing "card" styling) --------- #
-_BG = "#0b0e14"          # figure background (near-black navy)
+# --- Dark card palette. Roles are told apart by shape/label too, not by red vs green. --- #
+_BG = "#0b0e14"          # figure background
 _PANEL = "#0f1320"       # axes panel background
-_GRID = "#1e2636"        # subtle gridlines
-_TXT = "#d6deeb"         # primary text (light)
-_TXT_DIM = "#8b97b0"     # secondary/dim text
-_GOLD = "#e5c07b"        # premium accent (pivot + base box = the hero)
+_GRID = "#1e2636"        # gridlines
+_TXT = "#d6deeb"         # primary text
+_TXT_DIM = "#8b97b0"     # secondary text
+_GOLD = "#e5c07b"        # pivot, base box, buy zone
+_BLUE = "#5aa9e6"        # 20-day average, met-check mark
+_VIOLET = "#c792ea"      # 50-day average, RS line
+_STOP = "#ff9e64"        # stop reference (dashed)
+_COLOR_TRADE_BUY = "#3fb950"    # past-trade buy marker (▲)
+_COLOR_TRADE_SELL = "#f85149"   # past-trade sell marker (▼)
 
-# Annotation colours (deterministic; we draw, never the LLM).
-_COLOR_SUPPORT = "#3fb950"      # green
-_COLOR_RESISTANCE = "#f85149"   # red
-_COLOR_BUY = _GOLD              # gold pivot (hero)
-_COLOR_STOP = "#d29922"         # amber
-_COLOR_BASEBOX = _GOLD          # base highlight box
-_COLOR_TRADE_BUY = "#3fb950"    # past-trade buy marker (green ▲)
-_COLOR_TRADE_SELL = "#f85149"   # past-trade sell marker (red ▼)
-
-_DISCLAIMER = "※ 분석 의견이며 투자 조언이 아닙니다."
+_DISCLAIMER = "※ 선과 숫자는 일봉 자료로 계산한 값, 패턴 이름과 해설은 AI 판독입니다. 분석 의견이며 투자 조언이 아닙니다."
 
 # Korean labels for the enum fields (numeric/enum stay as data; we map here for
 # display only). Anything unmapped falls back to the raw value.
@@ -109,211 +94,6 @@ def _ko_verdict(value: str) -> str:
     return _VERDICT_KO.get(str(value), str(value))
 
 
-def _draw_level(ax, price: float, color: str, label: str, *, linestyle: str,
-                linewidth: float, font_prop) -> None:
-    """Draw one horizontal price line + an IN-PLOT text label near the left edge.
-
-    The label is anchored just inside the left axis edge (x in axes-fraction via
-    a blended transform; y in data coords) so it never collides with the legend
-    (upper-left) nor gets clipped at the right edge.
-    """
-    ax.axhline(price, color=color, linestyle=linestyle, linewidth=linewidth,
-               alpha=0.85, zorder=4)
-    txt_kw = dict(color=color, fontsize=9, fontweight="bold", va="bottom",
-                  ha="left", transform=ax.get_yaxis_transform(), zorder=6,
-                  bbox=dict(boxstyle="round,pad=0.25", facecolor=_PANEL,
-                            edgecolor=color, linewidth=0.8, alpha=0.92))
-    if font_prop is not None:
-        txt_kw["fontproperties"] = font_prop
-    # x=0.015 axes-fraction (left), nudged up off the line; y in data coords.
-    ax.text(0.015, price, label, **txt_kw)
-
-
-def _pct_str(ratio: float) -> str:
-    """Format a ratio as a signed percent (``0.123`` -> ``+12%``)."""
-    try:
-        return f"{ratio * 100:+.0f}%"
-    except Exception:  # noqa: BLE001
-        return ""
-
-
-def _draw_forecast_band(price_ax, *, ohlc_len, current_price, target, stop,
-                        pcts=None, font_prop, currency_symbol="₩",
-                        price_decimals=0) -> None:
-    """Draw a forward UNCERTAINTY FAN of where similar past picks actually ended.
-
-    Rather than a straight target/stop wedge, this projects the cohort's REALIZED
-    30-day return distribution (``pcts`` = p10..p90, ratios) forward from today's
-    price, widening with sqrt(time) so the cone edges CURVE naturally (honest:
-    it's the historical outcome spread, not a predicted squiggle). The analysis's
-    own target/stop live in a compact top-right plan box, kept OFF the fan so
-    nothing is occluded. Falls back to a simple target/stop wedge when no
-    distribution is available. Never raises.
-    """
-    try:
-        import math
-
-        if not current_price or current_price <= 0 or not ohlc_len or ohlc_len < 2:
-            return
-        last_x = ohlc_len - 1
-        x0, _x1 = price_ax.get_xlim()
-        fwd = max(8, min(40, int(round(ohlc_len * 0.16))))
-        proj_x = last_x + fwd
-        price_ax.set_xlim(x0, proj_x + max(1.0, fwd * 0.08))
-
-        has_t = bool(target and target > 0 and abs(target - current_price) > 1e-9)
-        has_s = bool(stop and stop > 0 and abs(stop - current_price) > 1e-9)
-        have_fan = bool(pcts) and pcts.get("p90") is not None and pcts.get("p10") is not None
-        if not has_t and not has_s and not have_fan:
-            return
-
-        # Pad y so the fan + target/stop all fit.
-        ymin, ymax = price_ax.get_ylim()
-        ext = [current_price]
-        if has_t:
-            ext.append(target)
-        if has_s:
-            ext.append(stop)
-        if have_fan:
-            ext.append(current_price * (1.0 + pcts["p90"]))
-            ext.append(current_price * (1.0 + pcts["p10"]))
-        new_min, new_max = min([ymin] + ext), max([ymax] + ext)
-        pad = (new_max - new_min) * 0.06 or max(new_max * 0.02, 1.0)
-        price_ax.set_ylim(new_min - pad, new_max + pad)
-
-        # "Today" divider between history and the projection.
-        price_ax.axvline(last_x, color=_TXT_DIM, linestyle=":", linewidth=1.0,
-                         alpha=0.55, zorder=3)
-
-        if have_fan:
-            M = 24
-            tfs = [i / (M - 1) for i in range(M)]
-            xs = [last_x + tf * fwd for tf in tfs]
-
-            def _curve(p):
-                # sqrt(time) widening from today's price -> curved cone edge.
-                return [current_price * (1.0 + p * math.sqrt(tf)) for tf in tfs]
-
-            y10 = _curve(pcts["p10"])
-            y25 = _curve(pcts.get("p25") if pcts.get("p25") is not None else pcts["p10"])
-            y50 = _curve(pcts["p50"] if pcts.get("p50") is not None else 0.0)
-            y75 = _curve(pcts.get("p75") if pcts.get("p75") is not None else pcts["p90"])
-            y90 = _curve(pcts["p90"])
-            _FAN = "#5aa9e6"
-            price_ax.fill_between(xs, y10, y90, color=_FAN, alpha=0.10,
-                                  zorder=2, linewidth=0)
-            price_ax.fill_between(xs, y25, y75, color=_FAN, alpha=0.20,
-                                  zorder=2, linewidth=0)
-            price_ax.plot(xs, y50, color=_GOLD, linewidth=1.6, linestyle="--",
-                          alpha=0.95, zorder=4)
-            mk = dict(color="#0b0e14", fontsize=8.5, fontweight="bold",
-                      va="center", ha="right", zorder=7,
-                      bbox=dict(boxstyle="round,pad=0.25", facecolor=_GOLD,
-                                edgecolor="none", alpha=0.95))
-            if font_prop is not None:
-                mk["fontproperties"] = font_prop
-            price_ax.annotate(f"중앙값 {_pct_str(pcts['p50'])}",
-                              xy=(proj_x, y50[-1]), xytext=(-3, 0),
-                              textcoords="offset points", **mk)
-        else:
-            xs = [last_x, proj_x]
-            flat = [current_price, current_price]
-            if has_t:
-                price_ax.fill_between(xs, flat, [current_price, target],
-                                      color=_COLOR_SUPPORT, alpha=0.11, zorder=2)
-                price_ax.plot(xs, [current_price, target], color=_COLOR_SUPPORT,
-                              linewidth=1.7, linestyle="--", alpha=0.9, zorder=4)
-            if has_s:
-                price_ax.fill_between(xs, [current_price, stop], flat,
-                                      color=_COLOR_RESISTANCE, alpha=0.11, zorder=2)
-                price_ax.plot(xs, [current_price, stop], color=_COLOR_RESISTANCE,
-                              linewidth=1.7, linestyle="--", alpha=0.9, zorder=4)
-
-        # Plan levels (target/stop) in a compact LEFT-CENTRE box — sits in the
-        # empty sky above the early (low-price) candles, OFF the fan, and large
-        # enough to read (the top-right corner was too cramped/high).
-        def _plan(yfrac, color, text):
-            kw = dict(transform=price_ax.transAxes, color=color, fontsize=10,
-                      fontweight="bold", va="center", ha="left", zorder=8,
-                      bbox=dict(boxstyle="round,pad=0.35", facecolor=_PANEL,
-                                edgecolor=color, linewidth=1.0, alpha=0.93))
-            if font_prop is not None:
-                kw["fontproperties"] = font_prop
-            price_ax.text(0.02, yfrac, text, **kw)
-
-        if has_t:
-            _plan(0.56, _COLOR_SUPPORT,
-                  f"목표 {_format_price(target, symbol=currency_symbol, decimals=price_decimals)}"
-                  f" ({_pct_str(target / current_price - 1)})")
-        if has_s:
-            _plan(0.47 if has_t else 0.56, _COLOR_RESISTANCE,
-                  f"손절 {_format_price(stop, symbol=currency_symbol, decimals=price_decimals)}"
-                  f" ({_pct_str(stop / current_price - 1)})")
-
-        title_kw = dict(color=_TXT_DIM, fontsize=8.5, va="bottom", ha="center",
-                        zorder=6)
-        if font_prop is not None:
-            title_kw["fontproperties"] = font_prop
-        y_lo, y_hi = price_ax.get_ylim()
-        price_ax.text((last_x + proj_x) / 2.0, y_lo + (y_hi - y_lo) * 0.985,
-                      "비슷한 종목들의 30일 결과 분포 →", **title_kw)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("[INSIGHT_IMAGE] forecast band failed: %s", exc)
-
-
-def _draw_prob_bar(ax, dist, *, font_prop, target_reach=None,
-                   y=0.945, h=0.038) -> None:
-    """Draw a stacked 상승/횡보/하락 probability bar (axes-fraction) atop *ax*.
-
-    ``dist`` is a forecast_stats distribution dict {up, side, down, n, ...}. The
-    bar width-encodes each share; segments wide enough get an inline label. A
-    line below states the historical target-reach rate + disclaimer.
-    """
-    try:
-        from matplotlib.patches import Rectangle
-
-        up, side, down = (int(dist.get("up", 0)), int(dist.get("side", 0)),
-                          int(dist.get("down", 0)))
-        n = int(dist.get("n", 0))
-        total = max(1, up + side + down)
-        title_kw = dict(transform=ax.transAxes, va="center", ha="left",
-                        color=_TXT, fontsize=10, fontweight="bold")
-        if font_prop is not None:
-            title_kw["fontproperties"] = font_prop
-        ax.text(0.0, y + h + 0.030,
-                f"프리즘이 비슷한 종목 {n}번 분석 → 30일 뒤 실제로:", **title_kw)
-
-        cur = 0.0
-        for name, val, color in (("올랐다", up, _COLOR_SUPPORT),
-                                 ("제자리", side, _TXT_DIM),
-                                 ("빠졌다", down, _COLOR_RESISTANCE)):
-            w = val / total
-            if w <= 0:
-                continue
-            ax.add_patch(Rectangle((cur, y), w, h, transform=ax.transAxes,
-                                   facecolor=color, edgecolor=_BG, linewidth=1.0,
-                                   alpha=0.92, zorder=5, clip_on=False))
-            if w > 0.10:
-                lkw = dict(transform=ax.transAxes, va="center", ha="center",
-                           color="#0b0e14", fontsize=9, fontweight="bold", zorder=6)
-                if font_prop is not None:
-                    lkw["fontproperties"] = font_prop
-                ax.text(cur + w / 2, y + h / 2, f"{name} {val}%", **lkw)
-            cur += w
-
-        sub_kw = dict(transform=ax.transAxes, va="center", ha="left",
-                      color=_TXT_DIM, fontsize=9)
-        if font_prop is not None:
-            sub_kw["fontproperties"] = font_prop
-        sub = "※ 이 종목의 예측이 아니라, 과거 비슷한 종목들의 실제 결과 (올랐다=+10%이상·빠졌다=-10%이하)"
-        if target_reach and target_reach.get("rate") is not None:
-            approx = "≈" if target_reach.get("proxy") else ""
-            sub = f"이 중 목표가까지 도달 {approx}{target_reach['rate']}%   ·   " + sub
-        ax.text(0.0, y - 0.045, sub, **sub_kw)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("[INSIGHT_IMAGE] prob bar failed: %s", exc)
-
-
 def _classify_axes(fig):
     """Best-effort split of an mplfinance O'Neil fig into (price, volume, rs).
 
@@ -347,68 +127,6 @@ def _classify_axes(fig):
     return price_ax, volume_ax, rs_ax
 
 
-def _build_caption(analysis: BaseAnalysis, *, ticker: str,
-                   company_name: str | None,
-                   supports, resistances, buy, stop,
-                   currency_symbol="₩", price_decimals=0,
-                   forecast_line: str | None = None) -> str:
-    """Compose the KOREAN caption-band text (tidy summary + wrapped rationale).
-
-    Numeric/enum fields are mapped to Korean labels; the rationale is shown as
-    returned by the model (the prompt now requests Korean) and WRAPPED with
-    textwrap so nothing is truncated.
-    """
-    header = f"{company_name or ''} ({ticker})".strip()
-    rs_status = "예" if analysis.rs_line_new_high else "아니오"
-
-    def _won_list(levels):
-        return " · ".join(
-            _format_price(v, symbol=currency_symbol, decimals=price_decimals)
-            for v in levels
-        ) if levels else "-"
-
-    buy_txt = _format_price(buy[0], symbol=currency_symbol, decimals=price_decimals) if buy else "-"
-    stop_txt = _format_price(stop[0], symbol=currency_symbol, decimals=price_decimals) if stop else "-"
-
-    lines = [
-        f"{header}",
-        f"베이스 유형: {_ko_base_type(analysis.base_type)}    "
-        f"품질점수: {analysis.quality_score}/100    "
-        f"판정: {_ko_verdict(analysis.proper_or_faulty)}",
-        f"RS 신고가: {rs_status}    매수 피벗: {buy_txt}    손절: {stop_txt}",
-        f"지지: {_won_list(supports)}    저항: {_won_list(resistances)}",
-    ]
-
-    if forecast_line:
-        lines.append(forecast_line)
-
-    rationale = (analysis.rationale or "").strip().replace("\n", " ")
-    if rationale:
-        # Wrap to a readable width; never truncate.
-        wrapped = textwrap.fill(f"분석: {rationale}", width=58)
-        lines.append("")
-        lines.append(wrapped)
-
-    # Plain-language glossary so non-experts can read the O'Neil jargon used
-    # in the labels/tags above (베이스/N주/매수 피벗/RS 신고가/적합·부적합 …).
-    glossary_terms = [
-        "베이스=주가가 다지는 조정·횡보 구간('N주'=그 베이스가 형성된 기간)",
-        "매수 피벗=베이스 상단을 돌파할 때의 매수 기준가",
-        "RS 신고가=시장(지수) 대비 상대강도가 신고가 → 강세 신호",
-        "지지/저항=하락을 받쳐주는/상승을 막는 가격대",
-        "적합·부적합=오닐 기준 매수자리로 적절/부적절한 베이스 형태",
-    ]
-    # Use a font-safe marker ("▸") instead of the ℹ️ emoji: the Korean chart
-    # font (NanumGothicCoding) has no glyph for ℹ️, so it rendered as a tofu box.
-    glossary = "※ 용어 안내 — " + " · ".join(glossary_terms)
-    lines.append("")
-    lines.append(textwrap.fill(glossary, width=58))
-
-    lines.append("")
-    lines.append(_DISCLAIMER)
-    return "\n".join(lines)
-
-
 def _apply_premium_theme(fig, axes_list, *, font_prop=None) -> None:
     """Restyle the (light) mplfinance figure into a premium dark 'card' in-place.
 
@@ -439,101 +157,6 @@ def _apply_premium_theme(fig, axes_list, *, font_prop=None) -> None:
             pass
     except Exception as exc:  # noqa: BLE001
         logger.warning("[INSIGHT_IMAGE] theme failed: %s", exc)
-
-
-def _draw_base_box(price_ax, analysis, *, price_min, price_max,
-                   font_prop=None) -> None:
-    """Highlight the most-recent base region with a box + a pattern tag.
-
-    X is mplfinance candle-index space (0..N-1); N is read from the axis xlim,
-    and the box spans the last ``base_length_weeks*5`` trading days. Y spans the
-    base from a support/stop up to the pivot/resistance. Best-effort; on any
-    issue it is skipped silently.
-    """
-    try:
-        from matplotlib.patches import Rectangle
-
-        xmin, xmax = price_ax.get_xlim()
-        weeks = int(getattr(analysis, "base_length_weeks", 0) or 0)
-        base_days = weeks * 5
-        if base_days < 8:
-            base_days = max(20, int((xmax - xmin) * 0.12))
-        x_end = xmax - 2.0
-        x_start = max(xmin + 1.0, x_end - base_days)
-
-        sup = validate_levels(list(analysis.support_levels), price_min, price_max)
-        res = validate_levels(list(analysis.resistance_levels), price_min, price_max)
-        buy = validate_levels([analysis.buy_point], price_min, price_max)
-        stop = validate_levels([analysis.stop_loss], price_min, price_max)
-        tops = (res or []) + (buy or [])
-        bottoms = (sup or []) + (stop or [])
-        if tops and bottoms:
-            top, bottom = max(tops), min(bottoms)
-        else:
-            span = price_max - price_min
-            top, bottom = price_max - span * 0.18, price_min + span * 0.20
-        if top <= bottom:
-            return
-        pad = (top - bottom) * 0.08
-        bottom -= pad
-        top += pad
-
-        # Subtle fill + soft dashed gold border = a light pattern highlight
-        # (kept de-emphasised so it never dominates the candles or the fan).
-        price_ax.add_patch(Rectangle(
-            (x_start, bottom), x_end - x_start, top - bottom,
-            linewidth=0, facecolor=_COLOR_BASEBOX, alpha=0.05, zorder=2.4))
-        price_ax.add_patch(Rectangle(
-            (x_start, bottom), x_end - x_start, top - bottom,
-            linewidth=1.1, edgecolor=_COLOR_BASEBOX, facecolor="none",
-            linestyle=(0, (5, 3)), alpha=0.55, zorder=3.0))
-
-        tag = (f"{_ko_base_type(analysis.base_type)} · {weeks}주"
-               if weeks else _ko_base_type(analysis.base_type))
-        txt_kw = dict(color=_GOLD, fontsize=9, fontweight="bold",
-                      va="center", ha="left", zorder=7,
-                      bbox=dict(boxstyle="round,pad=0.3", facecolor=_PANEL,
-                                edgecolor=_COLOR_BASEBOX, linewidth=0.8, alpha=0.9))
-        if font_prop is not None:
-            txt_kw["fontproperties"] = font_prop
-        price_ax.text(x_start + 0.6, top, tag, **txt_kw)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("[INSIGHT_IMAGE] base box failed: %s", exc)
-
-
-def _draw_pivot_marker(price_ax, analysis, *, price_min, price_max,
-                       font_prop=None, currency_symbol="₩", price_decimals=0) -> None:
-    """Circle the buy pivot near the right edge + an arrow callout. Best-effort."""
-    try:
-        from matplotlib.patches import Ellipse
-
-        buy = validate_levels([analysis.buy_point], price_min, price_max)
-        if not buy:
-            return
-        pivot = buy[0]
-        xmin, xmax = price_ax.get_xlim()
-        cx = xmax - 6.0
-        w = max(6.0, (xmax - xmin) * 0.045)
-        h = (price_max - price_min) * 0.055
-        price_ax.add_patch(Ellipse(
-            (cx, pivot), width=w, height=h, fill=False, edgecolor=_GOLD,
-            linewidth=2.4, zorder=6))
-        txt_kw = dict(color="#0b0e14", fontsize=10, fontweight="bold", zorder=8,
-                      ha="left", va="center",
-                      bbox=dict(boxstyle="round,pad=0.35", facecolor=_GOLD,
-                                edgecolor="none", alpha=0.97))
-        if font_prop is not None:
-            txt_kw["fontproperties"] = font_prop
-        price_ax.annotate(
-            f"매수 피벗 {_format_price(pivot, symbol=currency_symbol, decimals=price_decimals)}",
-            xy=(cx, pivot), xycoords="data",
-            xytext=(xmin + (xmax - xmin) * 0.50,
-                    price_max - (price_max - price_min) * 0.08),
-            textcoords="data",
-            arrowprops=dict(arrowstyle="-|>", color=_GOLD, linewidth=2.0),
-            **txt_kw)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("[INSIGHT_IMAGE] pivot marker failed: %s", exc)
 
 
 def _draw_trade_markers(price_ax, trades, *, price_min, price_max,
@@ -577,249 +200,13 @@ def _draw_trade_markers(price_ax, trades, *, price_min, price_max,
                     label=("과거 매도" if not drew_sell else None))
                 drew_sell = True
         if drew_buy or drew_sell:
-            leg = price_ax.legend(loc="lower left", fontsize=8, framealpha=0.85)
+            leg = price_ax.legend(loc="upper left", fontsize=9, framealpha=0.9, facecolor=_PANEL,
+                                  edgecolor=_GRID, labelcolor=_TXT)
             if leg is not None and font_prop is not None:
                 for txt in leg.get_texts():
                     txt.set_fontproperties(font_prop)
     except Exception as exc:  # noqa: BLE001
         logger.warning("[INSIGHT_IMAGE] trade markers failed: %s", exc)
-
-
-def render_insight_image(
-    daily_fig,
-    analysis: BaseAnalysis,
-    *,
-    ticker: str,
-    company_name: str | None = None,
-    price_min: float,
-    price_max: float,
-    currency_symbol: str = "₩",
-    price_decimals: int = 0,
-    trades=None,
-    forecast: dict | None = None,
-    ohlc_len: int | None = None,
-) -> bytes | None:
-    """Overlay deterministic O'Neil annotations on the DAILY chart and add a
-    clean Korean caption band below it.
-
-    Draws (on the price axis, ``daily_fig.axes[0]``):
-      - support lines (green dashed + in-plot ``지지 ₩X`` label),
-      - resistance lines (red dashed + in-plot ``저항 ₩X`` label),
-      - buy_point / pivot (blue solid + in-plot ``매수 피벗 ₩X`` label),
-      - stop_loss (orange dashed + in-plot ``손절 ₩X`` label).
-    All levels are passed through :func:`validate_levels` first, so absurd /
-    out-of-band values are dropped. The verdict/analysis summary lives in a
-    dedicated CAPTION BAND below the chart (its own ``axis('off')`` axes), in
-    Korean, with the full rationale wrapped (no truncation).
-
-    Args:
-        daily_fig:    A matplotlib figure from create_oneil_daily_chart (or a
-                      compatible fig whose ``axes[0]`` is the price axis).
-        analysis:     The BaseAnalysis carrying the structured price levels.
-        ticker:       Stock ticker (used in the caption header).
-        company_name: Company name (used in the caption header).
-        price_min:    The chart's actual visible minimum price.
-        price_max:    The chart's actual visible maximum price.
-        trades:       Optional list of ``(x, price, side)`` past-trade tuples
-                      (x = candle-index position) to overlay as buy ▲ / sell ▼
-                      markers. Empty/None -> no markers (no-op).
-
-    Returns:
-        JPEG bytes on success, or ``None`` on any failure. Never raises.
-    """
-    try:
-        import matplotlib.pyplot as plt  # noqa: F401  (ensure backend import)
-
-        if daily_fig is None or not getattr(daily_fig, "axes", None):
-            logger.warning("[INSIGHT_IMAGE] no price axis on figure for %s", ticker)
-            return None
-
-        price_ax, volume_ax, rs_ax = _classify_axes(daily_fig)
-        if price_ax is None:
-            return None
-
-        # Reuse stock_chart's Korean font setup so labels render correctly.
-        try:
-            from cores.stock_chart import KOREAN_FONT_PROP as font_prop
-        except Exception:  # noqa: BLE001
-            font_prop = None
-
-        # --- Premium dark theme FIRST (patches then sit on dark panels) ------
-        _apply_premium_theme(daily_fig, [price_ax, volume_ax, rs_ax],
-                             font_prop=font_prop)
-
-        # --- Validate price levels (deterministic; we draw, not the LLM) -----
-        supports = validate_levels(
-            list(analysis.support_levels), price_min, price_max
-        )
-        resistances = validate_levels(
-            list(analysis.resistance_levels), price_min, price_max
-        )
-        buy = validate_levels([analysis.buy_point], price_min, price_max)
-        stop = validate_levels([analysis.stop_loss], price_min, price_max)
-
-        def _fmt(v):
-            return _format_price(v, symbol=currency_symbol, decimals=price_decimals)
-
-        # --- HERO annotations: pattern box + pivot circle/callout ------------
-        _draw_base_box(price_ax, analysis, price_min=price_min,
-                       price_max=price_max, font_prop=font_prop)
-        _draw_pivot_marker(price_ax, analysis, price_min=price_min,
-                           price_max=price_max, font_prop=font_prop,
-                           currency_symbol=currency_symbol, price_decimals=price_decimals)
-
-        # --- Supporting levels (de-emphasised dashed lines + labels) ---------
-        # Decluttered: when a forecast band is drawn (production), the price
-        # panel keeps only the HERO (base box + pivot + forward band). The
-        # support/resistance/stop numbers still live in the caption text, so we
-        # skip the busy stack of on-plot lines. Without a forecast (tests /
-        # fallback) we keep them for the standalone annotated chart.
-        if not forecast:
-            for lv in supports:
-                _draw_level(price_ax, lv, _COLOR_SUPPORT, f"지지 {_fmt(lv)}",
-                            linestyle=(0, (4, 3)), linewidth=1.1, font_prop=font_prop)
-            for lv in resistances:
-                _draw_level(price_ax, lv, _COLOR_RESISTANCE, f"저항 {_fmt(lv)}",
-                            linestyle=(0, (4, 3)), linewidth=1.1, font_prop=font_prop)
-            if stop:
-                _draw_level(price_ax, stop[0], _COLOR_STOP,
-                            f"손절 {_fmt(stop[0])}", linestyle="--",
-                            linewidth=1.2, font_prop=font_prop)
-        # buy pivot is rendered by _draw_pivot_marker (circle + callout) above
-
-        # --- Past-trade markers (subscriber-facing; from the tracking DB) -----
-        if trades:
-            _draw_trade_markers(price_ax, trades, price_min=price_min,
-                                price_max=price_max, font_prop=font_prop)
-
-        # --- Forecast band (forward scenario cone) + probability panel -------
-        prob = None
-        target_reach = None
-        forecast_line = None
-        if forecast:
-            prob = forecast.get("dist")
-            _draw_forecast_band(
-                price_ax,
-                ohlc_len=ohlc_len,
-                current_price=forecast.get("current_price"),
-                target=forecast.get("target"),
-                stop=forecast.get("stop"),
-                pcts=(prob or {}).get("pcts"),
-                font_prop=font_prop,
-                currency_symbol=currency_symbol,
-                price_decimals=price_decimals,
-            )
-            target_reach = forecast.get("target_reach")
-            if isinstance(prob, dict) and prob.get("n"):
-                forecast_line = (
-                    f"비슷한 종목 {prob['n']}번 중 30일 뒤 → "
-                    f"올랐다 {prob.get('up', 0)}% · 제자리 {prob.get('side', 0)}% · "
-                    f"빠졌다 {prob.get('down', 0)}%  (이 종목 보장 아님)"
-                )
-
-        # --- Re-stack the panels into clean bands + add a caption band ---
-        _relayout_with_caption(
-            daily_fig, price_ax, volume_ax, rs_ax,
-            caption=_build_caption(
-                analysis, ticker=ticker, company_name=company_name,
-                supports=supports, resistances=resistances, buy=buy, stop=stop,
-                currency_symbol=currency_symbol, price_decimals=price_decimals,
-                forecast_line=forecast_line,
-            ),
-            font_prop=font_prop,
-            prob=prob,
-            target_reach=target_reach,
-        )
-
-        return _fig_to_jpeg(daily_fig)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("[INSIGHT_IMAGE] render failed for %s: %s", ticker, exc)
-        return None
-
-
-def _relayout_with_caption(fig, price_ax, volume_ax, rs_ax, *, caption,
-                           font_prop, prob=None, target_reach=None) -> None:
-    """Grow the figure taller and re-stack panels into clean, spaced bands.
-
-    Band layout (figure fraction, top→bottom), x-span 0.09..0.95:
-      price  : 0.620 .. 0.955   (h 0.335)  — ratio ~6
-      volume : 0.520 .. 0.605   (h 0.085)  — ratio ~1.5
-      rs     : 0.395 .. 0.490   (h 0.095)  — ratio ~2.5
-      caption: 0.020 .. 0.355   (own axis('off'))
-
-    Missing panels (e.g. the tiny single-axes test fig) simply expand the price
-    band downward. Never raises; on error the figure is left as-is.
-    """
-    try:
-        # Taller, balanced aspect for subscriber publishing.
-        try:
-            fig.set_size_inches(12, 14, forward=True)
-        except Exception:  # noqa: BLE001
-            pass
-
-        left, width = 0.09, 0.86
-
-        have_vol = volume_ax is not None
-        have_rs = rs_ax is not None
-
-        if have_vol and have_rs:
-            price_box = (left, 0.620, width, 0.335)
-            vol_box = (left, 0.520, width, 0.085)
-            rs_box = (left, 0.395, width, 0.095)
-            cap_top = 0.355
-        elif have_vol:
-            price_box = (left, 0.560, width, 0.395)
-            vol_box = (left, 0.430, width, 0.110)
-            rs_box = None
-            cap_top = 0.380
-        else:
-            # Minimal fig (tests): big price band, large caption.
-            price_box = (left, 0.480, width, 0.475)
-            vol_box = None
-            rs_box = None
-            cap_top = 0.430
-
-        price_ax.set_position(price_box)
-        if have_vol and vol_box is not None:
-            volume_ax.set_position(vol_box)
-        if have_rs and rs_box is not None:
-            rs_ax.set_position(rs_box)
-            # Clean, compact Korean-ish label; no title overlapping neighbours.
-            try:
-                rs_ax.set_title("")  # drop any prior title text
-            except Exception:  # noqa: BLE001
-                pass
-            ylbl_kw = dict(fontsize=8)
-            if font_prop is not None:
-                ylbl_kw["fontproperties"] = font_prop
-            try:
-                rs_ax.set_ylabel("RS (상대강도)", **ylbl_kw)
-            except Exception:  # noqa: BLE001
-                pass
-
-        # Caption band: dedicated, borderless axes carrying the Korean summary.
-        cap_ax = fig.add_axes([left, 0.020, width, cap_top - 0.020])
-        cap_ax.set_facecolor(_PANEL)
-        for _sp in cap_ax.spines.values():
-            _sp.set_color(_GRID)
-        cap_ax.set_xticks([])
-        cap_ax.set_yticks([])
-
-        # Probability bar occupies the top strip of the caption band; the text
-        # then starts below it. Without a bar, the text uses the full height.
-        text_top = 1.0
-        if isinstance(prob, dict) and prob.get("n"):
-            _draw_prob_bar(cap_ax, prob, font_prop=font_prop,
-                           target_reach=target_reach)
-            text_top = 0.84
-
-        txt_kw = dict(fontsize=11, va="top", ha="left", linespacing=1.5,
-                      color=_TXT)
-        if font_prop is not None:
-            txt_kw["fontproperties"] = font_prop
-        cap_ax.text(0.0, text_top, caption, transform=cap_ax.transAxes, **txt_kw)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("[INSIGHT_IMAGE] relayout failed: %s", exc)
 
 
 def _fig_to_jpeg(fig, *, dpi: int = 110) -> bytes | None:
@@ -880,143 +267,435 @@ def _map_trades_to_x(events, ohlc_df):
         return []
 
 
+
+
+# --------------------------------------------------------------------------- #
+# Computed checks as text (one source for the caption, the header and the      #
+# grounding context given to the vision model)                                 #
+# --------------------------------------------------------------------------- #
+def _weeks(bars: int) -> str:
+    return f"{round(bars / 5)}주" if bars >= 8 else f"{bars}일"
+
+
+def _side(ratio: float) -> str:
+    return f"{'위' if ratio >= 0 else '아래'} {abs(ratio) * 100:.1f}%"
+
+
+def state_text(facts: dict) -> str:
+    """One-line headline of where the price stands against its base."""
+    state = facts["state"]
+    if state == "base":
+        return f"베이스 {_weeks(facts['base_bars'])} · 피벗까지 {-facts['dist_to_pivot'] * 100:.1f}%"
+    if state == "breakout":
+        return f"피벗 돌파 {facts['breakout_days']}일째 · 피벗 대비 {facts['dist_to_pivot'] * 100:+.1f}%"
+    if state == "pullback":
+        return f"고점 뒤 조정 {facts['base_bars']}일째 · 고점 대비 {facts['dist_to_pivot'] * 100:+.1f}%"
+    if facts.get("none_reason") == "deep":
+        return f"고점 대비 {facts['drawdown'] * 100:+.0f}% 조정 중"
+    return "베이스 없이 고점을 높이는 중"
+
+
+def fact_rows(facts: dict, fmt) -> list[tuple[bool | None, str, str]]:
+    """Caption rows ``(met, label, value)``; ``met`` None = a value with no pass/fail reading.
+
+    A row whose inputs are unknown is left out rather than filled with a guess.
+    """
+    rows, state = [], facts["state"]
+    limit = f"+{facts['buy_zone'] * 100:.0f}%"
+    if state in ("base", "breakout"):
+        rows.append((None, "베이스", f"{_weeks(facts['base_bars'])} · 깊이 {facts['depth'] * 100:.0f}% · "
+                                    f"피벗 {fmt(facts['pivot'])}"))
+    elif state == "pullback":
+        rows.append((None, "베이스", f"없음 — 최근 고점 {fmt(facts['pivot'])} 뒤 {facts['base_bars']}일째 조정"
+                                    f"(깊이 {facts['depth'] * 100:.0f}%)"))
+    elif facts.get("none_reason") == "deep":
+        rows.append((None, "베이스", f"없음 — 최근 고점 대비 {facts['drawdown'] * 100:+.0f}% 조정, "
+                                    f"기준({facts['max_depth'] * 100:.0f}% 이내)보다 깊음"))
+    else:
+        age = facts["recent_high_age"]
+        rows.append((None, "베이스", "없음 — 쉬는 구간 없이 고점을 높이는 중(최근 고점 "
+                                    + (f"{age}일 전)" if age else "오늘)")))
+
+    dist = facts.get("dist_to_pivot")
+    if state == "base":
+        ready = -dist <= facts["buy_zone"]
+        rows.append((ready, "매수 위치", f"피벗까지 {-dist * 100:.1f}% 남음" + (" — 돌파 대기 구간" if ready else "")))
+    elif state == "breakout":
+        head = f"돌파 {facts['breakout_days']}일째 · "
+        if dist < 0:
+            rows.append((False, "매수 위치", head + f"피벗 아래로 되밀림 {dist * 100:.1f}%"))
+        else:
+            inside = dist <= facts["buy_zone"]
+            rows.append((inside, "매수 위치", head + f"피벗 대비 {dist * 100:+.1f}% — 매수 한도({limit}) "
+                                              + ("안" if inside else "초과")))
+    elif state == "pullback":
+        rows.append((None, "매수 위치", f"최근 고점까지 {-dist * 100:.1f}%"))
+
+    if facts.get("dist_ma50") is not None:
+        value = f"50일선 {_side(facts['dist_ma50'])}"
+        if facts.get("dist_ma20") is not None:
+            value += f" · 20일선 {_side(facts['dist_ma20'])}"
+        rows.append((facts.get("trend_ok"), "추세", value))
+    if facts.get("dist_high252") is not None:
+        d = facts["dist_high252"]
+        rows.append((None, "52주 고가", "52주 신고가 부근" if d >= -0.005 else f"고가 대비 {d * 100:+.1f}%"))
+
+    if state == "breakout":
+        ratio = facts.get("breakout_volume")
+        if ratio is None:
+            rows.append((None, "거래량", "돌파일 거래량은 장 마감 뒤 확인"))
+        else:
+            rows.append((ratio >= facts["follow_through_volume"], "거래량", f"돌파일 거래량이 20일 평균의 {ratio:.1f}배"))
+    elif facts.get("volume_dryup") is not None:
+        ratio = facts["volume_dryup"]
+        rows.append(((ratio < 1.0) if state == "base" else None, "거래량", f"최근 10일 평균이 50일 평균의 {ratio:.2f}배"
+                                         + (" (거래 늘어남)" if ratio >= 1.0 else " (조정 중 거래 감소)" if state in ("base", "pullback")
+                                            else " (거래 줄어듦)")))
+
+    if facts.get("rs_3m") is not None:
+        value, high = f"지수 대비 3개월 {round(facts['rs_3m'] * 100):+d}%", facts.get("rs_new_high")
+        if high is not None:
+            value += " · RS선 52주 신고가" if high else " · RS선 신고가 아님"
+        rows.append((high, "상대강도", value))
+    return rows
+
+
+def facts_context(facts: dict, fmt) -> str:
+    """Grounding text for the vision call so its commentary cannot contradict the drawn numbers."""
+    lines = [f"- {label}: {value}" for _, label, value in fact_rows(facts, fmt)]
+    return ("아래는 가격 자료로 직접 계산한 값입니다. rationale 에 숫자를 쓸 때는 이 값만 쓰고, 이 값과 어긋나는 "
+            "서술은 하지 않습니다. 패턴 유형·핸들·타이트함은 차트에서 판독합니다.\n"
+            + "\n".join(lines) + f"\n- 현재가: {fmt(facts['price'])}")
+
+
+def _ai_line(analysis: BaseAnalysis, facts: dict | None = None) -> str:
+    """The model's own read. It also sees the weekly chart, so it may name a base the daily rule does not."""
+    line = (f"AI 패턴 판독: {_ko_base_type(analysis.base_type)} · {_ko_verdict(analysis.proper_or_faulty)} · "
+            f"품질 {analysis.quality_score}/100")
+    differs = facts is not None and facts["state"] in ("none", "pullback") and analysis.base_type not in ("none", "faulty")
+    return line + (" (주봉까지 본 판독 — 위 일봉 계산과 다름)" if differs else "")
+
+
+# --------------------------------------------------------------------------- #
+# Drawing                                                                      #
+# --------------------------------------------------------------------------- #
+def _text_kw(font_prop, **kw) -> dict:
+    if font_prop is not None:
+        kw["fontproperties"] = font_prop
+    return kw
+
+
+def _draw_averages(price_ax, volume_ax, df, *, font_prop) -> None:
+    """Replace the chart's own average lines with the two the sell/re-entry rules read."""
+    for line in list(price_ax.lines):
+        line.remove()
+    xs, close = list(range(len(df))), df["Close"]
+    for window, color, width, name in ((20, _BLUE, 1.1, "20일선"), (50, _VIOLET, 1.9, "50일선")):
+        price_ax.plot(xs, close.rolling(window).mean().values, color=color, linewidth=width, zorder=3.5, label=name)
+    legend = price_ax.legend(loc="upper left", fontsize=9, facecolor=_PANEL, edgecolor=_GRID, labelcolor=_TXT,
+                             framealpha=0.9, prop=font_prop)
+    legend.set_zorder(8)
+    if volume_ax is not None:
+        volume_ax.plot(xs, df["Volume"].rolling(50).mean().values, color=_TXT_DIM, linewidth=1.0, zorder=4)
+        volume_ax.text(0.008, 0.86, "거래량 (선 = 50일 평균)", transform=volume_ax.transAxes,
+                       **_text_kw(font_prop, color=_TXT_DIM, fontsize=8.5, va="center", ha="left", zorder=6))
+        volume_ax.set_ylabel("")
+        for bar in volume_ax.patches:
+            bar.set_alpha(0.6)
+
+
+def _draw_rs(rs_ax, df, facts, *, font_prop) -> None:
+    """Redraw the RS line on the candle x-positions; mark the last point only when it is a 52-week high."""
+    if rs_ax is None or "RS" not in df.columns:
+        return
+    rs_ax.clear()
+    rs_ax.plot(list(range(len(df))), df["RS"].values, color=_VIOLET, linewidth=1.4, zorder=3)
+    if facts.get("rs_new_high"):
+        rs_ax.scatter([len(df) - 1], [float(df["RS"].dropna().iloc[-1])], marker="^", s=80, color=_BLUE, zorder=5)
+    rs_ax.text(0.008, 0.86, "상대강도 (종목 ÷ 지수, 오를수록 지수보다 강함)", transform=rs_ax.transAxes,
+               **_text_kw(font_prop, color=_TXT_DIM, fontsize=8.5, va="center", ha="left", zorder=6))
+
+
+def _entry_near(facts) -> bool:
+    """Buy limit and stop reference are shown only once price is at the pivot or within reach of it."""
+    state = facts["state"]
+    return state == "breakout" or (state == "base" and -facts["dist_to_pivot"] <= facts["buy_zone"])
+
+
+def _zoom(price_ax, volume_ax, rs_ax, df, facts) -> tuple[float, float]:
+    """Show about six months, widened to hold the whole base, with room on the right for labels.
+
+    Returns the new (ymin, ymax) of the price axis.
+    """
+    n = len(df)
+    start = min(n - 130, facts.get("pivot_idx", n) - 15)
+    start = max(0, n - 260, start)
+    xlim = (start - 0.5, n - 1 + max(18, int((n - start) * 0.21)))
+    window = df.iloc[start:]
+    levels = [float(window["Low"].min()), float(window["High"].max())]
+    if _entry_near(facts):
+        levels += [facts["buy_limit"], facts["stop_ref"]]
+    low, high = min(levels), max(levels)
+    margin = (high - low) * 0.05 or high * 0.02
+    months = [i for i in range(max(start, 1), n) if df.index[i].month != df.index[i - 1].month]
+    panels = [ax for ax in (price_ax, volume_ax, rs_ax) if ax is not None]
+    for ax in panels:
+        ax.set_xlim(*xlim)
+        ax.set_xticks(months)
+        ax.set_xticklabels([f"{df.index[i]:%y.%m}" for i in months], rotation=0, ha="center")
+        ax.tick_params(axis="x", labelbottom=ax is panels[-1])
+    price_ax.set_ylim(low - margin, high + margin)
+    if volume_ax is not None:
+        volume_ax.set_ylim(0, float(window["Volume"].max()) * 1.2)
+    if rs_ax is not None and "RS" in df.columns and window["RS"].notna().any():
+        lo, hi = float(window["RS"].min()), float(window["RS"].max())
+        pad = (hi - lo) * 0.15 or 1.0
+        rs_ax.set_ylim(lo - pad, hi + pad)
+    return low - margin, high + margin
+
+
+def _draw_right_labels(price_ax, labels, x, *, font_prop) -> None:
+    """Price tags in the right margin, pushed apart so they never overlap; lines stay at the true price."""
+    low, high = price_ax.get_ylim()
+    gap, ys = (high - low) * 0.047, []
+    for y, _, _ in sorted(labels):
+        ys.append(max(y, ys[-1] + gap) if ys else max(y, low + gap * 0.6))
+    overflow = (ys[-1] - (high - gap * 0.6)) if ys else 0
+    if overflow > 0:
+        ys = [y - overflow for y in ys]
+    for (_, text, color), y in zip(sorted(labels), ys):
+        price_ax.text(x, y, text, **_text_kw(
+            font_prop, color=color, fontsize=9.5, fontweight="bold", va="center", ha="left", zorder=9,
+            bbox=dict(boxstyle="round,pad=0.25", facecolor=_PANEL, edgecolor=color, linewidth=0.8, alpha=0.95)))
+
+
+def _draw_structure(price_ax, facts, analysis, *, fmt, font_prop) -> None:
+    """Base box on the real base, pivot line, buy zone, stop reference, 52-week high and price tags."""
+    from matplotlib.patches import Rectangle
+
+    state, n = facts["state"], facts["n"]
+    x_right = price_ax.get_xlim()[1]
+    labels = [(facts["price"], f"현재 {fmt(facts['price'])}", _TXT)]
+    pivot = facts.get("pivot")
+    if pivot is not None:
+        x0, x1 = facts["pivot_idx"], facts["base_end_idx"]
+        price_ax.plot([x0, x_right], [pivot, pivot], color=_GOLD, linewidth=1.6, zorder=5)
+        labels.append((pivot, f"{'피벗' if state != 'pullback' else '최근 고점'} {fmt(pivot)}", _GOLD))
+        if state != "pullback":
+            low = facts["base_low"]
+            price_ax.add_patch(Rectangle((x0, low), x1 - x0, pivot - low, facecolor=_GOLD, alpha=0.07,
+                                         linewidth=0, zorder=2.4))
+            price_ax.add_patch(Rectangle((x0, low), x1 - x0, pivot - low, facecolor="none", edgecolor=_GOLD,
+                                         linewidth=1.1, linestyle=(0, (5, 3)), alpha=0.7, zorder=3))
+            named = analysis.base_type not in ("none", "faulty")
+            tag = (f"{_ko_base_type(analysis.base_type) if named else '베이스'} · {_weeks(facts['base_bars'])} · "
+                   f"깊이 {facts['depth'] * 100:.0f}%")
+            # Above the pivot line and ending at the base's right edge: no candle of the base reaches there.
+            price_ax.annotate(tag, (x1, pivot), xytext=(-2, 5), textcoords="offset points", **_text_kw(
+                font_prop, color=_GOLD, fontsize=9.5, fontweight="bold", va="bottom", ha="right", zorder=7,
+                bbox=dict(boxstyle="round,pad=0.3", facecolor=_PANEL, edgecolor=_GOLD, linewidth=0.8, alpha=0.92)))
+        if _entry_near(facts):   # buy zone (pivot to the chase limit) and stop reference, right of the base
+            price_ax.fill_between([x1, x_right], pivot, facts["buy_limit"], color=_GOLD, alpha=0.13,
+                                  linewidth=0, zorder=2.2)
+            price_ax.plot([x1, x_right], [facts["stop_ref"]] * 2, color=_STOP, linewidth=1.2,
+                          linestyle=(0, (4, 3)), zorder=4)
+            labels.append((facts["buy_limit"], f"매수 한도 +{facts['buy_zone'] * 100:.0f}% {fmt(facts['buy_limit'])}", _GOLD))
+            labels.append((facts["stop_ref"], f"손절 -{facts['stop_cap'] * 100:.0f}% {fmt(facts['stop_ref'])}", _STOP))
+        if state == "breakout":
+            price_ax.axvline(facts["breakout_idx"], color=_GOLD, linestyle=":", linewidth=1.0, alpha=0.7, zorder=3)
+
+    high = facts.get("high252")
+    low_y, high_y = price_ax.get_ylim()
+    if high is not None and low_y < high < high_y and (pivot is None or abs(high / pivot - 1) > 0.01):
+        price_ax.plot([price_ax.get_xlim()[0], x_right], [high, high], color=_TXT_DIM, linewidth=0.9,
+                      linestyle=":", zorder=3)
+        labels.append((high, f"52주 고가 {fmt(high)}", _TXT_DIM))
+    _draw_right_labels(price_ax, labels, n - 1 + 1.5, font_prop=font_prop)
+
+
+def _layout(fig, price_ax, volume_ax, rs_ax, *, header, sub, chip, rows, analysis, facts, font_prop) -> None:
+    """Re-stack the panels under a header and above the caption band (figure 12 x 14 in)."""
+    fig.set_size_inches(12, 14, forward=True)
+    left, width = 0.07, 0.86
+    if volume_ax is not None and rs_ax is not None:
+        boxes, cap_top = ((0.515, 0.415), (0.425, 0.075), (0.335, 0.075)), 0.293
+    elif volume_ax is not None:
+        boxes, cap_top = ((0.520, 0.410), (0.410, 0.095), None), 0.380
+    else:
+        boxes, cap_top = ((0.470, 0.460), None, None), 0.430
+    for ax, box in zip((price_ax, volume_ax, rs_ax), boxes):
+        if ax is not None and box is not None:
+            ax.set_position((left, box[0], width, box[1]))
+    price_ax.set_ylabel("")
+
+    if getattr(fig, "_suptitle", None) is not None:
+        fig._suptitle.set_text("")
+    fig.text(left, 0.972, header, **_text_kw(font_prop, color=_TXT, fontsize=18, fontweight="bold", va="center", ha="left"))
+    fig.text(left, 0.948, sub, **_text_kw(font_prop, color=_TXT_DIM, fontsize=10, va="center", ha="left"))
+    if chip:
+        fig.text(left + width, 0.966, chip, **_text_kw(
+            font_prop, color=_BG, fontsize=12.5, fontweight="bold", va="center", ha="right",
+            bbox=dict(boxstyle="round,pad=0.45", facecolor=_GOLD, edgecolor="none")))
+
+    cap = fig.add_axes([left, 0.020, width, cap_top - 0.020])
+    cap.set_facecolor(_PANEL)
+    for spine in cap.spines.values():
+        spine.set_color(_GRID)
+    cap.set_xticks([])
+    cap.set_yticks([])
+
+    def put(x, y, text, **kw):
+        cap.text(x, y, text, transform=cap.transAxes, **_text_kw(font_prop, **{"va": "top", "ha": "left", **kw}))
+
+    y, step = 0.935, 0.083
+    for met, label, value in rows:
+        mark = "●" if met else "○" if met is not None else "·"
+        put(0.018, y, mark, color=_BLUE if met else _TXT_DIM, fontsize=12)
+        put(0.047, y, label, color=_TXT_DIM, fontsize=11.5)
+        put(0.170, y, value, color=_TXT, fontsize=11.5)
+        y -= step
+    if rows:
+        put(0.982, 0.935, "● 충족  ○ 미충족", color=_TXT_DIM, fontsize=9, ha="right")
+        cap.plot([0.018, 0.982], [y + 0.018, y + 0.018], color=_GRID, linewidth=1.0, transform=cap.transAxes)
+        y -= 0.02
+    put(0.018, y, _ai_line(analysis, facts), color=_GOLD, fontsize=11.5, fontweight="bold")
+    rationale = (analysis.rationale or "").strip().replace("\n", " ")
+    if rationale:
+        put(0.018, y - step, textwrap.fill(rationale, width=64), color=_TXT, fontsize=11, linespacing=1.5)
+    put(0.018, 0.070, _DISCLAIMER, color=_TXT_DIM, fontsize=9)
+
+
+def render_insight_image(
+    daily_fig,
+    analysis: BaseAnalysis,
+    *,
+    ticker: str,
+    company_name: str | None = None,
+    price_min: float,
+    price_max: float,
+    currency_symbol: str = "₩",
+    price_decimals: int = 0,
+    trades=None,
+    ohlc_df=None,
+    facts: dict | None = None,
+) -> bytes | None:
+    """Restyle the DAILY chart, draw the computed structure on it and add the caption band.
+
+    Args:
+        daily_fig:    Figure from create_oneil_daily_chart (``axes[0]`` = price axis).
+        analysis:     The model's read; only its pattern name, verdict, score and commentary are shown.
+        price_min/price_max: Visible price band, used for trade markers when no zoom is applied.
+        trades:       Optional ``(x, price, side)`` past-trade tuples (x = candle index).
+        ohlc_df:      The plotted bars (position i <-> candle i). With *facts*, enables every overlay.
+        facts:        ``compute_chart_facts`` result. Without it only the themed chart and the
+                      model's read are shown: nothing is drawn from the model's own numbers.
+
+    Returns JPEG bytes, or None on any failure. Never raises.
+    """
+    try:
+        import matplotlib.pyplot as plt  # noqa: F401  (ensure backend import)
+
+        if daily_fig is None or not getattr(daily_fig, "axes", None):
+            logger.warning("[INSIGHT_IMAGE] no price axis on figure for %s", ticker)
+            return None
+        price_ax, volume_ax, rs_ax = _classify_axes(daily_fig)
+        if price_ax is None:
+            return None
+        try:
+            from cores.stock_chart import KOREAN_FONT_PROP as font_prop
+        except Exception:  # noqa: BLE001
+            font_prop = None
+
+        def fmt(value):
+            return _format_price(value, symbol=currency_symbol, decimals=price_decimals)
+
+        rows, chip, sub = [], "", "일봉"
+        drawable = facts is not None and ohlc_df is not None and len(ohlc_df) == facts["n"]
+        if drawable:
+            _draw_averages(price_ax, volume_ax, ohlc_df, font_prop=font_prop)
+            _draw_rs(rs_ax, ohlc_df, facts, font_prop=font_prop)
+        _apply_premium_theme(daily_fig, [price_ax, volume_ax, rs_ax], font_prop=font_prop)
+        if drawable:
+            price_min, price_max = _zoom(price_ax, volume_ax, rs_ax, ohlc_df, facts)
+            _draw_structure(price_ax, facts, analysis, fmt=fmt, font_prop=font_prop)
+            rows, chip = fact_rows(facts, fmt), state_text(facts)
+            sub = f"일봉 · {facts['as_of']:%Y-%m-%d} 기준"
+        if trades:
+            _draw_trade_markers(price_ax, trades, price_min=price_min, price_max=price_max, font_prop=font_prop)
+
+        _layout(daily_fig, price_ax, volume_ax, rs_ax, header=f"{company_name or ''} ({ticker})".strip(),
+                sub=sub, chip=chip, rows=rows, analysis=analysis, facts=facts if drawable else None, font_prop=font_prop)
+        return _fig_to_jpeg(daily_fig)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[INSIGHT_IMAGE] render failed for %s: %s", ticker, exc)
+        return None
+
+
 async def build_insight_image_for(
     ticker: str,
     company_name: str | None = None,
     *,
     market: str | None = None,
 ) -> bytes | None:
-    """Convenience: produce an annotated insight image for *ticker*.
+    """Produce the annotated insight image for *ticker* with ONE vision call.
 
-    Reuses ONE vision call: runs analyze_base_oneil to obtain the BaseAnalysis,
-    then regenerates the DAILY chart and renders annotations on it. Gated on
-    vision_available(); if vision is off, returns None and does NO work. Any
+    Order: daily chart -> computed facts -> vision read grounded on those facts
+    (plus the ticker's past trades) -> render. Gated on vision_available(); any
     failure returns None — never raises.
-
-    Note: this does NOT make a second vision call. The same analysis that gates
-    buy-quality is reused to drive the annotation.
     """
     if not vision_available():
         return None
-
-    _is_us = isinstance(market, str) and market.strip().lower() in (
-        "us", "usa", "united states"
-    )
-
-    # --- Past-trade lookup (NON-BLOCKING; no trades -> no markers/context) ----
-    # Fetched BEFORE the vision call so a concise text summary can be injected
-    # into analyze_base_oneil as grounding context. Any failure here must NOT
-    # break image generation, so it is fully isolated.
-    trade_events = []
-    trade_context = None
+    is_us = market_key(market) == "US"
+    daily_fig = None
     try:
-        from cores.llm.features.trade_history import (
-            get_trade_events,
-            summarize_trades,
-        )
+        from cores.stock_chart import create_oneil_daily_chart
 
-        trade_events = get_trade_events(ticker, market=market)
-        if trade_events:
-            # Plain text for the LLM (no matplotlib "$" escaping needed here).
-            _ctx_sym, _ctx_dec = ("$", 2) if _is_us else ("₩", 0)
-            trade_context = summarize_trades(
-                trade_events, currency_symbol=_ctx_sym, price_decimals=_ctx_dec
-            )
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("[INSIGHT_IMAGE] trade-history lookup failed for %s: %s",
-                       ticker, exc)
-        trade_events, trade_context = [], None
+        chart_out = create_oneil_daily_chart(ticker, company_name=company_name, market=market, return_df=True)
+        daily_fig, ohlc_df = chart_out if isinstance(chart_out, tuple) else (chart_out, None)
+        if daily_fig is None or not getattr(daily_fig, "axes", None):
+            return None
+        facts = compute_chart_facts(ohlc_df, market) if ohlc_df is not None else None
 
-    try:
+        # Plain "$" for the model; "\\$" on the figure, where a bare "$" starts mathtext.
+        symbol, decimals = ("$", 2) if is_us else ("₩", 0)
+        context = [facts_context(facts, lambda v: _format_price(v, symbol=symbol, decimals=decimals))] if facts else []
+        trade_events = []
+        try:
+            from cores.llm.features.trade_history import get_trade_events, summarize_trades
+
+            trade_events = get_trade_events(ticker, market=market)
+            if trade_events:
+                context.append(summarize_trades(trade_events, currency_symbol=symbol, price_decimals=decimals))
+        except Exception as exc:  # noqa: BLE001 - trade history is optional
+            logger.warning("[INSIGHT_IMAGE] trade-history lookup failed for %s: %s", ticker, exc)
+            trade_events = []
+
         from cores.llm.features.buy_quality import analyze_base_oneil
 
         analysis = await analyze_base_oneil(
             ticker, company_name=company_name, market=market,
-            extra_context=trade_context,
+            extra_context="\n".join(c for c in context if c) or None,
         )
         if analysis is None:
             return None
 
-        from cores.stock_chart import create_oneil_daily_chart
-
-        # Request the df so trade dates can be mapped to candle-index x-positions.
-        chart_out = create_oneil_daily_chart(
-            ticker, company_name=company_name, market=market, return_df=True
-        )
-        if chart_out is None:
-            return None
-        if isinstance(chart_out, tuple):
-            daily_fig, ohlc_df = chart_out
-        else:  # defensive: older signature returned fig only
-            daily_fig, ohlc_df = chart_out, None
-        if daily_fig is None:
-            return None
-
-        # Derive the visible price band from the price axis.
-        price_ax = daily_fig.axes[0] if getattr(daily_fig, "axes", None) else None
-        if price_ax is None:
-            return None
-        price_min, price_max = price_ax.get_ylim()
-
-        # Map trade dates -> candle-index x positions (best-effort, isolated).
-        trade_xy = _map_trades_to_x(trade_events, ohlc_df) if trade_events else []
-
-        # --- Forecast band + probability (best-effort; isolated) -------------
-        # Reads THIS analysis's scenario (target/stop/score/trigger) from the
-        # tracking DB and the matching historical cohort distribution. Any
-        # failure -> forecast stays None and the image renders without it.
-        forecast = None
-        ohlc_len = None
-        try:
-            ohlc_len = int(len(ohlc_df)) if ohlc_df is not None else None
-            current_price = None
-            if ohlc_df is not None and len(ohlc_df):
-                for _c in ("Close", "close", "Adj Close"):
-                    if _c in getattr(ohlc_df, "columns", []):
-                        current_price = float(ohlc_df[_c].iloc[-1])
-                        break
-            from cores.llm.features.forecast_stats import (
-                get_forecast_distribution,
-                get_stock_scenario,
-                get_target_reach_rate,
-            )
-
-            scenario = get_stock_scenario(ticker, market=market) or {}
-            if current_price is None and scenario.get("analyzed_price"):
-                current_price = float(scenario["analyzed_price"])
-            dist = get_forecast_distribution(
-                market, scenario.get("buy_score"), scenario.get("trigger_type")
-            )
-            reach = get_target_reach_rate(market, scenario.get("buy_score"))
-            if current_price and (scenario.get("target_price") or scenario.get("stop_loss") or dist):
-                forecast = {
-                    "current_price": current_price,
-                    "target": scenario.get("target_price"),
-                    "stop": scenario.get("stop_loss"),
-                    "dist": dist,
-                    "target_reach": reach,
-                }
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("[INSIGHT_IMAGE] forecast lookup failed for %s: %s",
-                           ticker, exc)
-            forecast, ohlc_len = None, None
-
-        # Escape "$" as "\\$": matplotlib treats a bare "$" as mathtext, which
-        # corrupts adjacent Korean glyphs (renders them via the math 'rm' font).
-        _currency_symbol, _price_decimals = ("\\$", 2) if _is_us else ("₩", 0)
+        price_min, price_max = daily_fig.axes[0].get_ylim()
+        fig, daily_fig = daily_fig, None   # render closes the figure
         return render_insight_image(
-            daily_fig,
-            analysis,
-            ticker=ticker,
-            company_name=company_name,
-            price_min=price_min,
-            price_max=price_max,
-            currency_symbol=_currency_symbol,
-            price_decimals=_price_decimals,
-            trades=trade_xy,
-            forecast=forecast,
-            ohlc_len=ohlc_len,
+            fig, analysis, ticker=ticker, company_name=company_name,
+            price_min=price_min, price_max=price_max,
+            currency_symbol="\\$" if is_us else "₩", price_decimals=decimals,
+            trades=_map_trades_to_x(trade_events, ohlc_df) if trade_events else [],
+            ohlc_df=ohlc_df, facts=facts,
         )
     except Exception as exc:  # noqa: BLE001
         logger.warning("[INSIGHT_IMAGE] build failed for %s: %s", ticker, exc)
         return None
+    finally:
+        if daily_fig is not None:
+            try:
+                import matplotlib.pyplot as plt
+
+                plt.close(daily_fig)
+            except Exception:  # noqa: BLE001
+                pass
