@@ -505,6 +505,26 @@ def _single_pass_audit_rows(conn, slot):
     return tuple((groups[kind][0],) if groups[kind] else None for kind in ('MODEL_REQUEST', 'MODEL_RAW'))
 
 
+def entry_phase_counts(conn):
+    """Count stored decisions, not fills. Never reconstruct missing market history."""
+    from engine.scenario_entry_regime import entry_profile
+    from live.scenario_review_storage import review_text
+
+    counts = Counter()
+    for snapshot, context, proposal in conn.execute(
+            "SELECT snapshot, context, proposal FROM llm_scenario_decisions"):
+        profile = entry_profile(json.loads(review_text(snapshot)) if snapshot else {},
+                                json.loads(review_text(context)) if context else {})
+        if profile["entry_phase"] == "NOT_ENTRY":
+            continue
+        decision = json.loads(review_text(proposal)) if proposal else {}
+        action = decision.get("action") if isinstance(decision, dict) else None
+        counts[profile["entry_phase"], profile["entry_direction"],
+               action if action in ("OPEN", "WAIT") else "UNCLASSIFIED"] += 1
+    return [dict(phase=p, direction=d, proposal=a, count=n)
+            for (p, d, a), n in sorted(counts.items())]
+
+
 class Decisions:
     def __init__(self,tape,driver,mode,*,policy=None,model_generator=None,fixed_latency_ms=2000):
         self.tape,self.driver,self.mode=tape,driver,mode
@@ -877,6 +897,7 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
             model_failures=provider.failures-provider.input_failures,input_preparation_failures=provider.input_failures,
             decision_outcomes=dict(statuses),protection_outcomes=dict(driver.protection),economic=economic,
             runtime_outcome_reasons=dict(outcome_reasons),
+            entry_phase_counts=entry_phase_counts(conn),
             recovery_state=dict(policy_version=state.get("recovery",{}).get("policy_version"),
                                 phase=state.get("recovery",{}).get("phase"),stage=state.get("recovery",{}).get("stage")),
             tape_hash=tape.transcript_hash(),exchange_hash=session.digest(),cash_baseline_net=0,
