@@ -46,7 +46,12 @@ def main(argv=None) -> int:
                     help="after the open: only record fills the broker already shows (no signals, no orders)")
     ap.add_argument("--export", type=Path, default=None,
                     help="after a live run: also write the lane's display view (JSON for the dashboard card) here")
+    ap.add_argument("--post-channel", action="store_true",
+                    help="post the messages given as a JSON list on stdin to the market's channel (with --dry-run: send nothing)")
     args = ap.parse_args(argv)
+    if args.post_channel:   # before any lane import: this process must load only the market's own agent modules
+        import json
+        return post_channel(args.market.upper(), json.load(sys.stdin), args.dry_run)
     args.date = args.date or default_date(args.market)
 
     mode = "dry-run" if args.dry_run else os.environ.get("INVERSE_SIGNALS_MODE", "off").strip().lower()
@@ -116,27 +121,53 @@ def report_live(market: str, day: date, res) -> None:
 
 def publish_channel(market: str, messages: list) -> bool:
     """Send the lane's messages the way a stock batch does: queued on the market's tracking agent, which adds the
-    portfolio summary and the translated channels. Never raises: a failed post must not change the lane's run."""
+    portfolio summary and the translated channels. Never raises: a failed post must not change the lane's run.
+
+    Posted from a fresh interpreter: the KR and US agents share module names (cores, tracking), and this process
+    has already loaded the KR ones for its market data."""
     if not messages:
         return False
     try:
-        import asyncio
+        import json
+        import subprocess  # nosec B404 - starts this same script only
 
-        from tools import hardstop_seller as H
-
-        async def go():
-            H._bootstrap_path(market)
-            agent = await H._make_agent(market)
-            for m in messages:
-                agent._queue_message(m, None)
-            return await agent.send_telegram_message(H.CHAT_ID, await_broadcast=True)
-
-        sent = bool(asyncio.run(go()))
+        # fixed arguments: this interpreter, this file, a market from the argparse choices
+        here = Path(__file__).resolve()
+        cmd = [sys.executable, str(here), "--market", market.lower(), "--post-channel"]
+        quiet = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        proc = subprocess.run(cmd, input=json.dumps(messages), text=True, cwd=here.parents[1], timeout=1800, **quiet)  # nosec B603  # nosemgrep
+        sent = proc.returncode == 0
     except Exception as exc:  # noqa: BLE001
         print(f"CHANNEL failed: {type(exc).__name__}: {exc}")
         return False
     print(f"CHANNEL {'sent' if sent else 'NOT sent'} ({len(messages)})")
     return sent
+
+
+def post_channel(market: str, messages: list, dry_run: bool = False) -> int:
+    """The posting process itself (--post-channel, messages as a JSON list on stdin). 0 = delivered.
+    ``dry_run`` builds the agent and the portfolio summary and sends nothing."""
+    import asyncio
+    import importlib
+
+    from tools import hardstop_seller as H
+
+    async def go():
+        H._bootstrap_path(market)
+        importlib.import_module("cores")   # bind the market's own package before the agent module reorders sys.path
+        agent = await H._make_agent(market)
+        queue = getattr(agent, "_queue_message", None)   # KR keeps a message type beside the queue; US has the queue only
+        for m in messages:
+            if queue:
+                queue(m, None)
+            else:
+                agent.message_queue.append(m)
+        if dry_run:
+            print(f"POST dry-run: {len(messages)} message(s), summary {len(await agent.generate_report_summary())} chars")
+            return True
+        return await agent.send_telegram_message(H.CHAT_ID, await_broadcast=True)
+
+    return 0 if asyncio.run(go()) else 1
 
 
 ALERT_KIND = {"buy_ok": "매수 예약", "sell_ok": "매도 예약", "buy_failed": "매수 주문 실패", "sell_failed": "매도 주문 실패",
