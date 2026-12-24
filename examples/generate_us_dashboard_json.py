@@ -1351,6 +1351,15 @@ class USDashboardDataGenerator:
 
         return result
 
+    def get_inverse_lane(self, real_portfolio) -> Dict:
+        """Inverse lane rows (its own ledger, read-only), shown apart from the stock rows; {} when unavailable."""
+        try:
+            from prism_inverse.adapters.portfolio_view import dashboard_block
+            return dashboard_block("US", {s.get("ticker"): s.get("current_price") for s in real_portfolio or []})
+        except Exception as e:
+            logger.warning(f"inverse lane block skipped: {e}")
+            return {}
+
     def generate(self) -> Dict:
         """Generate all US dashboard data"""
         try:
@@ -1431,6 +1440,7 @@ class USDashboardDataGenerator:
                 },
                 'holdings': holdings,
                 'real_portfolio': real_portfolio,
+                'inverse': self.get_inverse_lane(real_portfolio),
                 'account_summary': account_summary,
                 'trading_history': trading_history,
                 'watchlist': watchlist,
