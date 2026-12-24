@@ -129,11 +129,12 @@ def publish_channel(market: str, messages: list) -> bool:
         return False
     try:
         import json
-        import subprocess
+        import subprocess  # nosec B404 - starts this same script only
 
+        # fixed arguments: this interpreter, this file, a market from the argparse choices
         proc = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--market", market.lower(), "--post-channel"],
                               input=json.dumps(messages), text=True, cwd=Path(__file__).resolve().parents[1], timeout=1800,
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # nosec B603  # nosemgrep
         sent = proc.returncode == 0
     except Exception as exc:  # noqa: BLE001
         print(f"CHANNEL failed: {type(exc).__name__}: {exc}")
@@ -156,7 +157,10 @@ def post_channel(market: str, messages: list, dry_run: bool = False) -> int:
         agent = await H._make_agent(market)
         queue = getattr(agent, "_queue_message", None)   # KR keeps a message type beside the queue; US has the queue only
         for m in messages:
-            queue(m, None) if queue else agent.message_queue.append(m)
+            if queue:
+                queue(m, None)
+            else:
+                agent.message_queue.append(m)
         if dry_run:
             print(f"POST dry-run: {len(messages)} message(s), summary {len(await agent.generate_report_summary())} chars")
             return True
