@@ -118,6 +118,34 @@ def test_channel_is_off_by_default_and_when_on_the_maintenance_chat_keeps_only_w
     assert R.publish_channel("KR", []) is False                              # nothing to say: the agent is never built
 
 
+def test_channel_post_runs_in_its_own_process_and_reports_delivery(monkeypatch, capsys):
+    import io
+    import json
+    import subprocess
+    import types
+
+    from tools import run_inverse_signals as R
+
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append((cmd, kw))
+        return types.SimpleNamespace(returncode=0 if len(calls) == 1 else 1)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert R.publish_channel("US", ["a", "b"]) is True and R.publish_channel("US", ["a"]) is False
+    cmd, kw = calls[0]
+    assert cmd[-3:] == ["--market", "us", "--post-channel"] and json.loads(kw["input"]) == ["a", "b"]
+    assert "CHANNEL sent (2)" in capsys.readouterr().out
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no interpreter")))
+    assert R.publish_channel("KR", ["a"]) is False                           # never raises into the lane's run
+
+    posted = []                                                              # the child: stdin list -> post, 0 = delivered
+    monkeypatch.setattr(R, "post_channel", lambda market, messages, dry: posted.append((market, messages, dry)) or 0)
+    monkeypatch.setattr("sys.stdin", io.StringIO('["x"]'))
+    assert R.main(["--market", "us", "--post-channel", "--dry-run"]) == 0 and posted == [("US", ["x"], True)]
+
+
 def test_portfolio_text_quotes_only_filled_rows_and_survives_a_failed_quote(tmp_path):
     import asyncio
 
