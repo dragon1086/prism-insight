@@ -599,7 +599,7 @@ def test_changed_context_records_only_allowed_field_without_order(tmp_path, monk
 
 def test_profiles_preserve_legacy_contract_schema():
     bundle, _ = inputs()
-    assert contract_for(bundle,"OHLC",1.,10000.)["schema"] == 2
+    assert contract_for(bundle,"OHLC",1.,10000., policy_profile="current-live-v2")["schema"] == 2
     contract = contract_for(bundle,"OHLC",1.,10000.,policy_profile="calculated-economic-v4")
     assert contract["schema"] == 4 and contract["review_binding"]
 
@@ -631,7 +631,7 @@ with network_boundary('frozen') as blocked:
         model_generator=generate if mode=='fixture' else None,clock_monotonic=lambda:wall[0])
 assert not blocked
 '''
-    env = dict(os.environ, PYTHONPATH=str(package))
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(package), str(package.parent)]))
     for mode in ("fixture", "frozen"):
         result = subprocess.run([sys.executable,"-c",script,str(tmp_path),mode],env=env,
                                 capture_output=True,text=True,timeout=120)

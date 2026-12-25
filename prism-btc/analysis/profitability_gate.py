@@ -70,7 +70,10 @@ def baseline_matches(proof):
 
 
 def evaluate(evidence):
+    from analysis.scenario_twin import matches_baseline
     missing = [name for name in CHECKS if evidence.get(name) is not True]
+    if not matches_baseline(evidence.get("baseline_contract")):
+        missing.append("baseline_contract")
     if not baseline_matches(evidence.get("baseline_trade_parity")):
         missing.append("baseline_trade_parity")
     # The floor belongs to the registered research environment, not the

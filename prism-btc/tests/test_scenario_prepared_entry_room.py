@@ -75,7 +75,7 @@ def test_native_replay_pins_explicit_room_evidence():
     bundle, _ = inputs()
     keys = (bundle, "OHLC", 1., 10000.)
     with pytest.raises(ValueError, match="reaction_room_requires_prepared_entry_plan_profile"):
-        contract_for(*keys, prepared_reaction_room=True)
+        contract_for(*keys, prepared_reaction_room=True, policy_profile="current-live-v2")
     baseline = contract_for(*keys, policy_profile="deployed-entry-plans-v5")
     candidate = contract_for(*keys, policy_profile="deployed-entry-plans-v5", prepared_reaction_room=True)
     assert candidate.pop("prepared_reaction_room") is True

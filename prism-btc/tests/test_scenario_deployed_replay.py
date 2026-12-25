@@ -25,7 +25,7 @@ def test_current_profile_has_host_gate_without_changing_legacy():
     assert c['initial_fee_context']==s and s==original
     assert 'broker_flags' not in contract_for(b,'OHLC',1.,10000.,policy_profile='economic-reject-goal-v2')
     with pytest.raises(ValueError,match='explicit_profile'):
-        contract_for(b,'OHLC',1.,10000.,initial_fee_context=s)
+        contract_for(b,'OHLC',1.,10000.,initial_fee_context=s, policy_profile="current-live-v2")
 
 
 @pytest.mark.parametrize('change',[lambda s:s.update(observed_at=s['observed_at']+100),
@@ -58,4 +58,4 @@ def test_wait_is_outside_simulated_model_deadline_and_seed_has_no_trades(tmp_pat
         assert context['observed_execution_fee_evidence']['status']=='AVAILABLE'
     assert result['economic']['net_change']==0
     with pytest.raises(ValueError,match='external_decision_wait'):
-        run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tmp_path/'tape',before_decision=before)
+        run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tmp_path/'tape',before_decision=before, policy_profile="current-live-v2")

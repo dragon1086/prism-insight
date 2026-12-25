@@ -83,7 +83,7 @@ def test_new_profile_matches_full_audit_hash_across_real_processes(tmp_path):
     from pathlib import Path
     package = Path(__file__).resolve().parents[1]
     env = dict(os.environ, PRISM_DISABLE_SIGNAL_PUBLISH='1',
-               PYTHONPATH=os.pathsep.join([str(package),str(package/'tests')]))
+               PYTHONPATH=os.pathsep.join([str(package),str(package.parent),str(package/'tests')]))
     script = 'import sys; from test_replay_process_identity import _run_process; _run_process(sys.argv[1],sys.argv[2])'
     for mode in ('fixture','frozen'):
         result = subprocess.run([sys.executable,'-c',script,str(tmp_path),mode],env=env,capture_output=True,text=True,timeout=120)

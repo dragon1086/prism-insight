@@ -16,7 +16,7 @@ def test_replay_does_not_emit_to_shared_observability_spool(tmp_path, monkeypatc
         emit_event('btc.scenario.settlement_recorded', service='fixture')
         return {'status': 'fixture'}
     monkeypatch.setattr(scenario_replay, '_run_replay', fake_replay)
-    assert run_replay(None, None, None)['status'] == 'fixture'
+    assert run_replay(None, None, None, policy_profile="current-live-v2")['status'] == 'fixture'
     assert not spool.exists()
     emit_event('btc.scenario.decision_input', service='demo')
     assert spool.exists()
@@ -48,8 +48,8 @@ def wait_policy(snapshot,c):
 def test_full_runtime_record_and_frozen_replay_same_hash(tmp_path):
     b,m=inputs();tape=tmp_path/'decisions.jsonl'
     with network_boundary('frozen') as blocked:
-        first=run_replay(b,m,tmp_path/'one',mode='fixture',tape_path=tape,policy=wait_policy)
-        replay=run_replay(b,m,tmp_path/'two',mode='frozen',tape_path=tape)
+        first=run_replay(b,m,tmp_path/'one',mode='fixture',tape_path=tape,policy=wait_policy, policy_profile="current-live-v2")
+        replay=run_replay(b,m,tmp_path/'two',mode='frozen',tape_path=tape, policy_profile="current-live-v2")
     assert blocked==[]
     assert first['model_decisions']==2 and first['economic']['net_change']==0
     assert first['result_hash']==replay['result_hash']
@@ -79,7 +79,7 @@ root = Path(sys.argv[1])
 mode = sys.argv[2]
 bundle, market = inputs()
 with network_boundary('frozen') as blocked:
-    run_replay(bundle, market, root / mode, mode=mode,
+    run_replay(bundle, market, root / mode, mode=mode, policy_profile='current-live-v2',
         tape_path=root / 'tape.jsonl', initial_state='recovery-stage0',
         model_generator=lambda **kw: SimpleNamespace(text='{}'))
 assert not blocked
@@ -105,7 +105,7 @@ def test_assembled_prompt_hashes_use_actual_wire_utf8_basis():
     from analysis.scenario_replay import contract_for
     from live.scenario_llm import SYSTEM_PROMPT, MA_STRUCTURE_PROMPT, FLAT_ENTRY_PROMPT
     b,_=inputs()
-    contract=contract_for(b,'OHLC',1.,10000.)
+    contract=contract_for(b,'OHLC',1.,10000., policy_profile="current-live-v2")
     assert (contract['model'],contract['effort']) == ('gpt-6.1-terra','low')
     assert contract['assembled_prompt_hash_basis']=='sha256_utf8'
     assert contract['assembled_prompt_hashes']['active']==hashlib.sha256((SYSTEM_PROMPT+MA_STRUCTURE_PROMPT).encode()).hexdigest()
@@ -115,7 +115,7 @@ def test_assembled_prompt_hashes_use_actual_wire_utf8_basis():
 def test_missing_mark_or_existing_output_never_runs_policy(tmp_path):
     b,m=inputs();m.mark=None
     with pytest.raises(ValueError,match='mark_history'):
-        run_replay(b,m,tmp_path/'bad',mode='fixture',tape_path=tmp_path/'t',policy=wait_policy)
+        run_replay(b,m,tmp_path/'bad',mode='fixture',tape_path=tmp_path/'t',policy=wait_policy, policy_profile="current-live-v2")
 
 
 def test_offline_network_boundary_denies_exchange_socket():
@@ -145,8 +145,8 @@ def test_real_runtime_simulated_open_exit_and_exact_tape_replay(tmp_path, monkey
                     entries=[dict(id='e1',price=100,quantity=.1)],take_profits=[],partial_stops=[],
                     chase=dict(max_bps=0,max_reprices=0))
     with network_boundary('frozen') as blocked:
-        first=run_replay(b,m,tmp_path/'open',mode='fixture',tape_path=tape,policy=policy)
-        second=run_replay(b,m,tmp_path/'copy',mode='frozen',tape_path=tape)
+        first=run_replay(b,m,tmp_path/'open',mode='fixture',tape_path=tape,policy=policy, policy_profile="current-live-v2")
+        second=run_replay(b,m,tmp_path/'copy',mode='frozen',tape_path=tape, policy_profile="current-live-v2")
     assert not blocked
     assert calls
     assert not spool.exists()
@@ -159,8 +159,8 @@ def test_invalid_identity_stays_blocked_in_frozen_runtime(tmp_path):
     b,m=inputs();tape=tmp_path/'bad-id-tape'
     def invalid(s,c):return {**wait_policy(s,c),'input_id':'wrong'}
     with network_boundary('frozen'):
-        first=run_replay(b,m,tmp_path/'bad-id',mode='fixture',tape_path=tape,policy=invalid)
-        second=run_replay(b,m,tmp_path/'bad-id-copy',mode='frozen',tape_path=tape)
+        first=run_replay(b,m,tmp_path/'bad-id',mode='fixture',tape_path=tape,policy=invalid, policy_profile="current-live-v2")
+        second=run_replay(b,m,tmp_path/'bad-id-copy',mode='frozen',tape_path=tape, policy_profile="current-live-v2")
     assert first['decision_outcomes']==second['decision_outcomes']=={'blocked':2}
     assert first['result_hash']==second['result_hash']
 
@@ -185,8 +185,8 @@ def test_strict_wire_fresh_and_frozen_preserve_trade_or_rejection(tmp_path,inval
         if invalid:p['input_id']='wrong'
         return SimpleNamespace(text=json.dumps(p))
     with network_boundary('frozen') as blocked:
-        first=run_replay(b,m,tmp_path/'fresh',mode='fresh',tape_path=tape,model_generator=generate)
-        second=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape)
+        first=run_replay(b,m,tmp_path/'fresh',mode='fresh',tape_path=tape,model_generator=generate, policy_profile="current-live-v2")
+        second=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape, policy_profile="current-live-v2")
     assert not blocked
     assert first['result_hash']==second['result_hash']
     assert first['economic']['completed_scenarios']==(0 if invalid else 1)
@@ -214,7 +214,7 @@ def test_cancel_replace_abort_settles_without_fill_and_allows_next_decision(tmp_
                      chase=dict(max_bps=0,max_reprices=0))
         return p
     with network_boundary('frozen') as blocked:
-        report=run_replay(b,m,tmp_path/'cancel-replace',mode='fixture',tape_path=tmp_path/'tape',policy=policy)
+        report=run_replay(b,m,tmp_path/'cancel-replace',mode='fixture',tape_path=tmp_path/'tape',policy=policy, policy_profile="current-live-v2")
     assert not blocked
     assert len(calls)==4 and calls[2]['scenario_id'] is None
     assert report['economic']['completed_scenarios']==0
@@ -263,8 +263,8 @@ def test_live_v2_actual_three_losses_probe_settlement_rearm_and_frozen(tmp_path,
     b,m=recovery_inputs(native_stops=native_stops);calls=[];tape=tmp_path/'v2-tape'
     with network_boundary('frozen') as blocked:
         first=run_replay(b,m,tmp_path/'record',mode='fixture',tape_path=tape,
-                         policy=cycle_policy(calls,nofill=nofill,native_stops=native_stops))
-        frozen=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape)
+                         policy=cycle_policy(calls,nofill=nofill,native_stops=native_stops), policy_profile="current-live-v2")
+        frozen=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape, policy_profile="current-live-v2")
     assert not blocked
     assert first['result_hash']==frozen['result_hash']
     assert first['execution_metadata']['actual_model_calls']==0
@@ -303,7 +303,7 @@ def test_replay_policy_profile_explicit_and_frozen_cannot_relabel(tmp_path):
                      policy=wait_policy,policy_profile='legacy-no-recovery')
     assert first['contract']['runtime_flags']==dict(recovery_enabled=False,automatic_normalization_enabled=False)
     with pytest.raises(TapeMismatch,match='contract_mismatch'):
-        run_replay(b,m,tmp_path/'wrong',mode='frozen',tape_path=tape)
+        run_replay(b,m,tmp_path/'wrong',mode='frozen',tape_path=tape, policy_profile="current-live-v2")
     replay=run_replay(b,m,tmp_path/'right',mode='frozen',tape_path=tape,policy_profile='legacy-no-recovery')
     assert first['result_hash']==replay['result_hash']
 
@@ -324,8 +324,8 @@ def test_unknown_recovery_submission_never_rearms_or_posts_twice(tmp_path,monkey
     monkeypatch.setattr(OfflineBybitSession,'place_order',ambiguous)
     b,m=recovery_inputs();calls=[];tape=tmp_path/'unknown-tape'
     with network_boundary('frozen'):
-        first=run_replay(b,m,tmp_path/'record',mode='fixture',tape_path=tape,policy=cycle_policy(calls))
-        second=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape)
+        first=run_replay(b,m,tmp_path/'record',mode='fixture',tape_path=tape,policy=cycle_policy(calls), policy_profile="current-live-v2")
+        second=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape, policy_profile="current-live-v2")
     assert first['result_hash']==second['result_hash']
     assert len(attempts)==2  # Once in each isolated run, never retried.
     assert first['economic']['pending_intents']==1
@@ -352,8 +352,8 @@ def test_exact_assembled_request_envelope_and_identity_scope_restore(tmp_path):
                partial_stops=[],cancel_entry_ids=[],rationale='synthetic wire fixture')
         return SimpleNamespace(text=json.dumps(p))
     with network_boundary('frozen'):
-        first=run_replay(b,m,tmp_path/'audit',mode='fresh',tape_path=tape,model_generator=generate)
-        replay=run_replay(b,m,tmp_path/'audit-frozen',mode='frozen',tape_path=tape)
+        first=run_replay(b,m,tmp_path/'audit',mode='fresh',tape_path=tape,model_generator=generate, policy_profile="current-live-v2")
+        replay=run_replay(b,m,tmp_path/'audit-frozen',mode='frozen',tape_path=tape, policy_profile="current-live-v2")
     assert first['result_hash']==replay['result_hash']
     assert (scenario_runtime.uuid,scenario_recovery.uuid)==original
     records=[json.loads(line) for line in tape.read_text().splitlines()][1:]
@@ -375,7 +375,7 @@ def test_exact_assembled_request_envelope_and_identity_scope_restore(tmp_path):
                 "SELECT slot,kind,body FROM llm_scenario_recovery_events WHERE kind IN ('MODEL_REQUEST','MODEL_RAW') ORDER BY rowid")])
     assert journals[0]==journals[1]
     with pytest.raises(ValueError):
-        run_replay(b,m,tmp_path/'badmode',mode='invalid',tape_path=tmp_path/'unused')
+        run_replay(b,m,tmp_path/'badmode',mode='invalid',tape_path=tmp_path/'unused', policy_profile="current-live-v2")
     assert (scenario_runtime.uuid,scenario_recovery.uuid)==original
 
 
@@ -404,8 +404,8 @@ def test_input_preparation_failure_frozen_preserves_code_without_fake_wire(tmp_p
     def never_called(**kwargs):
         pytest.fail('input preparation must fail before model call')
     with network_boundary('frozen'):
-        first=run_replay(b,m,tmp_path/'fresh',mode='fresh',tape_path=tape,model_generator=never_called)
-        replay=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape)
+        first=run_replay(b,m,tmp_path/'fresh',mode='fresh',tape_path=tape,model_generator=never_called, policy_profile="current-live-v2")
+        replay=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape, policy_profile="current-live-v2")
     assert first['result_hash']==replay['result_hash']
     assert first['execution_metadata']['actual_model_calls']==0
     assert first['runtime_outcome_reasons']=={'blocked:input_size':2}
@@ -445,7 +445,7 @@ def test_real_broker_native_parent_and_delayed_exit_settle_without_fabrication(t
                 p['hard_stop']=99.9  # Native created and filled between protection polls.
         return p
     with network_boundary('frozen'):
-        report=run_replay(b,m,tmp_path/case,mode='fixture',tape_path=tmp_path/'tape',policy=policy)
+        report=run_replay(b,m,tmp_path/case,mode='fixture',tape_path=tmp_path/'tape',policy=policy, policy_profile="current-live-v2")
     assert report['economic']['completed_scenarios']==(7 if case=='unobserved_native_stop' else 5)
     assert report['economic']['pending_intents']==0
     assert report['economic']['open_quantity']==0
@@ -454,7 +454,7 @@ def test_real_broker_native_parent_and_delayed_exit_settle_without_fabrication(t
     assert 'UNSETTLED_END_STATE' not in report['readiness']['insufficiency_reasons']
     assert report['economic']['fees']>0
     with network_boundary('frozen'):
-        frozen=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tmp_path/'tape')
+        frozen=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tmp_path/'tape', policy_profile="current-live-v2")
     assert frozen['result_hash']==report['result_hash']
 
 
@@ -475,8 +475,8 @@ def test_partial_tp_then_observed_native_stop_is_exactly_settled_and_frozen(tmp_
         return base(s,c)
     tape=tmp_path/'partial-tape'
     with network_boundary('frozen'):
-        first=run_replay(b,m,tmp_path/'record',mode='fixture',tape_path=tape,policy=policy)
-        second=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape)
+        first=run_replay(b,m,tmp_path/'record',mode='fixture',tape_path=tape,policy=policy, policy_profile="current-live-v2")
+        second=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape, policy_profile="current-live-v2")
     assert first['result_hash']==second['result_hash']
     assert first['economic']['completed_scenarios']==1
     assert first['economic']['open_quantity']==0
@@ -496,8 +496,8 @@ def test_explicit_synthetic_stage0_starts_with_baseline_wait_then_probe(tmp_path
     b,m=recovery_inputs(native_stops=True);calls=[];tape=tmp_path/'stage0-tape'
     with network_boundary('frozen'):
         first=run_replay(b,m,tmp_path/'record',mode='fixture',tape_path=tape,
-                         policy=cycle_policy(calls,native_stops=True),initial_state='recovery-stage0')
-        replay=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape,initial_state='recovery-stage0')
+                         policy=cycle_policy(calls,native_stops=True),initial_state='recovery-stage0', policy_profile="current-live-v2")
+        replay=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape,initial_state='recovery-stage0', policy_profile="current-live-v2")
     assert first['result_hash']==replay['result_hash']
     assert first['contract']['initial_state']==dict(profile='recovery-stage0',
         provenance='SYNTHETIC_INITIAL_SOFT_LATCH_NO_PRIOR_PNL',live_ledger_imported=False,
@@ -537,8 +537,8 @@ def test_measured_late_model_reply_keeps_live_error_classification(tmp_path,monk
             expires_at=c['now']+120,leverage=10,side=None,hard_stop=None,chase=None,entries=[],
             take_profits=[],partial_stops=[],cancel_entry_ids=[],rationale='synthetic late reply')))
     with network_boundary('frozen'):
-        first=run_replay(b,m,tmp_path/'record',mode='fresh',tape_path=tape,model_generator=generate)
-        replay=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape)
+        first=run_replay(b,m,tmp_path/'record',mode='fresh',tape_path=tape,model_generator=generate, policy_profile="current-live-v2")
+        replay=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape, policy_profile="current-live-v2")
     assert first['result_hash']==replay['result_hash']
     assert first['runtime_outcome_reasons']=={'blocked:llm_call_failed':2}
     assert first['input_preparation_failures']==0 and first['model_failures']==2
@@ -577,9 +577,9 @@ def test_actual_winning_cycles_offer_then_commit_both_normalization_promotions(t
     tape=tmp_path/'winning-stage-tape'
     with network_boundary('frozen') as blocked:
         first=run_replay(b,m,tmp_path/'record',mode='fixture',tape_path=tape,policy=policy,
-                         initial_state='recovery-stage0')
+                         initial_state='recovery-stage0', policy_profile="current-live-v2")
         frozen=run_replay(b,m,tmp_path/'frozen',mode='frozen',tape_path=tape,
-                          initial_state='recovery-stage0')
+                          initial_state='recovery-stage0', policy_profile="current-live-v2")
     assert blocked==[]
     assert first['result_hash']==frozen['result_hash']
     assert first['economic']['wins']==first['economic']['completed_scenarios']==8

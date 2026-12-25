@@ -224,13 +224,20 @@ def test_exit_profit_message(captured):
     assert "가상자금 모의투자입니다" in msg
 
 
-def test_exit_message_contains_settlement_and_account_snapshot(captured):
+def test_exit_preserves_snapshot_without_loading_new_positions(captured, monkeypatch):
     conn = _root_conn()
     notifier.notify_new_events(conn, mode="demo")
     _seed_account_snapshot(conn)
     tracking.record_trade(conn, _mk_trade(r=2.3, reason="trail"))
 
+    def unexpected_positions(*args):
+        pytest.fail("closed trade should not read current positions")
+
+    monkeypatch.setattr(tracking, "load_open_positions", unexpected_positions)
     notifier.notify_new_events(conn, mode="demo")
+    trade_id = conn.execute("SELECT max(id) FROM btc_trading_history").fetchone()[0]
+    assert tracking.get_meta(conn, f"exit_notice_snapshot:{trade_id}", "demo") == tracking.get_meta(
+        conn, "account_snapshot", "demo")
 
     msg = captured[0]
     assert "진입 50,000.00 → 청산 51,000.00 USDT" in msg

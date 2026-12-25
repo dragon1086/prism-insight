@@ -17,15 +17,15 @@ def test_invalid_sample_schedule_is_rejected(damage):
              'unsorted': [start+300000, start], 'unaligned': [start+1],
              'outside': [bundle['end_ms']], 'boolean': [True]}[damage]
     with pytest.raises(ValueError, match='invalid_sampled_decision_schedule'):
-        contract_for(bundle, 'OHLC', 1, 10000, decision_slots_ms=slots)
+        contract_for(bundle, 'OHLC', 1, 10000, decision_slots_ms=slots, policy_profile="current-live-v2")
 
 
 def test_sample_schedule_is_frozen_and_does_not_change_default_contract():
     bundle, _ = inputs()
     before = deepcopy(bundle)
     slots = [bundle['start_ms']]
-    default = contract_for(bundle, 'OHLC', 1, 10000)
-    sampled = contract_for(bundle, 'OHLC', 1, 10000, decision_slots_ms=slots)
+    default = contract_for(bundle, 'OHLC', 1, 10000, policy_profile="current-live-v2")
+    sampled = contract_for(bundle, 'OHLC', 1, 10000, decision_slots_ms=slots, policy_profile="current-live-v2")
     assert 'sampled_model_decision_slots_ms' not in default
     slots.append(bundle['start_ms']+300000)
     assert sampled['sampled_model_decision_slots_ms'] == [bundle['start_ms']]
@@ -40,9 +40,9 @@ def test_sampled_runtime_preserves_full_native_period_and_exact_replay(tmp_path,
     tape = tmp_path/filename
     with network_boundary('frozen') as denied:
         recorded = run_replay(bundle, market, tmp_path/'recorded', mode='fixture',
-            tape_path=tape, policy=wait_policy, decision_slots_ms=slots)
+            tape_path=tape, policy=wait_policy, decision_slots_ms=slots, policy_profile="current-live-v2")
         replayed = run_replay(bundle, market, tmp_path/'replayed', mode='frozen',
-            tape_path=tape, decision_slots_ms=slots)
+            tape_path=tape, decision_slots_ms=slots, policy_profile="current-live-v2")
     assert not denied
     assert recorded['model_decisions'] == 2
     assert recorded['contract']['end_ms'] == bundle['end_ms']
@@ -112,7 +112,7 @@ def test_holding_reviews_run_between_entry_samples_only_while_filled(tmp_path):
         return dict(base,action='OPEN',side='LONG',leverage=10,confidence=.5,hard_stop=98,
                     entries=[dict(id='e1',price=100,quantity=.1)],take_profits=[],partial_stops=[],
                     chase=dict(max_bps=0,max_reprices=0))
-    kwargs=dict(decision_slots_ms=entries,holding_review_slots_ms=management)
+    kwargs=dict(policy_profile='current-live-v2',decision_slots_ms=entries,holding_review_slots_ms=management)
     with network_boundary('frozen')as denied:
         first=run_replay(bundle,market,tmp_path/'record',mode='fixture',tape_path=tmp_path/'tape',policy=policy,**kwargs)
         frozen=run_replay(bundle,market,tmp_path/'frozen',mode='frozen',tape_path=tmp_path/'tape',**kwargs)
@@ -130,7 +130,7 @@ def test_holding_schedule_requires_valid_registered_entry_schedule(holding):
     from tests.test_scenario_replay import inputs
     bundle,_=inputs()
     with pytest.raises(ValueError):
-        contract_for(bundle,'OHLC',1,10000,holding_review_slots_ms=holding)
+        contract_for(bundle,'OHLC',1,10000,holding_review_slots_ms=holding, policy_profile="current-live-v2")
 
 
 
@@ -158,4 +158,4 @@ def test_invalid_holding_slots_with_valid_entries_are_rejected(damage):
     bad={'empty':[],'boolean':[True],'unaligned':[start+1],
          'duplicate':[start,start],'outside':[bundle['end_ms']]}[damage]
     with pytest.raises(ValueError,match='invalid_conditional_holding_schedule'):
-        contract_for(bundle,'OHLC',1,10000,decision_slots_ms=[start],holding_review_slots_ms=bad)
+        contract_for(bundle,'OHLC',1,10000,decision_slots_ms=[start],holding_review_slots_ms=bad, policy_profile="current-live-v2")
