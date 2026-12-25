@@ -199,11 +199,17 @@ class ObservedScenarioData:
                  and (evidence['request_market_verified'] is True or evidence['request_market_verified'] is None),
                  'source_evidence_invalid')
         quote = row['quote_evidence']
-        _require(isinstance(quote, dict) and set(quote) == {'mark_price', 'observed_at_ms', 'source'}
+        _require(isinstance(quote, dict) and set(quote) in (
+                     {'mark_price', 'observed_at_ms', 'source'},
+                     {'mark_price', 'observed_at_ms', 'source', 'bid', 'ask'})
                  and quote['source'] == 'retained_context_mark'
                  and type(quote['mark_price']) in (int, float) and math.isfinite(quote['mark_price'])
                  and quote['mark_price'] > 0 and _integer(quote['observed_at_ms'])
                  and quote['observed_at_ms'] <= release, 'quote_evidence_invalid')
+        if 'bid' in quote:
+            _require(all(type(quote[k]) in (int, float) and math.isfinite(quote[k]) for k in ('bid', 'ask'))
+                     and 0 < quote['bid'] < quote['ask']
+                     and 0 < quote['observed_at_ms'] <= ctx_now * 1000, 'invalid_observed_book')
         snap = row['snapshot']
         _require(isinstance(snap, dict) and set(snap) == {'as_of_ms', 'issues', 'timeframes', 'valid'}
                  and snap['valid'] is True and isinstance(snap['issues'], list), 'snapshot_shape_or_invalid')
@@ -231,7 +237,7 @@ class ObservedScenarioData:
                  and start % INTERVAL_MS == end % INTERVAL_MS == 0, 'schedule_range')
         return deepcopy([row for row in self._schedule if start <= row['slot']*INTERVAL_MS < end])
 
-    def snapshot(self, now_ms):
+    def _available_row(self, now_ms):
         _require(_integer(now_ms) and self._start <= now_ms < self._end, 'snapshot_time_outside_packet')
         row = self._rows[now_ms//INTERVAL_MS]
         if row['status'] == 'MISSING':
@@ -239,7 +245,17 @@ class ObservedScenarioData:
         _require(now_ms >= row['available_at_ms'], 'observed_input_not_available')
         _require(all(now_ms-row['snapshot']['timeframes'][tf]['forming']['observed_at_ms'] <= 120000
                      for tf in PRIMARY), 'observed_input_stale_at_access')
-        return deepcopy(row['snapshot'])
+        return row
+
+    def snapshot(self, now_ms):
+        return deepcopy(self._available_row(now_ms)['snapshot'])
+
+    def decision_quote(self, now_ms):
+        quote = self._available_row(now_ms)['quote_evidence']
+        _require('bid' in quote, 'observed_bid_ask_required')
+        return dict(mark_price=quote['mark_price'], limit_price_quotes=dict(
+            bid=quote['bid'], ask=quote['ask'], captured_at=quote['observed_at_ms'] / 1000))
+
 
     def manifest(self):
         return deepcopy(self._manifest)
