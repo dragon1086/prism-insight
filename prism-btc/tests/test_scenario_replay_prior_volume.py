@@ -48,7 +48,7 @@ def test_pipeline_stops_before_model_when_previous_minute_is_missing(tmp_path):
     with network_boundary('frozen') as blocked:
         with pytest.raises(ValueError, match='replay_previous_minute_volume_missing'):
             run_replay(bundle, market, tmp_path/'out', mode='fixture',
-                       tape_path=tmp_path/'tape', policy=policy)
+                       tape_path=tmp_path/'tape', policy=policy, policy_profile="current-live-v2")
     assert calls == []
     assert blocked == []
 
@@ -77,7 +77,7 @@ def test_pipeline_stops_before_model_when_last_minute_is_missing(tmp_path):
     with network_boundary('frozen') as blocked:
         with pytest.raises(ValueError, match='replay_minute_window_incomplete'):
             run_replay(bundle, market, tmp_path/'out', mode='fixture',
-                       tape_path=tmp_path/'tape', policy=policy)
+                       tape_path=tmp_path/'tape', policy=policy, policy_profile="current-live-v2")
     assert calls == []
     assert blocked == []
 
@@ -110,7 +110,7 @@ def test_future_prices_do_not_change_initial_decision_or_order(tmp_path):
 
         with network_boundary("frozen") as blocked:
             run_replay(bundle, replay, tmp_path/name, mode="fixture",
-                       tape_path=tmp_path/(name + ".jsonl"), policy=policy)
+                       tape_path=tmp_path/(name + ".jsonl"), policy=policy, policy_profile="current-live-v2")
         assert not blocked and seen
         return seen[0]
 

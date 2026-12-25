@@ -24,7 +24,11 @@ def baseline():
 
 
 def evidence():
-    return {**dict.fromkeys(CHECKS, True), "baseline_trade_parity": baseline(), "oos_closed_trades": 100,
+    from analysis.scenario_replay import contract_for
+    from tests.test_scenario_operational_twin import deployment, observed_settings
+    bundle = dict(start_ms=1800000000000, end_ms=1800000300000, data_hash="f"*64)
+    contract = contract_for(bundle, "OHLC", 1., 10000., deployment=deployment(observed_settings()))
+    return {**dict.fromkeys(CHECKS, True), "baseline_contract": contract, "baseline_trade_parity": baseline(), "oos_closed_trades": 100,
             "oos_net_return": .08, "oos_net_payoff": 3.,
             "forward_confirmed_trades": 30, "oos_net_return_delta": .05,
             "paired_return_delta_ci95_lower": .01, "baseline_mtm_mdd": .2,
@@ -122,3 +126,16 @@ def test_one_sided_slot_type_change_cannot_match_by_numeric_equality():
     proof = baseline()
     proof["replayed"][0]["slot"] = 10.0
     assert evaluate(evidence() | {"baseline_trade_parity": proof})["status"] == "INSUFFICIENT"
+
+
+@pytest.mark.parametrize("damage", [
+    {"decision_origin": "fixture"}, {"policy_profile": "current-live-v2"},
+    {"decision_interval_ms": 11100000}, {"sampled_model_decision_slots_ms": [1800000000000]},
+    {"source_hashes": {}}, {"deployment": None},
+])
+def test_synthetic_sparse_or_stale_baseline_is_insufficient(damage):
+    packet = evidence()
+    packet["baseline_contract"].update(damage)
+    result = evaluate(packet)
+    assert result["status"] == "INSUFFICIENT"
+    assert "baseline_contract" in result["reasons"]

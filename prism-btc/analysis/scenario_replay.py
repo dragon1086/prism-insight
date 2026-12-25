@@ -271,16 +271,22 @@ def window_decision_slots(bundle, windows):
     return sorted(slots)
 
 
-def contract_for(bundle,path,cost_multiplier,initial_equity,origin="luna",policy_profile="current-live-v2",
+def contract_for(bundle,path,cost_multiplier,initial_equity,origin="luna",policy_profile=OPERATIONAL_REPLAY_PROFILE,
                  initial_state="fresh-unblocked", *, observed_manifest=None,
                  market_input_mode="historical", allow_input_gaps=False, initial_fee_context=None, decision_slots_ms=None, holding_review_slots_ms=None,
-                 prepared_reaction_room=False, demo_settings=None):
+                 prepared_reaction_room=False, demo_settings=None, deployment=None):
     if type(prepared_reaction_room) is not bool or (
             prepared_reaction_room and policy_profile != "deployed-entry-plans-v5"):
         raise ValueError("reaction_room_requires_prepared_entry_plan_profile")
     if policy_profile == OPERATIONAL_REPLAY_PROFILE:
-        demo_settings = validate_replay_settings(demo_settings)
-    elif demo_settings is not None:
+        from analysis.scenario_twin import verify
+        if deployment is None and demo_settings is not None:
+            validate_replay_settings(demo_settings)
+        observed_settings = verify(ROOT, deployment)
+        if demo_settings is not None and demo_settings != observed_settings:
+            raise ValueError("demo_settings_mismatch")
+        demo_settings = observed_settings
+    elif demo_settings is not None or deployment is not None:
         raise ValueError("demo_settings_require_operational_replay_profile")
     if policy_profile not in POLICY_PROFILES:
         raise ValueError("explicit_replay_policy_profile_required")
@@ -398,6 +404,7 @@ def contract_for(bundle,path,cost_multiplier,initial_equity,origin="luna",policy
         contract['initial_fee_context']=fee_seed
         contract['fee_seed_scope']='OBSERVED_RATE_ASSUMPTION_PSEUDONYMOUS_OFFLINE_UID_NO_TRADES_OR_PNL'
     if policy_profile == OPERATIONAL_REPLAY_PROFILE:
+        contract["deployment"] = deepcopy(deployment)
         contract["demo_settings"] = demo_settings
         contract["broker_flags"] = broker_flags(calculated_review=True, demo_fee_reference=True,
                                                 prepared_entry_plans=True)
@@ -621,6 +628,7 @@ class Decisions:
 
 
 def run_replay(bundle,market,output,**kwargs):
+    kwargs.setdefault("policy_profile", OPERATIONAL_REPLAY_PROFILE)
     if str(ROOT) not in sys.path:
         sys.path.append(str(ROOT))
     from observability.events import suppress_events
@@ -631,11 +639,11 @@ def run_replay(bundle,market,output,**kwargs):
 
 def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplier=1.,
                initial_equity=10000.,policy=None,model_generator=None,max_decisions=288,
-               policy_profile="current-live-v2",initial_state="fresh-unblocked",clock_monotonic=None,
+               policy_profile=OPERATIONAL_REPLAY_PROFILE,initial_state="fresh-unblocked",clock_monotonic=None,
                observed_packet=None,observed_packet_sha256=None,market_input_mode="historical",
                allow_input_gaps=False,before_http=None,failure_callback=None,
                before_decision=None,initial_fee_context=None,decision_slots_ms=None,holding_review_slots_ms=None,
-               prepared_reaction_room=False, demo_settings=None):
+               prepared_reaction_room=False, demo_settings=None, deployment=None):
     """No production paths accepted; fresh DB per run and explicit data provenance."""
     if before_decision is not None and (not callable(before_decision) or mode=='frozen'):
         raise ValueError('external_decision_wait_requires_fresh_or_fixture')
@@ -691,7 +699,7 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
     contract=contract_for(bundle,path,cost_multiplier,initial_equity,origin,policy_profile,initial_state,
         observed_manifest=observed.manifest() if observed is not None else None,
         market_input_mode=market_input_mode,allow_input_gaps=allow_input_gaps,initial_fee_context=initial_fee_context,decision_slots_ms=decision_slots_ms,holding_review_slots_ms=holding_review_slots_ms,
-        prepared_reaction_room=prepared_reaction_room, demo_settings=demo_settings)
+        prepared_reaction_room=prepared_reaction_room, demo_settings=demo_settings, deployment=deployment)
     protection_options = (decision_protection_options(contract["demo_settings"])
                           if policy_profile == OPERATIONAL_REPLAY_PROFILE else {})
     mark_history = None
@@ -975,13 +983,14 @@ def main():
     parser.add_argument("--path",choices=("OHLC","OLHC"),default="OHLC")
     parser.add_argument("--cost-multiplier",type=float,default=1.)
     parser.add_argument("--max-decisions",type=int,default=288)
-    parser.add_argument("--policy-profile",choices=tuple(POLICY_PROFILES),default="current-live-v2")
+    parser.add_argument("--policy-profile",choices=tuple(POLICY_PROFILES),default=OPERATIONAL_REPLAY_PROFILE)
     parser.add_argument("--initial-state",choices=("fresh-unblocked","recovery-stage0"),default="fresh-unblocked")
     parser.add_argument("--observed-packet",type=Path)
     parser.add_argument("--observed-packet-sha256")
     parser.add_argument("--market-input-mode",choices=("historical","observed","reconstructed_at_observed_schedule"),default="historical")
     parser.add_argument("--allow-input-gaps",action="store_true")
     parser.add_argument("--prepared-reaction-room", action="store_true")
+    parser.add_argument("--deployment", type=Path, help="Read-only demo host observation for native replay")
     parser.add_argument("--demo-settings", type=Path, help="Allowlisted settings JSON from the demo decision profile")
     args=parser.parse_args()
     bundle,market=load_bundle(args.input)
@@ -991,6 +1000,7 @@ def main():
             initial_state=args.initial_state,observed_packet=args.observed_packet,
             observed_packet_sha256=args.observed_packet_sha256,market_input_mode=args.market_input_mode,
             allow_input_gaps=args.allow_input_gaps, prepared_reaction_room=args.prepared_reaction_room,
+            deployment=json.loads(args.deployment.read_text()) if args.deployment else None,
             demo_settings=json.loads(args.demo_settings.read_text()) if args.demo_settings else None)
         if blocked:raise RuntimeError("forbidden_network_attempt_detected")
     print(json.dumps({"status":"complete","result_hash":report["result_hash"],"economic":report["economic"],

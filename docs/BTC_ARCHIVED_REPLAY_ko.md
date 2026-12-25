@@ -22,14 +22,16 @@ PYTHONPATH=prism-btc:. python3 tools/restore_btc_replay_archive.py archive-여�
 
 ## 운영 데모와 같은 정책으로 재생
 
-현재 데모의 계산 검토·진입 계약·수수료 참조·준비 주문안을 함께 검사할 때
-`operational-demo-v1` 프로필을 사용합니다. 이 프로필은 운영 판단과 같은 런타임·브로커
+재생 명령과 Python API는 기본으로 `operational-demo-v1`을 사용합니다. 과거 실험은 해당 버전의 코드와 프로필을 명시합니다. 이 프로필은 운영 판단과 같은 런타임·브로커
 설정 빌더와 주문·보호·정산 코드를 사용합니다. 주문·포지션·잔고 조회는 로컬 모의
 거래소가 처리합니다.
 
-1. 비교 전에 운영 버전과 해당 버전의 판단 예약 옵션을 확인합니다. 운영 환경에서
-   `live.scenario_demo_policy.SETTING_KEYS`에 등록된 값만 읽기 전용 JSON으로 내보냅니다.
-   꺼진 값은 `null`을 기록합니다. 누락과 비허용 항목은 재생이 거절합니다.
+1. 새 비교마다 운영 체크아웃 루트에서 판단 배치와 동일한 계정·환경·Python으로
+   `PYTHONPATH=prism-btc:. python -B -m analysis.scenario_twin`을 실행합니다.
+   출력을 접근이 제한된 연구 디렉터리의 `deployment.json`에 저장합니다.
+   이 파일은 커밋, 예약표 지문, 실행 코드 지문과 허용된 설정만 담습니다. 저장소에 올리지 않습니다.
+   재생은 관측 시점의 코드와 로컬 실행 모듈을 비교합니다. 이후 서버 변경은 새로 관측해야 확인됩니다.
+   꺼진 설정은 `null`로 기록합니다. Python에서는 읽어 온 객체를 `deployment=`로 넘깁니다.
 2. 실제 DRAFT/SELECT를 새로 실행할 때는 명시적으로 등록하고, 기존 `GuardedModelCall`과
    호출 전 보호 콜백을 런타임에 전달합니다. 동일한 계약의 다른 프로세스에서는 아래처럼
    저장한 원 요청·응답과 경제 시계를 재생합니다.
@@ -41,10 +43,15 @@ PYTHONPATH=prism-btc:. python3 tools/restore_btc_replay_archive.py archive-여�
 PYTHONPATH=prism-btc:. python -m analysis.scenario_replay \
   --input market.json.gz --output /tmp/btc-twin-recheck \
   --tape recorded-tape.jsonl.gz --mode frozen \
-  --policy-profile operational-demo-v1 --demo-settings demo-settings.json
+  --deployment deployment.json
 ```
 
 첫 목표 전 보호에는 재생 시점까지 완성된 30분 Mark 봉을 사용합니다. 봉 안의 실제
 체결 순서와 주문장 대기열은 알 수 없으므로 OHLC·OLHC 가정을 분리합니다. 초기 계좌는
 재생 계약의 별도 입력으로 두며 운영 계좌의 미결 상태를 자동으로 복원하지 않습니다.
 합성 모델 자료의 검사는 기능 검증으로 기록하고, 운영 수익성 승격은 별도 근거가 필요합니다.
+
+
+수익성 검증의 `baseline_contract`에는 기준 재생 보고서의 `contract`를 그대로 제공합니다.
+기본 비용의 전체 일정과 소스·요청 계약이 일치해야 합니다. 모의 응답이나 일부 시점만 추린 실험은
+탐색에만 사용합니다. 별도 스크립트가 산출한 수익률을 운영 재생 성과로 대체하지 않습니다.
