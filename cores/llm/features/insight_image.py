@@ -200,8 +200,8 @@ def _draw_trade_markers(price_ax, trades, *, price_min, price_max,
                     label=("과거 매도" if not drew_sell else None))
                 drew_sell = True
         if drew_buy or drew_sell:
-            leg = price_ax.legend(loc="upper left", fontsize=9, framealpha=0.9, facecolor=_PANEL,
-                                  edgecolor=_GRID, labelcolor=_TXT)
+            leg = price_ax.legend(loc="lower right", bbox_to_anchor=(1.0, 1.0), ncol=4, fontsize=9,
+                                  frameon=False, borderaxespad=0.15, labelcolor=_TXT)
             if leg is not None and font_prop is not None:
                 for txt in leg.get_texts():
                     txt.set_fontproperties(font_prop)
@@ -291,7 +291,7 @@ def state_text(facts: dict) -> str:
     if state == "pullback":
         return f"고점 뒤 조정 {facts['base_bars']}일째 · 고점 대비 {facts['dist_to_pivot'] * 100:+.1f}%"
     if facts.get("none_reason") == "deep":
-        return f"고점 대비 {facts['drawdown'] * 100:+.0f}% 조정 중"
+        return f"깊은 조정 · 고점에서 저점까지 {facts['drawdown'] * 100:+.0f}%"
     return "베이스 없이 고점을 높이는 중"
 
 
@@ -309,7 +309,7 @@ def fact_rows(facts: dict, fmt) -> list[tuple[bool | None, str, str]]:
         rows.append((None, "베이스", f"없음 — 최근 고점 {fmt(facts['pivot'])} 뒤 {facts['base_bars']}일째 조정"
                                     f"(깊이 {facts['depth'] * 100:.0f}%)"))
     elif facts.get("none_reason") == "deep":
-        rows.append((None, "베이스", f"없음 — 최근 고점 대비 {facts['drawdown'] * 100:+.0f}% 조정, "
+        rows.append((None, "베이스", f"없음 — 최근 고점에서 저점까지 {facts['drawdown'] * 100:+.0f}%, "
                                     f"기준({facts['max_depth'] * 100:.0f}% 이내)보다 깊음"))
     else:
         age = facts["recent_high_age"]
@@ -392,13 +392,13 @@ def _draw_averages(price_ax, volume_ax, df, *, font_prop) -> None:
     xs, close = list(range(len(df))), df["Close"]
     for window, color, width, name in ((20, _BLUE, 1.1, "20일선"), (50, _VIOLET, 1.9, "50일선")):
         price_ax.plot(xs, close.rolling(window).mean().values, color=color, linewidth=width, zorder=3.5, label=name)
-    legend = price_ax.legend(loc="upper left", fontsize=9, facecolor=_PANEL, edgecolor=_GRID, labelcolor=_TXT,
-                             framealpha=0.9, prop=font_prop)
+    legend = price_ax.legend(loc="lower right", bbox_to_anchor=(1.0, 1.0), ncol=4, fontsize=9, frameon=False,
+                             borderaxespad=0.15, labelcolor=_TXT, prop=font_prop)
     legend.set_zorder(8)
     if volume_ax is not None:
         volume_ax.plot(xs, df["Volume"].rolling(50).mean().values, color=_TXT_DIM, linewidth=1.0, zorder=4)
-        volume_ax.text(0.008, 0.86, "거래량 (선 = 50일 평균)", transform=volume_ax.transAxes,
-                       **_text_kw(font_prop, color=_TXT_DIM, fontsize=8.5, va="center", ha="left", zorder=6))
+        volume_ax.text(0.0, 1.04, "거래량 (선 = 50일 평균)", transform=volume_ax.transAxes,
+                       **_text_kw(font_prop, color=_TXT_DIM, fontsize=8.5, va="bottom", ha="left", zorder=6))
         volume_ax.set_ylabel("")
         for bar in volume_ax.patches:
             bar.set_alpha(0.6)
@@ -412,8 +412,8 @@ def _draw_rs(rs_ax, df, facts, *, font_prop) -> None:
     rs_ax.plot(list(range(len(df))), df["RS"].values, color=_VIOLET, linewidth=1.4, zorder=3)
     if facts.get("rs_new_high"):
         rs_ax.scatter([len(df) - 1], [float(df["RS"].dropna().iloc[-1])], marker="^", s=80, color=_BLUE, zorder=5)
-    rs_ax.text(0.008, 0.86, "상대강도 (종목 ÷ 지수, 오를수록 지수보다 강함)", transform=rs_ax.transAxes,
-               **_text_kw(font_prop, color=_TXT_DIM, fontsize=8.5, va="center", ha="left", zorder=6))
+    rs_ax.text(0.0, 1.04, "상대강도 (종목 ÷ 지수, 오를수록 지수보다 강함)", transform=rs_ax.transAxes,
+               **_text_kw(font_prop, color=_TXT_DIM, fontsize=8.5, va="bottom", ha="left", zorder=6))
 
 
 def _entry_near(facts) -> bool:
