@@ -975,22 +975,6 @@ def _hold_duration(entry_time: str, exit_time: str) -> str | None:
     return f"{minutes}분"
 
 
-def _entry_time_kst(entry_time: str) -> str:
-    try:
-        ts = pd.Timestamp(entry_time)
-        if ts.tzinfo is None:
-            ts = ts.tz_localize("UTC")
-        return ts.tz_convert("Asia/Seoul").strftime("%Y-%m-%d %H:%M KST")
-    except Exception:  # noqa: BLE001 — 알림 표시용 값
-        return str(entry_time)
-
-
-def _pct_text(amount: float, equity: float) -> str:
-    if equity <= 0:
-        return "계좌 대비 계산 불가"
-    return f"계좌 평가액의 {amount / equity * 100:.2f}%"
-
-
 def _build_entry_message(
     pos: tracking.PositionRow,
     backend_name: str,

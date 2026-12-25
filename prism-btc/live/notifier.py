@@ -71,107 +71,21 @@ def _row_value(row, key: str, default: Any = None) -> Any:
         return default
 
 
-def _pct(amount: float, equity: float | None) -> str:
-    if equity is None or equity <= 0:
-        return "비율 계산 불가"
-    return f"계좌의 {amount / equity * 100:.2f}%"
-
-
-def _margin_mode_kr(raw: str | None) -> str:
-    return {
-        "REGULAR_MARGIN": "교차마진(Cross)",
-        "ISOLATED_MARGIN": "격리마진(Isolated)",
-        "PORTFOLIO_MARGIN": "포트폴리오마진(Portfolio)",
-    }.get(str(raw or ""), "마진 방식 확인 불가")
-
-
-def _position_mode_kr(position_idx: Any) -> str:
-    try:
-        idx = int(position_idx)
-    except (TypeError, ValueError):
-        return "포지션 모드 확인 불가"
-    return "단방향(One-way)" if idx == 0 else "헤지모드(Hedge)"
-
-
-def _account_context(conn, mode: str, row=None) -> dict[str, Any]:
-    """Combine the last exchange snapshot with local ledger fallbacks."""
+def _account_snapshot(conn, mode: str) -> dict[str, Any]:
     snapshot = tracking.get_meta(conn, "account_snapshot", mode)
-    if not isinstance(snapshot, dict):
-        snapshot = {}
-    account = snapshot.get("account") if isinstance(snapshot.get("account"), dict) else {}
-    wallet = snapshot.get("wallet") if isinstance(snapshot.get("wallet"), dict) else {}
-    exchange_position = (
-        snapshot.get("position")
-        if isinstance(snapshot.get("position"), dict)
-        else {}
-    )
-    if row is not None and exchange_position.get("side") != _row_value(row, "side"):
-        exchange_position = {}
-
-    equity = _f(wallet.get("equity"))
-    equity = float(equity) if equity and equity > 0 else None
-    local_positions = tracking.load_open_positions(conn, mode)
-    side = str(_row_value(row, "side", "")) if row is not None else ""
-    same_side = [position for position in local_positions if not side or position.side == side]
-    local_qty = sum(float(position.qty) for position in same_side)
-    total_qty = _f(exchange_position.get("qty")) or local_qty
-    total_entry = _f(exchange_position.get("entry_price"))
-    if total_entry <= 0 and row is not None:
-        total_entry = _f(_row_value(row, "entry_price"))
-    total_notional = total_qty * total_entry
-    position_margin = _f(exchange_position.get("position_im"))
-
-    return {
-        "snapshot": snapshot,
-        "captured_at": snapshot.get("captured_at"),
-        "margin_mode": _margin_mode_kr(account.get("margin_mode")),
-        "position_mode": _position_mode_kr(exchange_position.get("position_idx")),
-        "equity": equity,
-        "wallet_balance": _f(wallet.get("wallet_balance")),
-        "available_balance": _f(wallet.get("available_balance")),
-        "initial_margin": _f(wallet.get("initial_margin")),
-        "maintenance_margin": _f(wallet.get("maintenance_margin")),
-        "total_qty": total_qty,
-        "total_entry": total_entry,
-        "total_notional": total_notional,
-        "position_margin": position_margin,
-        "exchange_liq_price": _f(exchange_position.get("liq_price")),
-        "mark_price": _f(exchange_position.get("mark_price")),
-        "unrealised_pnl": _f(exchange_position.get("unrealised_pnl")),
-    }
+    return snapshot if isinstance(snapshot, dict) else {}
 
 
-def _account_lines(context: dict[str, Any], *, exit_message: bool = False) -> list[str]:
-    equity = context.get("equity")
-    title = "청산 후 계좌 평가액" if exit_message else "계좌 평가액"
-    lines = ["", "💰 계좌 스냅샷"]
-    lines.append(
-        f"• {title}: {equity:,.2f}달러"
-        if equity is not None
-        else f"• {title}: 확인 불가"
-    )
-    wallet = context.get("wallet_balance", 0.0)
-    available = context.get("available_balance", 0.0)
-    initial_margin = context.get("initial_margin", 0.0)
-    maintenance_margin = context.get("maintenance_margin", 0.0)
-    if wallet > 0:
-        lines.append(f"• 지갑잔고: {wallet:,.2f}달러")
-    if available > 0:
-        lines.append(f"• 사용 가능액: {available:,.2f}달러")
-    if initial_margin > 0:
-        lines.append(
-            f"• 전체 초기증거금: {initial_margin:,.2f}달러 "
-            f"({_pct(initial_margin, equity)})"
-        )
-    if maintenance_margin > 0:
-        lines.append(
-            f"• 유지증거금: {maintenance_margin:,.2f}달러 "
-            f"({_pct(maintenance_margin, equity)})"
-        )
-    unrealised = context.get("unrealised_pnl", 0.0)
-    if not exit_message and (context.get("mark_price", 0.0) > 0 or unrealised != 0):
-        lines.append(f"• 미실현손익: {unrealised:+,.2f}달러")
-    return lines
+def _entry_context(conn, mode: str, row) -> dict[str, Any]:
+    snapshot = _account_snapshot(conn, mode)
+    wallet = snapshot.get("wallet")
+    equity = _f(wallet.get("equity")) if isinstance(wallet, dict) else 0
+    position = snapshot.get("position")
+    side = _row_value(row, "side")
+    qty = _f(position.get("qty")) if isinstance(position, dict) and position.get("side") == side else 0
+    if not qty:
+        qty = sum(float(p.qty) for p in tracking.load_open_positions(conn, mode) if p.side == side)
+    return {"snapshot": snapshot, "equity": equity if equity > 0 else None, "total_qty": qty}
 
 
 def _build_entry_message(row, mode: str, context: dict[str, Any] | None = None) -> str:
@@ -198,7 +112,7 @@ def _build_entry_message(row, mode: str, context: dict[str, Any] | None = None) 
     return "\n".join(lines)
 
 
-def _build_exit_message(row, mode: str, context: dict[str, Any] | None = None) -> str:
+def _build_exit_message(row, mode: str) -> str:
     """Closed ledger event, never enriched from a newer unrelated position."""
     net = number(_row_value(row, "net_pnl"))
     outcome = "정산 확인 필요" if net is None else "✅ 이익" if net > 0 else "❌ 손실" if net < 0 else "본전"
@@ -278,7 +192,7 @@ def notify_new_events(conn, mode: str = "demo") -> dict:
                 msgs = []
                 for row in rows:
                     try:
-                        context = _account_context(conn, mode, row)
+                        context = _entry_context(conn, mode, row)
                         persist_snapshot(conn, "entry_notice_snapshot:" + str(row["id"]),
                                          context["snapshot"], mode)
                         msgs.append(
@@ -311,16 +225,9 @@ def notify_new_events(conn, mode: str = "demo") -> dict:
                 msgs = []
                 for row in rows:
                     try:
-                        context = _account_context(conn, mode)
                         persist_snapshot(conn, "exit_notice_snapshot:" + str(row["id"]),
-                                         context["snapshot"], mode)
-                        msgs.append(
-                            _build_exit_message(
-                                row,
-                                mode,
-                                context,
-                            )
-                        )
+                                         _account_snapshot(conn, mode), mode)
+                        msgs.append(_build_exit_message(row, mode))
                     except Exception as exc:  # noqa: BLE001
                         log.warning("청산 메시지 빌드 실패 (흡수): %s", exc)
                 _dispatch(msgs, mode)

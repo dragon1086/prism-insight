@@ -148,9 +148,9 @@ def test_all_trade_builders_share_rich_block_preserve_specific_details():
     messages.append(notifier._build_entry_message(row, "demo", context))
     row.update(exit_price=79000, exit_time="2026-09-15T02:00:00Z", r_multiple=1,
                exit_reason="tp1", fee_paid=2, funding_paid=0, net_pnl=70)
-    messages.append(notifier._build_exit_message(row, "demo", context))
+    messages.append(notifier._build_exit_message(row, "demo"))
     row["exit_reason"] = "trail"
-    messages.append(notifier._build_exit_message(row, "demo", context))
+    messages.append(notifier._build_exit_message(row, "demo"))
     signal = {key: 78000 for key in ("prev_ma10_4h", "prev_ma35_4h", "ma10_4h",
               "ma35_4h", "ma10_1d", "ma35_1d", "close_4h")}
     messages.append(swing._build_entry_message(pos, "exchange", 9611.57, signal,

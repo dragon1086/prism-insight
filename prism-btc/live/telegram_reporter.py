@@ -256,10 +256,6 @@ def _fmt_pct(v: float | None) -> str:
     return f"{v:+.2f}%" if v is not None else "데이터 없음"
 
 
-def _fmt_num(v: float | None, suffix: str = "") -> str:
-    return f"{v:,.2f}{suffix}" if v is not None else "데이터 없음"
-
-
 def _unrealized_r(pos, cur_price: float | None) -> float | None:
     """현재가 기준 미실현 R (initial_risk=가격거리*qty 기준 역산)."""
     if cur_price is None or not pos.initial_risk:

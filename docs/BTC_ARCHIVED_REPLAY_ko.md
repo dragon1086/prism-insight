@@ -22,7 +22,12 @@ PYTHONPATH=prism-btc:. python3 tools/restore_btc_replay_archive.py archive-여�
 
 ## 운영 데모와 같은 정책으로 재생
 
-재생 명령과 Python API는 기본으로 `operational-demo-v1`을 사용합니다. 과거 실험은 해당 버전의 코드와 프로필을 명시합니다. 이 프로필은 운영 판단과 같은 런타임·브로커
+`analysis.scenario_replay`의 명령과 Python API는 기본으로 `operational-demo-v1`을 사용합니다.
+설정은 `deployment.json` 하나로 전달합니다. `current-live-v2`를 포함한 다른 프로필과
+`tools/btc_calculated_economic_study.py`는 과거 실험 재현용입니다.
+과거 기록에는 해당 버전의 코드와 프로필을 명시합니다.
+
+기본 프로필은 운영 판단과 같은 런타임·브로커
 설정 빌더와 주문·보호·정산 코드를 사용합니다. 주문·포지션·잔고 조회는 로컬 모의
 거래소가 처리합니다.
 
