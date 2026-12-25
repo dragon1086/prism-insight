@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 import re
 import shlex
-import subprocess
 import sys
 
 from live.scenario_demo_policy import SETTING_KEYS, validate_replay_settings
@@ -39,16 +38,13 @@ def check_schedule(crontab):
         raise ValueError("demo_schedule_mismatch")
 
 
-def observe(root):
+def observe(root, head, cron):
     from live.shared_entry_coordinator import configuration_environment
-    def read(*command):
-        return subprocess.check_output(command, cwd=root, text=True, timeout=10).strip()
-    if read("git", "status", "--porcelain"):
-        raise ValueError("dirty_demo_source")
-    cron = read("crontab", "-l")
+    if not re.fullmatch("[0-9a-f]{40}", head):
+        raise ValueError("invalid_demo_revision")
     check_schedule(cron)
     env = configuration_environment()
-    return dict(head=read("git", "rev-parse", "HEAD"), source=source_digest(root),
+    return dict(head=head, source=source_digest(root),
                 schedule=hashlib.sha256(cron.encode()).hexdigest(),
                 settings=validate_replay_settings({key: env.get(key) for key in SETTING_KEYS}))
 
@@ -97,4 +93,4 @@ def matches_baseline(contract):
 
 
 if __name__ == "__main__":
-    print(json.dumps(observe(Path.cwd())))
+    print(json.dumps(observe(Path.cwd(), sys.argv[1], sys.stdin.read().strip())))

@@ -27,7 +27,7 @@ PYTHONPATH=prism-btc:. python3 tools/restore_btc_replay_archive.py archive-여�
 거래소가 처리합니다.
 
 1. 새 비교마다 운영 체크아웃 루트에서 판단 배치와 동일한 계정·환경·Python으로
-   `PYTHONPATH=prism-btc:. python -B -m analysis.scenario_twin`을 실행합니다.
+   `sh tools/btc_capture_replay_deployment.sh`을 실행합니다.
    출력을 접근이 제한된 연구 디렉터리의 `deployment.json`에 저장합니다.
    이 파일은 커밋, 예약표 지문, 실행 코드 지문과 허용된 설정만 담습니다. 저장소에 올리지 않습니다.
    재생은 관측 시점의 코드와 로컬 실행 모듈을 비교합니다. 이후 서버 변경은 새로 관측해야 확인됩니다.
