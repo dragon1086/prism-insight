@@ -187,3 +187,71 @@ def test_twin_rejects_sparse_or_duplicate_runner_jobs():
                 cron.replace("--entry-contract", "")):
         with pytest.raises(ValueError, match="demo_schedule_mismatch"):
             check_schedule(bad)
+
+
+@pytest.mark.parametrize("bad", [None, {"bid": True, "ask": 100.1},
+                                 {"bid": 101., "ask": 100.}, {"bid": 99., "ask": 100., "observed_at_ms": 0}])
+def test_observed_twin_rejects_missing_or_invalid_book_before_output(tmp_path, bad):
+    from tests.test_calculated_observed_data import replay_packet, reseal, write_packet
+    bundle, market = inputs(300_000)
+    packet = replay_packet(bundle)
+    if bad:
+        packet["rows"][0]["quote_evidence"].update(bad)
+    path, pin = write_packet(tmp_path, reseal(packet))
+    with pytest.raises(ValueError, match="observed_bid_ask_required|invalid_observed_book"):
+        run_replay(bundle, market, tmp_path/"out", mode="fixture", tape_path=tmp_path/"tape",
+                   deployment=deployment(observed_settings()), market_input_mode="observed",
+                   observed_packet=path, observed_packet_sha256=pin,
+                   model_generator=lambda **kw: pytest.fail("unexpected request"))
+    assert not (tmp_path/"out").exists()
+
+
+def test_observed_twin_replays_original_flat_quote_without_refreshing_age(tmp_path):
+    from tests.test_calculated_observed_data import replay_packet, reseal, write_packet
+    from tests.test_scenario_calculated_replay import wire
+    bundle, market = inputs(300_000)
+    packet = replay_packet(bundle)
+    row = packet["rows"][0]
+    stamp = bundle["start_ms"] + 1000
+    row["available_at_ms"] += 20_000
+    row["quote_evidence"].update(mark_price=99.75, observed_at_ms=stamp, bid=99.7, ask=99.8)
+    path, pin = write_packet(tmp_path, reseal(packet))
+    seen = []
+
+    def generate(**req):
+        body = restore_model_input(json.loads(req["user_prompt"]))
+        ctx = body["contract_context"]
+        seen.append((ctx["mark_price"], ctx["limit_price_quotes"]))
+        assert not body.get("prepared_entry_plans", {}).get("layouts")
+        wait = wire(ctx, "WAIT")
+        wait.update(entry_contract=None, thesis_assessment=None, expires_at=ctx["now"]+60)
+        return SimpleNamespace(text=json.dumps(dict(wait_proposal=wait, candidates=[],
+                                                    no_candidate_reason="Synthetic observation.")))
+
+    kwargs = dict(deployment=deployment(observed_settings()), market_input_mode="observed",
+                  observed_packet=path, observed_packet_sha256=pin, tape_path=tmp_path/"tape")
+    with network_boundary("frozen") as denied:
+        a = run_replay(bundle, market, tmp_path/"one", mode="fixture",
+                       model_generator=generate, clock_monotonic=lambda: 0., **kwargs)
+        b = run_replay(bundle, market, tmp_path/"two", mode="frozen", **kwargs)
+    assert not denied and a["execution_status"] == "COMPLETE"
+    assert seen == [(99.75, dict(bid=99.7, ask=99.8, captured_at=stamp/1000))]
+    assert a["result_hash"] == b["result_hash"]
+
+
+def test_observed_quote_never_reaches_order_recheck_or_holding(monkeypatch):
+    from analysis.scenario_replay import _ObservedDecisionRuntime
+    from live.scenario_runtime import ScenarioRuntime
+
+    ctx = dict(positions=[], pending_entries=[], mark_price=42.)
+    monkeypatch.setattr(ScenarioRuntime, "_context", lambda *args, **kwargs: dict(ctx))
+    runtime = object.__new__(_ObservedDecisionRuntime)
+    runtime.decision_quote = dict(mark_price=41.)
+    assert runtime._context({"active": None})["mark_price"] == 41.
+    assert runtime._context({"active": None})["mark_price"] == 42.
+    for state, field in (({"active": {}}, "positions"), ({"active": None}, "pending_entries")):
+        ctx[field] = [{}]
+        runtime.decision_quote = dict(mark_price=41.)
+        assert runtime._context(state)["mark_price"] == 42.
+        ctx[field] = []
+        assert runtime._context({"active": None})["mark_price"] == 42.

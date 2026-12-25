@@ -382,6 +382,8 @@ def contract_for(bundle,path,cost_multiplier,initial_equity,origin="luna",policy
         contract['fee_seed_scope']='OBSERVED_RATE_ASSUMPTION_PSEUDONYMOUS_OFFLINE_UID_NO_TRADES_OR_PNL'
         if policy_profile == OPERATIONAL_REPLAY_PROFILE:
             contract["deployment"] = deepcopy(deployment)
+            if market_input_mode == "observed":
+                contract["observed_data"]["flat_decision_quote"] = "RETAINED_BOOK_SIMULATED_RECHECK"
             contract["broker_flags"] = broker_flags(calculated_review=True, demo_fee_reference=True,
                                                     prepared_entry_plans=True)
             contract["model_evidence_scope"] = "EXACT_RECORDED_OR_FRESH;SIMULATED_VENUE_AND_INITIAL_ACCOUNT"
@@ -401,6 +403,19 @@ def contract_for(bundle,path,cost_multiplier,initial_equity,origin="luna",policy
         contract['conditional_holding_review_slots_ms']=holding_review_slots_ms.copy()
         contract['between_model_samples']='NATIVE_PROTECTION_WITH_REGISTERED_FILLED_POSITION_REVIEWS_NO_FORCED_CLOSE'
     return contract
+
+
+class _ObservedDecisionRuntime(ScenarioRuntime):
+    """Use the recorded book once for flat decisions. Rechecks use the exchange."""
+    decision_quote = None
+
+    def _context(self, state, *, observed_at=None):
+        ctx = super()._context(state, observed_at=observed_at)
+        quote, self.decision_quote = self.decision_quote, None
+        if (quote is not None and state["active"] is None
+                and ctx["positions"] == [] and ctx["pending_entries"] == []):
+            ctx.update(quote)
+        return ctx
 
 
 class Driver:
@@ -648,6 +663,7 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
         raise ValueError("minute_btc_bundle_required")
     if not 0<cost_multiplier<=3 or not math.isfinite(initial_equity) or initial_equity<=0:
         raise ValueError("invalid_replay_cost_or_equity")
+    use_book = policy_profile == OPERATIONAL_REPLAY_PROFILE and market_input_mode == "observed"
     observed = None
     schedule = None
     if market_input_mode == "historical":
@@ -662,6 +678,8 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
         for item in schedule:
             if item["status"] == "AVAILABLE":
                 observed.snapshot(item["available_at_ms"])
+                if use_book:
+                    observed.decision_quote(item["available_at_ms"])
                 if market_input_mode == "reconstructed_at_observed_schedule":
                     captured = market.snapshot(item["slot"]*300000)
                     if (not captured.get("valid") or any(
@@ -736,7 +754,8 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
             return market.snapshot((session.ts_ms//300000)*300000)
         captured = observed.snapshot(session.ts_ms)
         return captured if market_input_mode == "observed" else market.snapshot((session.ts_ms//300000)*300000)
-    runtime=ScenarioRuntime(conn,broker,provider,snapshot,
+    runtime_type = _ObservedDecisionRuntime if use_book else ScenarioRuntime
+    runtime=runtime_type(conn,broker,provider,snapshot,
                             clock=clock,**contract["runtime_flags"],**protection_options,
                             calculated_review_enabled=policy_profile in REVIEW_PROFILES,
                             prepared_reaction_room_enabled=contract.get("prepared_reaction_room", False),
@@ -784,6 +803,8 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
             if economic_profile:
                 tape.begin(at);clock.begin()
             try:
+                if use_book:
+                    runtime.decision_quote = observed.decision_quote(release)
                 result=runtime.tick()
             except Exception as exc:
                 if not economic_profile:
