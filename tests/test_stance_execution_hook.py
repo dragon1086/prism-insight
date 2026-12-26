@@ -157,6 +157,47 @@ def test_sell_passes_quantities_for_partial_exit():
     assert (side, symbol, sold, held) == ("SELL", "005930", 4, 10)
 
 
+class AnyArgsTrader(FakeTrader):
+    async def async_buy_stock(self, *args, **kwargs):
+        return {"status": "success"}
+
+    async def async_sell_stock(self, *args, **kwargs):
+        return {"status": "success"}
+
+
+def test_us_ticker_keyword_is_declared():
+    """미국 주문은 ticker= 로 온다. 2026-08~12 동안 미국 매매가 한 건도 선언되지 않았다."""
+    reporter = RecordingReporter()
+    svc = ExecutionService(AnyArgsTrader(), stance_reporter=reporter)
+
+    run(svc.execute_buy(ticker="AAPL", buy_amount=500))
+    run(svc.execute_sell(ticker="AAPL", quantity=10))
+
+    assert [c[:2] for c in reporter.calls] == [("BUY", "AAPL"), ("SELL", "AAPL")]
+
+
+def test_exit_loop_positional_symbol_is_declared():
+    """손절·추세 매도 루프는 종목을 위치 인자로 넘긴다. 이 매도가 전부 빠져 있었다."""
+    reporter = RecordingReporter()
+    svc = ExecutionService(AnyArgsTrader(), stance_reporter=reporter)
+
+    run(svc.execute_sell("005930", quantity=10))
+
+    assert reporter.calls == [("SELL", "005930", 10, 10)]
+
+
+def test_full_exit_does_not_query_the_balance_first():
+    """전량 매도는 비중 0 이라 잔고가 필요 없다. 손절 주문 앞에 조회를 세우지 않는다."""
+    class NoBalance(AnyArgsTrader):
+        def get_portfolio(self):
+            raise AssertionError("balance queried")
+
+    reporter = RecordingReporter()
+    run(ExecutionService(NoBalance(), stance_reporter=reporter).execute_sell("005930", quantity=10))
+
+    assert reporter.calls == [("SELL", "005930", 10, 10)]
+
+
 # ── 절대 매매를 막지 않는다 ───────────────────────────────────────────────
 
 def test_reporter_failure_does_not_break_the_order():

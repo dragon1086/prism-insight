@@ -98,12 +98,19 @@ def snapshot_from_trader(trader) -> AccountSnapshot:
     """
     positions: dict[str, Decimal] = {}
     for row in trader.get_portfolio() or []:
-        code = str(row.get("stock_code") or "").strip()
+        code = str(row.get("stock_code") or row.get("ticker") or "").strip()
         if code:
             positions[code] = Decimal(str(row.get("eval_amount") or 0))
 
     summary = trader.get_account_summary() or {}
-    cash = Decimal(str(summary.get("deposit") or 0))
+    if "usd_cash" in summary:
+        # Trade-date basis: the deposit alone lags the holdings by the settlement days.
+        cash = Decimal(str(summary["usd_cash"] or 0)) + Decimal(str(summary.get("net_unsettled_usd") or 0))
+    elif "deposit" in summary:
+        cash = Decimal(str(summary["deposit"] or 0))
+    else:
+        # The brokers return {} on a failed query. Cash 0 would seal an inflated weight in the ledger.
+        raise ValueError("계좌 요약 조회 실패 — 현금을 알 수 없어 비중을 계산하지 않는다")
     return AccountSnapshot(
         cash=cash,
         holdings_value=sum(positions.values(), Decimal(0)),

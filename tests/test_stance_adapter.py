@@ -153,8 +153,12 @@ class FakeKis:
         return self.payload
 
 
+def provider(client):
+    return KisQuoteProvider({"KRX": lambda: client})
+
+
 def test_quote_provider_maps_price():
-    q = KisQuoteProvider(FakeKis({"current_price": 71200, "iscd_stat_cls_code": "00"}))("KRX", "005930")
+    q = provider(FakeKis({"current_price": 71200, "iscd_stat_cls_code": "00"}))("KRX", "005930")
     assert q.price == D(71200)
     assert q.tradable
     assert q.source == "kis"
@@ -162,23 +166,47 @@ def test_quote_provider_maps_price():
 
 def test_halted_stock_is_not_tradable():
     """거래정지(58)는 현실에서 체결할 수 없다."""
-    q = KisQuoteProvider(FakeKis({"current_price": 1000, "iscd_stat_cls_code": "58"}))("KRX", "005930")
+    q = provider(FakeKis({"current_price": 1000, "iscd_stat_cls_code": "58"}))("KRX", "005930")
     assert not q.tradable
 
 
 @pytest.mark.parametrize("payload", [None, {}, {"current_price": 0}, {"current_price": -1}])
 def test_unusable_response_becomes_none(payload):
     """None 을 돌려주면 서버가 보류(PENDING)로 처리한다. 참여자를 벌하지 않는다."""
-    assert KisQuoteProvider(FakeKis(payload))("KRX", "005930") is None
+    assert provider(FakeKis(payload))("KRX", "005930") is None
 
 
 def test_provider_never_raises():
     """시세 조회 예외가 선언 접수를 깨뜨리면 안 된다."""
-    assert KisQuoteProvider(FakeKis(boom=True))("KRX", "005930") is None
+    assert provider(FakeKis(boom=True))("KRX", "005930") is None
 
 
-def test_provider_is_krx_only():
-    assert KisQuoteProvider(FakeKis({"current_price": 100}))("NASDAQ", "AAPL") is None
+def test_each_quote_uses_a_fresh_client():
+    """클라이언트는 만들 때 읽은 토큰을 계속 쓴다. 상주 서버가 하나를 들고 있으면 하루 뒤부터 전부 보류가 된다."""
+    class Expiring(FakeKis):
+        used = False
+
+        def get_current_price(self, code):
+            if self.used:
+                return None          # EGW00123: 만료된 토큰
+            self.used = True
+            return super().get_current_price(code)
+
+    p = KisQuoteProvider({"KRX": lambda: Expiring({"current_price": 1000})})
+    assert p("KRX", "005930") is not None
+    assert p("KRX", "005930") is not None
+
+
+def test_us_quote_uses_the_us_client():
+    p = KisQuoteProvider({"KRX": lambda: FakeKis(boom=True),
+                          "NASDAQ": lambda: FakeKis({"current_price": 185.5})})
+    q = p("NASDAQ", "AAPL")
+    assert q.price == D("185.5")
+    assert q.can_buy and q.can_sell
+
+
+def test_provider_without_a_client_for_the_market():
+    assert provider(FakeKis({"current_price": 100}))("NASDAQ", "AAPL") is None
 
 
 def test_static_provider_for_demo():
@@ -189,7 +217,7 @@ def test_static_provider_for_demo():
 
 def test_provider_detects_upper_limit():
     """상한가 도달 — 매수는 막고 매도는 허용해야 한다."""
-    q = KisQuoteProvider(FakeKis({
+    q = provider(FakeKis({
         "current_price": 300000, "iscd_stat_cls_code": "00",
         "upper_limit": "300000", "lower_limit": "162000",
     }))("KRX", "005930")
@@ -198,7 +226,7 @@ def test_provider_detects_upper_limit():
 
 
 def test_provider_detects_lower_limit():
-    q = KisQuoteProvider(FakeKis({
+    q = provider(FakeKis({
         "current_price": 162000, "iscd_stat_cls_code": "00",
         "upper_limit": "300000", "lower_limit": "162000",
     }))("KRX", "005930")
@@ -208,7 +236,7 @@ def test_provider_detects_lower_limit():
 
 def test_normal_price_has_no_limit_flags():
     """실측값 — 삼성전자 231,500 / 상한가 300,000 / 하한가 162,000"""
-    q = KisQuoteProvider(FakeKis({
+    q = provider(FakeKis({
         "current_price": 231500, "iscd_stat_cls_code": "55",
         "upper_limit": "300000", "lower_limit": "162000",
     }))("KRX", "005930")
@@ -218,7 +246,7 @@ def test_normal_price_has_no_limit_flags():
 
 def test_missing_limit_fields_are_ignored():
     """필드가 없으면 판정하지 않는다 — 없다고 막아버리면 안 된다."""
-    q = KisQuoteProvider(FakeKis({"current_price": 1000, "iscd_stat_cls_code": "00"}))("KRX", "A")
+    q = provider(FakeKis({"current_price": 1000, "iscd_stat_cls_code": "00"}))("KRX", "A")
     assert not q.at_upper_limit and not q.at_lower_limit
 
 
@@ -248,6 +276,28 @@ def test_snapshot_from_trader():
     assert s.cash == D(2_000_000)
     assert s.total_assets == D(10_000_000)
     assert buy_target_weight(s, "005930", D(1_000_000)) == D("0.8")
+
+
+def test_snapshot_from_us_trader_uses_trade_date_cash():
+    from prism_core.stance_adapter import snapshot_from_trader
+
+    s = snapshot_from_trader(FakeTrader(
+        portfolio=[{"ticker": "AAPL", "eval_amount": 3_000}],
+        summary={"usd_cash": 8_000, "net_unsettled_usd": -1_000},
+    ))
+    assert s.value_of("AAPL") == D(3_000)
+    assert s.total_assets == D(10_000)
+
+
+@pytest.mark.parametrize("summary", [None, {}])
+def test_failed_summary_is_not_read_as_zero_cash(summary):
+    """현금 0 으로 보면 10% 매수가 수십 %로 봉인되고, 원장은 고칠 수 없다."""
+    from prism_core.stance_adapter import snapshot_from_trader
+
+    trader = FakeTrader(portfolio=[{"stock_code": "005930", "eval_amount": 1_000_000}])
+    trader._s = summary
+    with pytest.raises(ValueError):
+        snapshot_from_trader(trader)
 
 
 # ── 환경변수 게이팅 ───────────────────────────────────────────────────────

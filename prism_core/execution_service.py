@@ -594,7 +594,7 @@ class ExecutionService:
         )
 
 
-    def _declare_stance_sync(self, side: str, kwargs: dict) -> None:
+    def _declare_stance_sync(self, side: str, args: tuple, kwargs: dict) -> None:
         """Stance 에 판단을 선언한다. **매매를 막지 않는 것이 최우선이다.**
 
         - 주문 전에 호출한다. 사후 성과가 아니라 당시 판단을 기록한다.
@@ -605,8 +605,13 @@ class ExecutionService:
         if reporter is None or not getattr(reporter, "enabled", False):
             return
 
-        symbol = kwargs.get("stock_code") or kwargs.get("symbol")
+        # KR calls pass stock_code=, US calls ticker=, the exit loops pass it positionally.
+        symbol = (
+            kwargs.get("stock_code") or kwargs.get("ticker") or kwargs.get("symbol")
+            or (args[0] if args else None)
+        )
         if not symbol:
+            logger.warning("Stance declaration skipped: no symbol in the %s order call", side)
             return
 
         if self._stance_market:
@@ -618,26 +623,29 @@ class ExecutionService:
         try:
             from prism_core.stance_adapter import snapshot_from_trader
 
-            snapshot = snapshot_from_trader(self._active_trader)
             if side == "BUY":
                 reporter.report_buy(
-                    snapshot,
+                    snapshot_from_trader(self._active_trader),
                     symbol,
                     reason="prism",
                     add_amount=kwargs.get("buy_amount"),
                 )
             else:
+                sold = kwargs.get("quantity")
+                held = self._active_trader.get_holding_quantity(symbol)
+                # A full exit is weight 0 whatever the account holds: skip the balance queries before a stop order.
+                partial = sold is not None and held and sold < held
                 reporter.report_sell(
-                    symbol, reason="prism", snapshot=snapshot,
-                    sold_qty=kwargs.get("quantity"),
-                    held_qty=self._active_trader.get_holding_quantity(symbol),
+                    symbol, reason="prism",
+                    snapshot=snapshot_from_trader(self._active_trader) if partial else None,
+                    sold_qty=sold, held_qty=held,
                 )
         except Exception:
             logger.warning("Stance declaration failed (%s %s)", side, symbol, exc_info=True)
 
-    async def _declare_stance(self, side: str, kwargs: dict) -> None:
+    async def _declare_stance(self, side: str, args: tuple, kwargs: dict) -> None:
         """블로킹 선언 I/O를 이벤트 루프 밖에서 실행한다."""
-        await asyncio.to_thread(self._declare_stance_sync, side, kwargs)
+        await asyncio.to_thread(self._declare_stance_sync, side, args, kwargs)
 
     async def execute_buy(
         self,
@@ -649,7 +657,7 @@ class ExecutionService:
             self._active_trader.async_buy_stock,
             *args,
             intent=intent,
-            before_order=lambda: self._declare_stance("BUY", kwargs),
+            before_order=lambda: self._declare_stance("BUY", args, kwargs),
             **kwargs,
         )
 
@@ -663,7 +671,7 @@ class ExecutionService:
             self._active_trader.async_sell_stock,
             *args,
             intent=intent,
-            before_order=lambda: self._declare_stance("SELL", kwargs),
+            before_order=lambda: self._declare_stance("SELL", args, kwargs),
             **kwargs,
         )
 
@@ -680,7 +688,7 @@ class ExecutionService:
             intent=intent,
             reservation=reservation,
             side="BUY",
-            before_order=lambda: self._declare_stance("BUY", kwargs),
+            before_order=lambda: self._declare_stance("BUY", args, kwargs),
             **kwargs,
         )
 
@@ -697,7 +705,7 @@ class ExecutionService:
             intent=intent,
             reservation=reservation,
             side="SELL",
-            before_order=lambda: self._declare_stance("SELL", kwargs),
+            before_order=lambda: self._declare_stance("SELL", args, kwargs),
             **kwargs,
         )
 
@@ -808,7 +816,7 @@ class ExecutionService:
             self._active_trader.buy_reserved_order,
             *args,
             intent=intent,
-            before_order=lambda: self._declare_stance_sync("BUY", kwargs),
+            before_order=lambda: self._declare_stance_sync("BUY", args, kwargs),
             **kwargs,
         )
 
@@ -822,7 +830,7 @@ class ExecutionService:
             self._active_trader.sell_reserved_order,
             *args,
             intent=intent,
-            before_order=lambda: self._declare_stance_sync("SELL", kwargs),
+            before_order=lambda: self._declare_stance_sync("SELL", args, kwargs),
             **kwargs,
         )
 
@@ -839,7 +847,7 @@ class ExecutionService:
             intent=intent,
             reservation=reservation,
             side="BUY",
-            before_order=lambda: self._declare_stance_sync("BUY", kwargs),
+            before_order=lambda: self._declare_stance_sync("BUY", args, kwargs),
             **kwargs,
         )
 
@@ -856,7 +864,7 @@ class ExecutionService:
             intent=intent,
             reservation=reservation,
             side="SELL",
-            before_order=lambda: self._declare_stance_sync("SELL", kwargs),
+            before_order=lambda: self._declare_stance_sync("SELL", args, kwargs),
             **kwargs,
         )
 
