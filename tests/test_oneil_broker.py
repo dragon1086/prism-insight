@@ -194,7 +194,9 @@ def real_us_module(monkeypatch):
             return io.StringIO("default_mode: demo\nauto_trading: true\n")
         return original_open(path, *args, **kwargs)
     monkeypatch.setattr(builtins, "open", opened)
-    monkeypatch.setitem(sys.modules, "kis_auth", types.ModuleType("kis_auth"))
+    fake_auth = types.ModuleType("kis_auth")
+    fake_auth.config_root = "."
+    monkeypatch.setitem(sys.modules, "kis_auth", fake_auth)
     spec = importlib.util.spec_from_file_location("oneil_test_real_us", Path(__file__).resolve().parents[1] / "prism-us/trading/us_stock_trading.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

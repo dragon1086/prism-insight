@@ -139,6 +139,9 @@ STANCE_DB=/var/lib/prism-stance/ledger.db python -m stance_server
 
 ```cron
 40 15 * * 1-5  cd /opt/prism-insight && .venv/bin/python -m stance_mark --market KRX
+
+CRON_TZ=America/New_York
+20 16 * * 1-5  cd /opt/prism-insight && .venv/bin/python -m stance_mark --market NASDAQ
 ```
 
 `stance_mark` 가 KIS 종가와 휴장일 필터를 함께 물려준다.
