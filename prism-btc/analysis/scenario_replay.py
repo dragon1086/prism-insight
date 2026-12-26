@@ -305,7 +305,9 @@ def contract_for(bundle,path,cost_multiplier,initial_equity,origin="luna",policy
                               execution_price_policy=POLICY_VERSION,ma_structure_version=1),
         assembled_prompt_hash_basis="sha256_utf8",
         assembled_prompt_hashes={"active":hashlib.sha256((SYSTEM_PROMPT+MA_STRUCTURE_PROMPT).encode()).hexdigest(),
-                                 "flat":hashlib.sha256((SYSTEM_PROMPT+MA_STRUCTURE_PROMPT+FLAT_ENTRY_PROMPT).encode()).hexdigest()},
+                                 "flat":hashlib.sha256((SYSTEM_PROMPT+MA_STRUCTURE_PROMPT+FLAT_ENTRY_PROMPT).encode()).hexdigest(),
+                                 "reentry":hashlib.sha256((SYSTEM_PROMPT+MA_STRUCTURE_PROMPT+FLAT_ENTRY_PROMPT+
+                                                           scenario_llm.REENTRY_PROMPT).encode()).hexdigest()},
         request_audit="EXACT_ASSEMBLED_REQUEST_IN_TAPE_RAW_ENVELOPE;FIXTURE_EXPLICITLY_SYNTHETIC",
         start_ms=bundle["start_ms"],end_ms=bundle["end_ms"],path=path,initial_equity=initial_equity,
         model=scenario_llm.MODEL,effort=scenario_llm.EFFORT,tier="default",prompt_hash=hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest(),
