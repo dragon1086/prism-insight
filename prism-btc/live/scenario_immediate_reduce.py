@@ -8,6 +8,15 @@ from decimal import Decimal, ROUND_DOWN
 RESOLVED = frozenset({"COMPLETE", "RESTORE_FAILED", "SKIPPED_FAILED"})
 
 
+def restoration_quota(unfilled, basis, group_total, remaining, step):
+    """Scale each unfilled order independently. Rounding never refills a sibling."""
+    denominator = max(basis, group_total)
+    if not denominator:
+        return Decimal(0)
+    lots = (unfilled * remaining / denominator / step).to_integral_value(rounding=ROUND_DOWN)
+    return min(lots * step, unfilled)
+
+
 def _wire(value):
     return json.dumps(value, sort_keys=True, allow_nan=False)
 
@@ -381,9 +390,7 @@ def execute(broker, payload, ident):
                 continue
             quota = decimal(source["unfilled"])
             kind = source["kind"]
-            denominator = max(basis, totals[kind])
-            quantity = (quota * original_remaining / denominator / instrument["step"]).to_integral_value(rounding=ROUND_DOWN) * instrument["step"] if denominator else Decimal(0)
-            quantity = min(quantity, quota)
+            quantity = restoration_quota(quota, basis, totals[kind], original_remaining, instrument["step"])
             allocated[kind] += quantity
             if allocated[kind] > original_remaining or quantity > instrument["maximum"]:
                 broker._fail("reduce_restore_quota_invalid")
