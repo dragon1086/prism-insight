@@ -9,6 +9,7 @@
 
 cron (정규장 마감 후)
     40 15 * * 1-5  cd /opt/prism-insight && .venv/bin/python -m stance_mark --market KRX
+    20 16 * * 1-5  (CRON_TZ=America/New_York) … python -m stance_mark --market NASDAQ
 
 환경변수
     STANCE_DB       원장 파일 경로 (서버와 같은 경로를 써야 한다)
@@ -19,12 +20,17 @@ cron (정규장 마감 후)
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import logging
 import os
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
 
 logger = logging.getLogger("stance_mark")
+
+US_MARKETS = {"US", "NASDAQ", "NYSE"}
 
 
 def build_fetcher(mode: str):
@@ -37,21 +43,33 @@ def build_fetcher(mode: str):
         logger.warning("시세 없이 마감합니다 — 직전 가격이 그대로 유지됩니다.")
         return None
 
-    from prism_core.stance_quotes import KisQuoteProvider
-    from trading.domestic_stock_trading import DomesticStockTrading
+    from prism_core.stance_quotes import kis_quote_provider
 
-    return KisQuoteProvider(DomesticStockTrading(mode=os.getenv("STANCE_KIS_MODE", "real")))
+    return kis_quote_provider(os.getenv("STANCE_KIS_MODE", "real"))
 
 
 def build_calendar(market: str):
     """시장 캘린더. 휴장일에 마감하면 그날이 거래일로 박혀 운영일수가 부풀려진다."""
-    if market.upper() != "KRX":
-        logger.warning("%s 용 캘린더가 없습니다 — 휴장일 필터 없이 진행합니다.", market)
-        return None
+    if market.upper() == "KRX":
+        from check_market_day import is_market_day
 
-    from check_market_day import is_market_day
+        return is_market_day
+    if market.upper() in US_MARKETS:
+        # Loaded by path: the root check_market_day module has the same name.
+        path = Path(__file__).resolve().parent / "prism-us" / "check_market_day.py"
+        spec = importlib.util.spec_from_file_location("us_check_market_day", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.is_us_market_day
 
-    return is_market_day
+    logger.warning("%s 용 캘린더가 없습니다 — 휴장일 필터 없이 진행합니다.", market)
+    return None
+
+
+def session_date(market: str, now: datetime | None = None) -> date:
+    """마감할 거래일. 미국 장은 서버(KST) 날짜로 다음 날 새벽에 끝나므로 현지 날짜를 쓴다."""
+    zone = ZoneInfo("America/New_York" if market.upper() in US_MARKETS else "Asia/Seoul")
+    return (now or datetime.now(timezone.utc)).astimezone(zone).date()
 
 
 def _write_dashboard_json(ledger, path: str) -> None:
@@ -100,7 +118,7 @@ def main(argv: list[str] | None = None) -> int:
 
     ledger = Ledger(args.db)
     try:
-        on = date.fromisoformat(args.date) if args.date else None
+        on = date.fromisoformat(args.date) if args.date else session_date(args.market)
         result = close_day(ledger, args.market, fetcher, on=on, is_trading_day=calendar)
         print(result)
 

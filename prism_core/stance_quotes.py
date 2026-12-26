@@ -16,7 +16,10 @@ Stance 의 위조 방지는 접수시각 하나에 달려 있다.
 from __future__ import annotations
 
 import logging
+import sys
 from decimal import Decimal
+from pathlib import Path
+from typing import Any, Callable
 
 from stance.server.models import Quote
 
@@ -30,9 +33,11 @@ class KisQuoteProvider:
     """KIS 현재가 조회를 Stance 의 시세 제공자 규약에 맞춘다.
 
     사용
-        from trading.domestic_stock_trading import DomesticStockTrading
-        provider = KisQuoteProvider(DomesticStockTrading(mode="real"))
-        service = StanceService(ledger=..., quote_provider=provider)
+        service = StanceService(ledger=..., quote_provider=kis_quote_provider("real"))
+
+    `client_factories` 는 시장 코드 → KIS 클라이언트를 만드는 함수다. 클라이언트는 만들 때
+    읽은 토큰(24시간)을 끝까지 쓰므로, 상주 서버가 하나를 들고 있으면 다음 날부터 모든 시세가
+    EGW00123(만료된 토큰)으로 실패한다. 그래서 조회할 때마다 새로 만든다.
 
     현재가 API 응답에 상한가(stck_mxpr)·하한가(stck_llam)가 함께 오므로
     **추가 호출 없이** 방향별 체결 가능성을 판정한다.
@@ -43,17 +48,18 @@ class KisQuoteProvider:
        그 편이 "못 사는데 샀다고 인정" 하는 것보다 낫다고 판단했다.
     """
 
-    def __init__(self, trading_client, source: str = "kis"):
-        self.client = trading_client
+    def __init__(self, client_factories: dict[str, Callable[[], Any]], source: str = "kis"):
+        self.client_factories = client_factories
         self.source = source
 
     def __call__(self, market: str, symbol: str) -> Quote | None:
-        if market != "KRX":
-            logger.warning("[stance] KIS 제공자는 KRX 전용입니다: %s", market)
+        factory = self.client_factories.get(market)
+        if factory is None:
+            logger.warning("[stance] KIS 제공자가 지원하지 않는 시장입니다: %s", market)
             return None
 
         try:
-            data = self.client.get_current_price(symbol)
+            data = factory().get_current_price(symbol)
         except Exception:
             logger.exception("[stance] 시세 조회 실패 (%s) — 보류 처리된다", symbol)
             return None
@@ -79,6 +85,26 @@ class KisQuoteProvider:
             at_lower_limit=lower is not None and current <= lower,
             source=self.source,
         )
+
+
+def kis_quote_provider(mode: str) -> KisQuoteProvider:
+    """KRX·미국 시세를 모두 붙인 제공자. 자격증명이 잘못됐으면 여기서 바로 예외가 난다."""
+    from trading.domestic_stock_trading import DomesticStockTrading
+
+    # prism-us/trading is imported as a top-level module: the root ``trading`` package shadows it.
+    us_trading_dir = str(Path(__file__).resolve().parents[1] / "prism-us" / "trading")
+    if us_trading_dir not in sys.path:
+        sys.path.append(us_trading_dir)
+    from us_stock_trading import USStockTrading
+
+    def kr():
+        return DomesticStockTrading(mode=mode)
+
+    def us():
+        return USStockTrading(mode=mode)
+
+    kr()
+    return KisQuoteProvider({"KRX": kr, "NASDAQ": us, "NYSE": us})
 
 
 def _to_decimal(value) -> Decimal | None:
