@@ -424,6 +424,8 @@ class Driver:
         self.events=[];self.index=0;self.capacity={};self.curve=[];self.protection=Counter()
         self.next_protect=bundle["start_ms"]+15000
         self.end=bundle["end_ms"]
+        self.evaluation_start_ms = None
+        self.opening_position = None
         self._advance_depth = 0
         self.strict_protection = False
         keys=("open","high","low","close") if path=="OHLC" else ("open","low","high","close")
@@ -457,6 +459,26 @@ class Driver:
         if not math.isfinite(value) or value<=0:
             raise ValueError("simulated_insolvency")
         self.curve.append((self.session.ts_ms,value))
+        if self.evaluation_start_ms == self.session.ts_ms + 1:
+            self.opening_position = float(self.session.position)
+
+    def evaluation_window(self):
+        # Mark the existing account immediately before the first scored minute.
+        start = self.evaluation_start_ms
+        if self.opening_position is None or self.session.ts_ms != self.end:
+            raise ValueError("incomplete_evaluation_window")
+        drawdown = 0.
+        for ts, value in self.curve:
+            if ts < start:
+                opening = peak = value
+            else:
+                peak = max(peak, value)
+                drawdown = max(drawdown, (peak-value)/peak)
+        final = float(self.session.equity)
+        return dict(start_ms=start, end_ms=self.end, opening_equity=opening,
+                    opening_quantity=self.opening_position, final_equity=final,
+                    net_change=final-opening, return_pct=(final/opening-1)*100,
+                    max_drawdown_pct=drawdown*100)
 
     def advance_to(self,target):
         if self._advance_depth:
@@ -641,8 +663,13 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
                observed_packet=None,observed_packet_sha256=None,market_input_mode="historical",
                allow_input_gaps=False,before_http=None,failure_callback=None,
                before_decision=None,initial_fee_context=None,decision_slots_ms=None,holding_review_slots_ms=None,
-               prepared_reaction_room=False, deployment=None):
+               prepared_reaction_room=False, deployment=None, evaluation_start_ms=None):
     """No production paths accepted; fresh DB per run and explicit data provenance."""
+    if evaluation_start_ms is not None and (
+        type(evaluation_start_ms) is not int or evaluation_start_ms % 60000
+        or not bundle["start_ms"] < evaluation_start_ms < bundle["end_ms"]
+    ):
+        raise ValueError("invalid_evaluation_start_ms")
     if before_decision is not None and (not callable(before_decision) or mode=='frozen'):
         raise ValueError('external_decision_wait_requires_fresh_or_fixture')
     if mode not in {"fresh","frozen","fixture"} or path not in {"OHLC","OLHC"}:
@@ -743,6 +770,7 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
             ('review_fee_sidecar_v1',seed['observed_at'],json.dumps(body,sort_keys=True,allow_nan=False)))
         conn.commit()
     driver=Driver(bundle,market,session,path,broker,conn)
+    driver.evaluation_start_ms = evaluation_start_ms
     driver.strict_protection = economic_profile
     clock = (EconomicClock(driver,tape,monotonic=clock_monotonic or time.monotonic)
              if economic_profile else session.clock)
@@ -959,6 +987,9 @@ def _run_replay(bundle,market,output,*,mode,tape_path,path="OHLC",cost_multiplie
                 policy="preauthority-economic-reject-v1", rejected_ticks=len(rejected_slots),
                 rejected_candidates=len(candidates), codes=dict(Counter(candidates.values())),
                 durable_events_sha256=digest(events))
+        if evaluation_start_ms is not None:
+            report["evaluation_window"] = (driver.evaluation_window() if stopped is None
+                                           else {"status": "INCOMPLETE", "start_ms": evaluation_start_ms})
         report["result_hash"]=digest(report)
         # Run mechanics are outside the reproducible economic result hash.
         report["execution_metadata"]={"mode":mode,"actual_model_calls":provider.model_calls,
@@ -989,6 +1020,8 @@ def main():
     parser.add_argument("--max-decisions",type=int,default=288)
     parser.add_argument("--policy-profile",choices=tuple(POLICY_PROFILES),default=OPERATIONAL_REPLAY_PROFILE,
                         help="Defaults to %(default)s. Other profiles are for historical experiments only.")
+    parser.add_argument("--evaluation-start-ms", type=int,
+                        help="Score a trailing window without resetting earlier positions or decisions")
     parser.add_argument("--initial-state",choices=("fresh-unblocked","recovery-stage0"),default="fresh-unblocked")
     parser.add_argument("--observed-packet",type=Path)
     parser.add_argument("--observed-packet-sha256")
@@ -1004,10 +1037,13 @@ def main():
             initial_state=args.initial_state,observed_packet=args.observed_packet,
             observed_packet_sha256=args.observed_packet_sha256,market_input_mode=args.market_input_mode,
             allow_input_gaps=args.allow_input_gaps, prepared_reaction_room=args.prepared_reaction_room,
+            evaluation_start_ms=args.evaluation_start_ms,
             deployment=json.loads(args.deployment.read_text()) if args.deployment else None)
         if blocked:raise RuntimeError("forbidden_network_attempt_detected")
-    print(json.dumps({"status":"complete","result_hash":report["result_hash"],"economic":report["economic"],
-                      "execution_metadata":report["execution_metadata"]},ensure_ascii=False))
+    summary = {key: report[key] for key in ("result_hash", "economic", "execution_metadata")}
+    if "evaluation_window" in report:
+        summary["evaluation_window"] = report["evaluation_window"]
+    print(json.dumps({"status": "complete", **summary}, ensure_ascii=False))
 
 
 if __name__=="__main__":
