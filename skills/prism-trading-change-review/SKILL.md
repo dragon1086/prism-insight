@@ -21,10 +21,13 @@ read the sections named below. Development-time only; never add a runtime compon
 1. Read `docs/HARNESS_CORE_ko.md` (north star, lines not to cross), `docs/RESEARCH_LESSONS_ko.md`
    and `tasks/lessons.md`. If the question was already answered there, say so instead of re-testing it.
 2. Read the harness sections "Strategy adoption and fit gate" and "Required sequence".
-3. **Ask the user** about anything that sets direction: the hypothesis definition, target
+3. For a new direction, a run of failed candidates, or a new strategy or large structural change, do the harness
+   section "전제 분해" first: confirmed facts / unmeasured assumptions / user-set principles, who pays on the other
+   side, the cheapest falsifying test, then up to three alternatives.
+4. **Ask the user** about anything that sets direction: the hypothesis definition, target
    population (e.g. stocks PRISM already analyzed vs the whole market), time axis, success
    criterion, how it would be applied. Do not fill these with textbook defaults.
-4. If the user asked to "compare", run a small one-off comparison now. Do not build SHADOW.
+5. If the user asked to "compare", run a small one-off comparison now. Do not build SHADOW.
 
 ## 2. Trace the real path (not just the prompt)
 

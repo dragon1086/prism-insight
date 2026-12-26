@@ -195,6 +195,20 @@ def test_turn_close_reaches_every_layer(tmp_path, monkeypatch):
     assert "턴 마무리" not in edit["hookSpecificOutput"]["additionalContext"]  # file edits get the checklist only
 
 
+def test_premise_breakdown_reaches_every_layer():
+    """User rule 2026-12-26: a new direction starts by separating facts, unmeasured assumptions and user-set principles."""
+    harness = (ROOT / "docs/TRADING_CHANGE_REVIEW_HARNESS.md").read_text(encoding="utf-8")
+    section = harness.split("## 전제 분해", 1)[1].split("\n## ", 1)[0]
+    for needle in ("**확인한 사실**", "**재지 않은 가정**", "**사용자가 정한 원칙**", "반대편에서 누가 왜 돈을 내주는가",
+                   "가장 싸게 드러나는가", "실주문·SHADOW·LIVE는 '작은 실험'이 아니다", "판정도 승인도 아니다"):
+        assert needle in section, needle
+    for path in ("docs/HARNESS_CORE_ko.md", "docs/BTC_RESEARCH_WORKFLOW_ko.md",
+                 "skills/prism-trading-change-review/SKILL.md", "skills/prism-btc-change-review/SKILL.md"):
+        assert "전제 분해" in (ROOT / path).read_text(encoding="utf-8"), path
+    for domain in ("research", "btc"):
+        assert "전제 분해" in " ".join(hook.FULL[domain]), domain
+
+
 def test_hook_never_fails_on_bad_input(capsys, monkeypatch):
     monkeypatch.setattr("sys.stdin", type("S", (), {"read": lambda self: "not json"})())
     assert hook.main(["hook.py", "prompt"]) == 0
