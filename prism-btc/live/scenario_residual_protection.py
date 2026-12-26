@@ -66,6 +66,26 @@ def _remainder(events, side, price, quantity, asof):
 
 def evaluate_wait(snapshot, context, proposal, recheck, observed_at, fills, *, slippage_bps):
     """Evaluate a single confirmed WAIT, without submitting an order."""
+    checked = _number(observed_at)
+    _check(
+        proposal["action"] == "WAIT"
+        and proposal["cancel_entry_ids"] == []
+        and not proposal.get("pending_renewal")
+        and proposal["thesis_assessment"]["status"] in ("INTACT", "WEAKENING")
+        and _number(proposal["expires_at"]) > checked,
+        "not_wait",
+    )
+    _check(
+        context["scenario_id"] == proposal["scenario_id"]
+        and context["input_id"] == proposal["input_id"]
+        and context["revision"] == proposal["revision"] - 1,
+        "identity",
+    )
+    return evaluate_residual(snapshot, context, recheck, observed_at, fills, slippage_bps=slippage_bps)
+
+
+def evaluate_residual(snapshot, context, recheck, observed_at, fills, *, slippage_bps):
+    """Compute a protective level from verified evidence. Grants no execution permission."""
     now, checked = _number(context["now"]), _number(observed_at)
     fresh, active = recheck["context"], recheck["active"]
     stamp = snapshot["as_of_ms"]
@@ -76,22 +96,14 @@ def evaluate_wait(snapshot, context, proposal, recheck, observed_at, fills, *, s
         "clock",
     )
     _check(
-        proposal["action"] == "WAIT"
-        and proposal["cancel_entry_ids"] == []
-        and not proposal.get("pending_renewal")
-        and proposal["thesis_assessment"]["status"] in ("INTACT", "WEAKENING")
-        and _number(proposal["expires_at"]) > checked,
-        "not_wait",
-    )
-    _check(
         context["scenario_id"]
         and context["input_id"]
         and context["account_version"]
         and type(context["revision"]) is int
         and context["revision"] > 0
-        and context["scenario_id"] == proposal["scenario_id"] == fresh["scenario_id"] == active["scenario_id"]
-        and context["input_id"] == recheck["input_id"] == proposal["input_id"]
-        and context["revision"] == fresh["revision"] == active["revision"] == proposal["revision"] - 1
+        and context["scenario_id"] == fresh["scenario_id"] == active["scenario_id"]
+        and context["input_id"] == recheck["input_id"]
+        and context["revision"] == fresh["revision"] == active["revision"]
         and context["account_version"] == fresh["account_version"] == recheck["input_account_version"]
         and recheck["input_state_version"] == recheck["current_state_version"]
         and context["side"] == fresh["side"] == active["side"],
