@@ -147,6 +147,16 @@ def test_real_runtime_simulated_open_exit_and_exact_tape_replay(tmp_path, monkey
     with network_boundary('frozen') as blocked:
         first=run_replay(b,m,tmp_path/'open',mode='fixture',tape_path=tape,policy=policy, policy_profile="current-live-v2")
         second=run_replay(b,m,tmp_path/'copy',mode='frozen',tape_path=tape, policy_profile="current-live-v2")
+        boundary = b['start_ms'] + 300000
+        scored = run_replay(b, m, tmp_path/'scored', mode='frozen', tape_path=tape,
+                            policy_profile='current-live-v2', evaluation_start_ms=boundary)
+    assert scored['economic'] == first['economic']
+    assert 'evaluation_window' not in first
+    window = scored['evaluation_window']
+    assert window['opening_quantity'] == pytest.approx(.1)
+    assert window['final_equity'] == first['economic']['final_equity']
+    assert (tmp_path/'copy'/'equity.json').read_bytes() == (tmp_path/'scored'/'equity.json').read_bytes()
+    assert window['net_change'] == pytest.approx(window['final_equity'] - window['opening_equity'])
     assert not blocked
     assert calls
     assert not spool.exists()
@@ -610,3 +620,30 @@ def test_actual_winning_cycles_offer_then_commit_both_normalization_promotions(t
         assert held['recovery']['budget']==p['risk']['budget']
     assert all(e['execution_ids'] and e['net_pnl']>0 for e in settlements)
     assert sum(e['fees'] for e in settlements)==pytest.approx(first['economic']['fees'])
+
+
+@pytest.mark.parametrize("offset", [0, 1, 600000, -60000, 60000.0])
+def test_evaluation_boundary_requires_prior_replay_and_complete_minutes(tmp_path, offset):
+    b, m = inputs()
+    with pytest.raises(ValueError, match='invalid_evaluation_start_ms'):
+        run_replay(b, m, tmp_path/'invalid', mode='fixture', tape_path=tmp_path/'unused',
+                   policy=wait_policy, evaluation_start_ms=b['start_ms'] + offset)
+    assert not (tmp_path/'invalid').exists()
+
+
+def test_evaluation_drawdown_excludes_prior_peak_and_includes_first_tick():
+    from types import SimpleNamespace
+    from analysis.scenario_replay import Driver
+
+    driver = object.__new__(Driver)
+    driver.session = SimpleNamespace(ts_ms=120000, equity=105.)
+    driver.end = 120000
+    driver.evaluation_start_ms = 60000
+    driver.opening_position = -1.
+    driver.curve = [(1, 200.), (59999, 100.), (60000, 90.), (120000, 105.)]
+    result = driver.evaluation_window()
+    assert result['max_drawdown_pct'] == pytest.approx(10.)
+    assert result['net_change'] == 5.
+    driver.opening_position = None
+    with pytest.raises(ValueError, match='incomplete_evaluation_window'):
+        driver.evaluation_window()
