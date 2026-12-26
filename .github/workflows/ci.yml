@@ -209,11 +209,10 @@ jobs:
             tests/test_trigger_provider_outage.py -q
           python -m pytest tests/test_us_market_data.py tests/test_yfinance_import_allowlist.py -q
 
-      - name: Stance and LLM component suites
+      - name: LLM component suites
         env:
           PRISM_DISABLE_SIGNAL_PUBLISH: "1"
         run: |
-          python -m pytest stance/tests/ -q
           python -m pytest cores/llm/tests/ -q
           # Offline research logging: no broker, model, or channel calls.
           python -m pytest tests/test_observability_events.py tests/test_observability_shipper.py \

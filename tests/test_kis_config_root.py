@@ -13,7 +13,7 @@ def test_kis_auth_honors_external_config_root(tmp_path):
     config_root = tmp_path / "external-kis"
     config_root.mkdir()
     (config_root / "kis_devlp.yaml").write_text(
-        "my_agent: stance-config-test\n", encoding="utf-8"
+        "my_agent: config-root-test\n", encoding="utf-8"
     )
 
     env = os.environ.copy()

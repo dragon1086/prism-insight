@@ -13,8 +13,8 @@ import {
 import type { Market } from "@/types/dashboard"
 
 interface DashboardHeaderProps {
-  activeTab: "dashboard" | "ai-decisions" | "trading" | "watchlist" | "insights" | "ops-report" | "stance"
-  onTabChange: (tab: "dashboard" | "ai-decisions" | "trading" | "watchlist" | "insights" | "ops-report" | "stance") => void
+  activeTab: "dashboard" | "ai-decisions" | "trading" | "watchlist" | "insights" | "ops-report"
+  onTabChange: (tab: "dashboard" | "ai-decisions" | "trading" | "watchlist" | "insights" | "ops-report") => void
   lastUpdated?: string
   market?: Market
   onMarketChange?: (market: Market) => void
@@ -52,7 +52,6 @@ export function DashboardHeader({ activeTab, onTabChange, lastUpdated, market = 
     { id: "watchlist", label: t("header.watchlist") },
     { id: "insights", label: t("header.insights") },
     { id: "ops-report", label: t("header.opsReport") },
-    { id: "stance", label: "Stance" },
   ]
 
   const markets: { id: Market; label: string }[] = [

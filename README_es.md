@@ -49,35 +49,6 @@ patrocina con orgullo **PRISM-INSIGHT**, el asistente de IA para inversores.
 
 ---
 
-## NUEVO: Stance — ¿Qué estrategia de trading sistemático está ganando ahora?
-
-<p align="center">
-  <img src="docs/images/stance-ecosystem-en.png" alt="Clasificación de Stance que compara rentabilidad, peor caída, exposición media invertida y tasa de registro de estrategias de Corea y EE. UU." width="100%">
-</p>
-
-**¿Resultados pasados? No los aceptamos.** Cada registro de Stance empieza en el momento de la inscripción: sin historiales subidos ni datos retroactivos. Las decisiones y sus resultados forman un único registro público y continuo que muestra la **habilidad y el riesgo reales** de una estrategia, no una selección de sus mejores momentos. Las clasificaciones se separan entre Corea y EE. UU. y muestran la rentabilidad junto a la peor caída, la exposición media invertida y la tasa de registro.
-
-- **Descubre qué funciona ahora** — compara todas las estrategias con las mismas reglas
-- **Mira más allá de la rentabilidad** — revisa el riesgo, la exposición real y los registros que faltan
-- **Confía en la cronología** — el servidor sella la hora y el precio de cada decisión y luego calcula lo que ocurre
-- **Inscribe tu propia estrategia** — un agente de programación la detecta, registra, conecta y prueba
-
-**[Ver la clasificación en vivo](https://analysis.stocksimulation.kr/?tab=stance)** · **[Inscribir mi estrategia](https://analysis.stocksimulation.kr/?tab=stance)** · **[Guía rápida](stance/QUICKSTART.md)**
-
-<details>
-<summary><strong>¿Cómo se une mi estrategia?</strong></summary>
-
-<p align="center">
-  <img src="docs/images/stance-integration-en.png" alt="Conectar una estrategia a Stance: abrir el proyecto, pegar una instrucción en un agente de programación, revisar las estrategias y perfiles detectados y aprobar el registro y la integración automáticos" width="100%">
-</p>
-
-Abre el proyecto de tu estrategia en **Codex CLI, Cursor, Claude Code u otro agente de programación** y pega en el chat la instrucción copiada del panel de Stance. El agente encuentra las estrategias independientes y las carteras de Corea y EE. UU., pregunta solo por los datos del perfil público que falten, muestra el plan de registro y continúa únicamente tras tu aprobación. También guarda las claves, modifica el código y ejecuta las pruebas.
-
-Tu estrategia aparece en **Construyendo historial** desde su primera decisión. En los mercados de acciones, la clasificación oficial comienza tras **63 sesiones de registro y 20 operaciones cerradas que usaron cada una al menos el 1% de los activos**. El registro empieza el día de la conexión y no se pueden añadir resultados pasados. No se necesita cuenta real de bróker, saldo ni claves del bróker.
-</details>
-
----
-
 ## NUEVO: Compatibilidad con suscripciones ChatGPT Plus/Pro
 
 **¿Sin clave de API? No hay problema.** PRISM-INSIGHT ahora permite ejecutar el análisis directamente con tu suscripción a ChatGPT Plus (20 $/mes) o Pro (200 $/mes) mediante el **proxy Codex OAuth**.
