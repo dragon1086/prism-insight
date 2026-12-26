@@ -95,12 +95,14 @@ def kis_quote_provider(mode: str) -> KisQuoteProvider:
     us_trading_dir = str(Path(__file__).resolve().parents[1] / "prism-us" / "trading")
     if us_trading_dir not in sys.path:
         sys.path.append(us_trading_dir)
-    from us_stock_trading import USStockTrading
 
     def kr():
         return DomesticStockTrading(mode=mode)
 
     def us():
+        # Imported on use so that a US problem cannot take the KR quotes down.
+        from us_stock_trading import USStockTrading
+
         return USStockTrading(mode=mode)
 
     kr()

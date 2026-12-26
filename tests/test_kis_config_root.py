@@ -3,6 +3,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -49,9 +51,8 @@ print(kis_auth.config_root)
     assert result.stdout.strip() == str(config_root.resolve())
 
 
-def test_domestic_trading_reuses_kis_auth_config_root():
-    source = (PROJECT_ROOT / "trading" / "domestic_stock_trading.py").read_text(
-        encoding="utf-8"
-    )
+@pytest.mark.parametrize("path", ["trading/domestic_stock_trading.py", "prism-us/trading/us_stock_trading.py"])
+def test_trading_modules_reuse_kis_auth_config_root(path):
+    source = (PROJECT_ROOT / path).read_text(encoding="utf-8")
 
     assert 'CONFIG_FILE = Path(ka.config_root) / "kis_devlp.yaml"' in source
