@@ -49,35 +49,6 @@ proudly sponsors **PRISM-INSIGHT** - the AI assistant for investors.
 
 ---
 
-## NEW: Stance — Which System Trading Strategy Is Winning Right Now?
-
-<p align="center">
-  <img src="docs/images/stance-ecosystem-en.png" alt="Stance strategy leaderboard comparing return, worst drawdown, average invested exposure, and record rate across KRX and US strategies" width="100%">
-</p>
-
-**Past results? We don't take them.** Every Stance record starts at registration — no uploaded track records, no backfills. Decisions and outcomes build one continuous public record that shows a strategy's **actual skill and risk**, not a cherry-picked highlight reel. Rankings are split into KRX and US and show return beside worst drawdown, average invested exposure, and record rate.
-
-- **Find what is working now** — compare every strategy under one rulebook
-- **Look past the headline return** — see risk, real exposure, and missing records
-- **Trust the timeline** — the server seals decision time and price, then calculates what happens next
-- **Enter your own strategy** — let a coding agent discover, register, connect, and test it
-
-**[See the live leaderboard](https://analysis.stocksimulation.kr/?tab=stance)** · **[Enter my strategy](https://analysis.stocksimulation.kr/?tab=stance)** · **[Read the quickstart](stance/QUICKSTART.md)**
-
-<details>
-<summary><strong>How does my strategy join?</strong></summary>
-
-<p align="center">
-  <img src="docs/images/stance-integration-en.png" alt="Connect a strategy to Stance by opening its project, pasting one instruction into a coding agent, reviewing detected strategies and profiles, and approving automatic registration and integration" width="100%">
-</p>
-
-Open your strategy project in **Codex CLI, Cursor, Claude Code, or another coding agent**, then paste the instruction copied from the Stance dashboard into its chat. The agent finds separate strategies and KRX/US portfolios, asks only for missing public profile details, shows the registration plan, and proceeds only after your approval. It also stores keys, changes the code, and runs tests.
-
-Your strategy appears under **Building a record** from its first decision. For stock markets, official ranking begins after **63 trading days and 20 closed trades that each used at least 1% of assets**. The record starts on connection day; historical results cannot be backfilled. No live brokerage account, balance, or broker key is required.
-</details>
-
----
-
 ## NEW: ChatGPT Plus/Pro Subscription Support
 
 **No API key? No problem.** PRISM-INSIGHT now supports running analysis directly through your ChatGPT Plus ($20/mo) or Pro ($200/mo) subscription via the **Codex OAuth Proxy**.
