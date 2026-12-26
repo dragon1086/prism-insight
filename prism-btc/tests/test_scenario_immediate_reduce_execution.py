@@ -25,11 +25,12 @@ def held(live):
     return broker, exchange
 
 
-def reduction(broker):
+def reduction(broker, *, plan=None):
+    if plan is None:
+        plan = dict(quantity_before=.1, requested_quantity=.05, target_remainder=.05)
     payload = dict(scenario_id="s1", action_id="r1", action="REDUCE",
                    reduce_fraction=.5, expires_at=1800000300,
-                   reduce_plan=dict(quantity_before=.1, requested_quantity=.05,
-                                    target_remainder=.05),
+                   reduce_plan=plan,
                    entries=[], take_profits=[], partial_stops=[], cancel_entry_ids=[])
     broker.conn.execute("INSERT INTO llm_scenario_intents VALUES(?,?,?,'PENDING',NULL)",
                         ("r1", "s1", json.dumps(payload)))
@@ -389,12 +390,11 @@ def test_bad_reduction_lots_fail_before_any_cancellation(live, plan):
     assert exchange.writes == before
 
 
-@pytest.mark.parametrize("side,stop,tp,reduce_price", [("LONG", 98, 110, 101), ("SHORT", 102, 90, 99)])
-def test_real_offline_exchange_reduction_then_target_settles_fees(tmp_path, side, stop, tp, reduce_price):
+def offline_position_broker(tmp_path, side, stop, price=100):
     from backtest.scenario_exchange import OfflineBybitSession
     from live.scenario_control import _write
 
-    exchange = OfflineBybitSession(start_ms=1_800_000_005_000, slippage_bps=0, spread=0)
+    exchange = OfflineBybitSession(start_ms=1_800_000_005_000, price=price, slippage_bps=0, spread=0)
     conn = sqlite3.connect(tmp_path / "real-offline.db")
     broker = ScenarioDemoBroker(conn, session=exchange, expected_main_uid=exchange.uid,
                                clock=exchange.now, execution_enabled=True)
@@ -405,6 +405,12 @@ def test_real_offline_exchange_reduction_then_target_settles_fees(tmp_path, side
                   created_at=exchange.now(), expires_at=exchange.now()+300)
     conn.execute("INSERT INTO llm_scenario_state VALUES(1,?)", (json.dumps(dict(active=active)),))
     conn.commit()
+    return broker, exchange
+
+
+@pytest.mark.parametrize("side,stop,tp,reduce_price", [("LONG", 98, 110, 101), ("SHORT", 102, 90, 99)])
+def test_real_offline_exchange_reduction_then_target_settles_fees(tmp_path, side, stop, tp, reduce_price):
+    broker, exchange = offline_position_broker(tmp_path, side, stop)
     plan = persist(broker, side=side, hard_stop=stop, chase=dict(max_bps=0, max_reprices=0),
                    take_profits=[dict(id="t1", price=tp, fraction=1)])
     broker.execute(plan, "a1")
@@ -1008,3 +1014,61 @@ def test_native_stop_racing_unknown_tp_restoration(live, case):
     assert len([e for e in result['notices'] if e['kind'] == 'CLOSED']) == 1
     assert broker.reconcile()['settlement'] == result['settlement']
     assert exchange.writes == before
+
+
+@pytest.mark.parametrize("side,sign", [("SHORT", -1), ("LONG", 1)])
+def test_offline_entry_rejects_wide_stop_before_submission(tmp_path, side, sign):
+    price = 10000
+    stop = price - sign * 800
+    broker, exchange = offline_position_broker(tmp_path, side, stop, price)
+    payload = persist(broker, side=side, hard_stop=stop,
+                      entries=[dict(id="entry", price=price, quantity=.005)])
+    with pytest.raises(BrokerNotReady, match="liquidation_stop_buffer_insufficient"):
+        broker.execute(payload, "a1")
+    assert not exchange.orders and not exchange.executions
+
+
+@pytest.mark.parametrize("side,sign", [("SHORT", -1), ("LONG", 1)])
+def test_offline_reduction_keeps_unallocated_lot_under_native_stop(tmp_path, side, sign):
+    from core.llm_scenario import _reduce_plan
+
+    price = 10000
+    stop = price - sign * 200
+    broker, exchange = offline_position_broker(tmp_path, side, stop, price)
+    near, far = price + sign * 100, price + sign * 300
+    payload = persist(broker, side=side, hard_stop=stop,
+                      entries=[dict(id="entry", price=price, quantity=.005)],
+                      take_profits=[dict(id="near", price=near, fraction=.3),
+                                    dict(id="far", price=far, fraction=.7)])
+    broker.execute(payload, "a1")
+
+    def tick(value):
+        exchange.advance(exchange.ts_ms + 100, value, value, 100)
+        return broker.reconcile()
+
+    def targets():
+        return sorted((int(c["request"]["price"]), Decimal(c["request"]["qty"]))
+                      for c in broker.children() if c["kind"] == "tp" and c["status"] == "LIVE")
+
+    tick(price)
+    assert targets() == sorted([(near, Decimal(".001")), (far, Decimal(".004"))])
+    context = dict(broker.context(), scenario_id="s1", immediate_reduce_version=1, unknown_intents=False)
+    cut = _reduce_plan(.5, context)
+    assert cut == dict(quantity_before=.005, requested_quantity=.002, target_remainder=.003)
+    request = reduction(broker, plan=cut)
+    with pytest.raises(BrokerNotReady, match="cancel_not_confirmed"):
+        broker.execute(request, "r1")
+    exchange.elapse(exchange.ts_ms + 100)
+    broker.reconcile()
+    tick(price)
+    tick(price)
+    assert targets() == [(far, Decimal(".002"))]
+    tick(near)
+    assert abs(exchange.position) == Decimal(".003")
+    tick(far)
+    assert abs(exchange.position) == Decimal(".001")
+    assert exchange.stop == stop and not targets()
+    result = tick(stop)
+    assert not exchange.position
+    assert result["settlement"]["flat_confirmed"]
+    assert result["settlement"]["net_pnl"] == pytest.approx(float(exchange.cash - exchange.initial_equity))
