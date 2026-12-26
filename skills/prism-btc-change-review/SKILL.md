@@ -17,7 +17,9 @@ extra resident harness or LLM trading batch is added.
    and any contract the roadmap links for that milestone.
 3. For backtests, model comparisons or autonomous research, read
    [the research execution workflow](../../docs/BTC_RESEARCH_WORKFLOW_ko.md).
-4. Agent memory and old chats are pointers only, never status evidence.
+4. For a new research direction or a run of failed candidates, do "전제 분해" in
+   `docs/TRADING_CHANGE_REVIEW_HARNESS.md` before registering a hypothesis.
+5. Agent memory and old chats are pointers only, never status evidence.
 
 ## 2. Priority and separation
 
