@@ -132,6 +132,16 @@ def test_missed_winners_cover_skips_and_early_exits_but_not_regained(db):
     assert result.missed[0].gain >= result.missed[-1].gain
 
 
+def test_skipped_candidates_are_counted_by_what_came_first(db):
+    bar = lambda day, high, close: {"date": day, "high": high, "close": close}
+    assert wrr._first_move([bar("2026-09-16", 1100, 920), bar("2026-09-17", 1300, 1250)], "2026-09-15", 1000) == 1
+    assert wrr._first_move([bar("2026-09-15", 1300, 1250), bar("2026-09-16", 1050, 1000)], "2026-09-15", 1000) == 2
+    assert wrr._first_move([bar("2026-09-15", 1300, 1250)], "2026-09-15", 1000) is None
+    result = _analysis(db, _bars(**{"400001": 1500, "400002": 1100}))
+    assert result.skipped_paths == {"점수 미달": [1, 0, 1]}                    # 400001 reached +20%, 400002 did neither
+    assert "점수 미달 2종목은 +20% 먼저 1종목, -7% 먼저 0종목, 둘 다 아님 1종목입니다." in wrr.section_missed(result)
+
+
 def test_tracker_hint_is_used_when_prices_are_missing(db):
     conn = sqlite3.connect(db)
     conn.execute("INSERT INTO analysis_performance_tracker (ticker, analyzed_date, tracked_30d_return) "

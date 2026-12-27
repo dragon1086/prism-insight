@@ -720,7 +720,7 @@ def section_reentry(datas, window, runtime: Path, events) -> str:
             continue
         watches = state.get("watches") or []
         active = sum(1 for w in watches if w.get("status") == "ACTIVE")
-        evaluated, signals, verdicts, live = 0, [], Counter(), Counter()
+        evaluated, signals, verdicts, live, stuck = 0, [], Counter(), Counter(), Counter()
         reasons, approved_rets, rejected_rets = Counter(), [], []
         for watch in watches:
             rechecks = watch.get("rechecks") or {}
@@ -737,6 +737,8 @@ def section_reentry(datas, window, runtime: Path, events) -> str:
             for day, info in (watch.get("live") or {}).items():
                 if window.has(day):
                     live[str(info.get("result") or info.get("status"))] += 1
+                    if not str(info.get("result") or info.get("status")).startswith("BOUGHT"):
+                        stuck[_clip(info.get("reason") or "사유 없음", 45)] += 1
             camps = (watch.get("ledger") or {}).get("campaigns") or {}
             camp = camps.get("MA20R") or camps.get("NH52") or camps.get("L97") or {}     # the traded rule
             for att in camp.get("attempts") or []:
@@ -751,6 +753,12 @@ def section_reentry(datas, window, runtime: Path, events) -> str:
         lines.append(f"[{market}] 감시 {len(watches)}종목(진행 중 {active}), 기간 내 판단 {evaluated}회, 신호 {len(signals)}건, "
                      f"AI 재점검 결과 {_top(verdicts, 4)}, 승인 {approved}건.")
         lines.append(f"- 주문 단계: {_top(live, 5)}.")
+        skipped = Counter(str(_attrs(e).get("reason") or "사유 없음")
+                          for e in events.get("reentry_v3.live_skipped", []) if e.get("market") == market)
+        if stuck:
+            lines.append(f"- 승인 뒤 매수하지 못한 사유: {_top(stuck, 3)}.")
+        if skipped:
+            lines.append(f"- 주문 전에 건너뛴 신호(사유 코드): {_top(skipped, 4)}.")
         real = [i for i in data.items if (i.scenario.get("reentry") or {}).get("version") == "reentry_v3"
                 and window.has(i.trade.buy_date)]
         if real:

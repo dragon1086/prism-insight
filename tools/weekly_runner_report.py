@@ -45,6 +45,7 @@ logger = logging.getLogger(__name__)
 
 LEADER_PCT = 20.0          # O'Neil first milestone: a "leader" reached at least +20% after entry
 BIG_PCT = 30.0             # a missed winner rose at least +30% after we skipped or sold it
+STOP_REF_PCT = 7.0         # reference loss line for a skipped candidate: a close this far under the decision price
 BOOK_SLOTS = 10            # capital is sized as a fixed 10-slot book (MAX_SLOTS in the trackers)
 MESSAGE_LIMIT = 3400       # prism_core.ops_alert truncates at 3500 characters
 TOP_ROWS = 5
@@ -150,6 +151,7 @@ class Analysis:
     max_slots: int = BOOK_SLOTS
     regime_cap: int | None = None    # market-based holding cap from the latest scenario
     price_gaps: int = 0
+    skipped_paths: dict[str, list[int]] = field(default_factory=dict)   # label -> [up first, down first, neither]
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -357,6 +359,23 @@ def _peak(bars, start, end=None, after=False):
     return max(highs) if highs else None
 
 
+def _first_move(bars, start, price):
+    """After `start`: 0 if a high reached +LEADER_PCT first, 1 if a close fell STOP_REF_PCT first, 2 if neither; None without bars."""
+    later = [b for b in bars if b["date"] > start]
+    for bar in later:
+        if bar["high"] >= price * (1 + LEADER_PCT / 100):
+            return 0
+        if bar["close"] <= price * (1 - STOP_REF_PCT / 100):
+            return 1
+    return 2 if later else None
+
+
+def _skip_label(row) -> str:
+    if row["buy_score"] is None or row["min_score"] is None:
+        return "점수 기록 없음"
+    return "점수 통과 후 거절" if float(row["buy_score"]) >= float(row["min_score"]) else "점수 미달"
+
+
 # ---------------------------------------------------------------- analysis
 
 def _price_needs(trades, watch, hints, cutoff):
@@ -416,6 +435,9 @@ def analyze(conn, market, as_of, weeks, fetcher, max_calls) -> Analysis:
         analyzed, price = _day(row["analyzed_date"]), float(row["current_price"] or 0)
         if price <= 0 or any(day >= analyzed for day in entries.get(ticker, [])):
             continue
+        move = _first_move(books.get(ticker, []), analyzed, price)
+        if move is not None:      # every skipped candidate, so the winners below are read against the whole group
+            result.skipped_paths.setdefault(_skip_label(row), [0, 0, 0])[move] += 1
         later = _peak(books.get(ticker, []), analyzed, after=True)
         gain = (later / price - 1) * 100 if later else hints.get(ticker)
         if gain is not None and gain >= BIG_PCT:
@@ -518,6 +540,9 @@ def section_missed(a: Analysis) -> str:
         lines.append(f"- {m.name}({m.ticker}) {m.kind} {_md(m.when)}, 이후 최고 {_p(m.gain, 0)} / 사유: {m.reason}")
     if len(a.missed) > TOP_ROWS:
         lines.append(f"- 그 외 {len(a.missed) - TOP_ROWS}종목은 생략했습니다.")
+    for label, (up, down, flat) in sorted(a.skipped_paths.items()):
+        lines.append(f"- 거른 후보 전체(종목당 첫 판단, 판단가 대비 일봉) 중 {label} {up + down + flat}종목은 "
+                     f"+{LEADER_PCT:.0f}% 먼저 {up}종목, -{STOP_REF_PCT:.0f}% 먼저 {down}종목, 둘 다 아님 {flat}종목입니다.")
     return "\n".join(lines)
 
 
