@@ -551,6 +551,23 @@ def weighted_entry(legs):
     return total / units
 
 
+def sold_weight(block):
+    """Slot weight (at cost) sold from the open row since it was bought (prism_core.partial_sale), else 0."""
+    return sum((_dec(sale["allocation"]) for sale in block.get("sold") or []), Decimal(0))
+
+
+def held(block):
+    """(slot weight at cost, weight / price units) the row holds now: its legs minus the parts sold since.
+
+    ``allocation`` and the legs stay what was bought, which is what the add rules size against, so an add
+    never buys a sold part back. Without a sale, weight / units is ``weighted_entry`` of the legs."""
+    sold = block.get("sold") or []
+    weight = sum((leg_weight(leg) for leg in block["legs"]), Decimal(0)) - sold_weight(block)
+    units = (sum((leg_weight(leg) / _dec(leg["price"]) for leg in block["legs"]), Decimal(0))
+             - sum((_dec(sale["allocation"]) / _dec(sale["entry_price"]) for sale in sold), Decimal(0)))
+    return weight, units
+
+
 def apply_add(scenario, *, delta, price, at, bar_end, intent_id=None, extra=None):
     """Return (new_scenario, new_buy_price) after an in-slot add; never above one slot.
 
@@ -568,7 +585,8 @@ def apply_add(scenario, *, delta, price, at, bar_end, intent_id=None, extra=None
     block["legs"].append(dict(extra or {}, kind="ADD", allocation=str(_dec(delta)), price=str(_dec(price)), at=at,
                               bar_end=bar_end, intent_id=intent_id))
     block["allocation"] = str(target)
-    return updated, float(weighted_entry(block["legs"]))
+    weight, units = held(block)  # after a partial sale the average is that of what is still held
+    return updated, float(weight / units)
 
 
 def display(scenario):
@@ -1160,9 +1178,12 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
     # one-share floor and the message count it. The add itself is sized on the plan basis (the delta, or the
     # fill to the plan allocation without the extra shares), so it is the same order as on any other row.
     extra = leg_extra(block["legs"][0])
+    # A part sold since (prism_core.partial_sale) is not held: the ticker totals leave it out, so neither the
+    # fill to the ticker allocation here nor a subscriber's buys it back.
+    held_extra = float(extra - sold_weight(block))
     ticker_fields = ticker_signal_fields(agent, market=market, symbol=campaign["symbol"],
                                          account_key=campaign["account_key"], row_id=row_id,
-                                         before=before + float(extra), after=after + float(extra))
+                                         before=before + held_extra, after=after + held_extra)
     service = (ExecutionService.domestic if market == "KR" else ExecutionService.us)
     async with service(account_name=account["name"], db_path=agent.db_path) as trading:
         # Fill to the ticker allocation when the broker holding is known; otherwise the delta, as before.

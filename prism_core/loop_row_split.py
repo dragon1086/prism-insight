@@ -95,7 +95,8 @@ def row_ledger_quantity(scenario: Any) -> int | None:
     """Whole shares of a micro-split row per its ledger legs; None when not derivable.
 
     A leg with ``filled_qty`` (broker-confirmed after the close) counts those shares; other legs
-    count what they ordered.
+    count what they ordered. Shares sold while the row stays open (the block's ``sold`` list,
+    prism_core.partial_sale) are no longer the row's.
 
     Each leg is sized at ``order_price`` when recorded (the price the broker order used, e.g. the
     US broker re-quote), else at the leg price.
@@ -118,7 +119,7 @@ def row_ledger_quantity(scenario: Any) -> int | None:
                 cash = 0  # below one currency unit: no order was placed
             # legs store prices as strings
             total += whole_share_quantity(cash, float(leg.get("order_price") or leg["price"]))
-        return total
+        return max(total - sum(int(sale["shares"]) for sale in block.get("sold") or []), 0)
     except (KeyError, TypeError, ValueError, ArithmeticError):
         return None
 
