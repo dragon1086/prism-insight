@@ -229,6 +229,7 @@ PRISM-INSIGHT is a **completely open-source, free** AI-powered stock analysis sy
 - **Automated Trading** — Real execution via Korea Investment & Securities API
 - **Telegram Integration** — Real-time alerts and multi-language broadcasting
 - **Macro Intelligence** — Market regime detection, sector rotation analysis, risk event monitoring
+- **ETF Reports and Q&A** — The Telegram bot's `/report` and `/us_report` also cover ETFs, and `/etf` answers questions about Korean and US ETFs from source data (no buy recommendations)
 - **Self-Improving** — Trading journal feedback loop — past trigger win rates automatically inform future buy decisions ([details](docs/TRADING_JOURNAL.md#performance-tracker-피드백-루프-self-improving-trading))
 
 ### AI Models
@@ -237,7 +238,7 @@ Models used in production (each can be changed in `.env`; see [.env.example](.en
 | Role | Default model |
 |------|---------------|
 | Report sections, strategy, summary, macro intelligence | OpenAI **GPT-6 Luna** (`REPORT_MODEL`) |
-| Buy/sell decisions | OpenAI **GPT-6.1 Sol** (`PRISM_BUY_CODEX_MODEL`, `PRISM_SELL_CODEX_MODEL`) |
+| Buy/sell decisions | OpenAI **GPT-6.2 Sol** (`PRISM_BUY_CODEX_MODEL`, `PRISM_SELL_CODEX_MODEL`) |
 | Telegram Q&A | OpenAI **GPT-6.1 Sol** (`TELEGRAM_ANALYSIS_MODEL`) |
 | Translation (EN, JA, ZH, ES), trading journal | OpenAI **GPT-6 Luna** |
 | Optional on-demand insight agent | Anthropic **Claude Sonnet 5.5** (`INSIGHT_MODEL`) |
@@ -271,51 +272,51 @@ Agents are grouped by execution path rather than by a fixed count:
 
 ## Trading Performance — Season 2
 
-![PRISM-INSIGHT Season 2: realized 10-slot account return vs. KOSPI/KOSDAQ and S&P 500/Nasdaq](docs/images/season2-performance-en.png)
+![PRISM-INSIGHT Season 2: realized return of the simulated 10-slot account vs. KOSPI/KOSDAQ and S&P 500/Nasdaq](docs/images/season2-performance-en.png)
 
-We show two measures of the same closed trades:
-
-- **Sum of per-trade returns** — each closed trade's return added up. Not compounded and not weighted by position size.
-- **10-slot account return** — realized profit of a simulated account split into 10 equal slots (a partial-size buy counts by its share of a slot). Closed trades only, not compounded.
+Realized returns of a **simulated account** split into 10 equal slots. Closed trades only, not compounded, before fees and taxes.
 
 | | Korea (Season 2) | US |
 |---|---|---|
-| Period | 2025-09-30 ~ 2026-10-02 | 2026-01-28 ~ 2026-10-02 |
-| Closed trades | 211 | 127 |
-| Win rate | 40.3% (85 wins) | 33.1% (42 wins) |
-| Average return per trade | +1.68% | +0.65% |
-| Sum of per-trade returns | +355.3% | +82.8% |
-| **10-slot account return** | **+35.2%** | **+8.3%** |
-| Largest drop of the account curve | −9.3%p | −13.7%p |
-| Same-period index | KOSPI +103.5% (3,431 → 6,982)<br>KOSDAQ +5.3% (847 → 892) | S&P 500 +10.8% (6,969 → 7,723)<br>Nasdaq +14.8% (23,685 → 27,191) |
+| Period | 2025-09-30 ~ 2026-12-24 | 2026-01-28 ~ 2026-12-24 |
+| **Simulated 10-slot account return** | **+33.8%** | **+3.0%** |
+| Same-period index | KOSPI +52.9% (3,431 → 5,246)<br>KOSDAQ −12.9% (847 → 737) | S&P 500 +6.6% (6,969 → 7,431)<br>Nasdaq +6.3% (23,685 → 25,187) |
+| Largest drop of the account curve | −11.3%p | −18.9%p |
+| Closed trades | 229 | 159 |
+| Win rate | 39.3% (90 wins) | 30.2% (48 wins) |
+| Average gain (winning trades) | +12.2% | +9.9% |
+| Average loss (losing trades) | −5.6% | −4.5% |
+| Win/loss ratio (average gain ÷ average loss) | 2.19 | 2.20 |
 | Best closed trades | Samsung Electro-Mechanics +86.8%<br>SK hynix +73.8%<br>SK Square +57.6% | Micron +105.7%, Micron +52.8%<br>IBM +27.0% |
 
-**The account trailed KOSPI in this period, and we want to be upfront about it.** KOSPI roughly doubled while KOSDAQ rose about 5%, a rally led by large-cap semiconductor stocks. PRISM's own exit review (October 2026) found the biggest gap: in Korean trades that rose 30% or more within 60 trading days of entry, the median realized gain was +2% while the median peak gain was +60%. The system was selling its leaders too early. The changes in the next section target exactly that, and we will keep publishing both measures so the effect can be checked.
+**Korea trailed KOSPI, and the US trailed both the S&P 500 and the Nasdaq.** Most of the profit came from a few big winners. From Season 3 (January 1, 2027), we will publish the primary account's time-weighted return.
 
-> Source: live dashboard data ([KR](https://analysis.stocksimulation.kr/dashboard_data.json), [US](https://analysis.stocksimulation.kr/us_dashboard_data.json)), generated 2026-10-02 (KR) and 2026-10-03 KST (US). Index changes are measured from the first point of the dashboard curve (KR 2025-09-29, US 2026-01-29). Open positions are excluded. Simulated results, not investment advice.
+> Source: live dashboard data ([KR](https://analysis.stocksimulation.kr/dashboard_data.json), [US](https://analysis.stocksimulation.kr/us_dashboard_data.json)), generated 2026-12-25 (KR) and 2026-12-26 KST (US). Open positions and inverse ETFs are excluded. The previously shown sum of per-trade returns is +323.6% for Korea and −23.6% for the US. Simulated results, not investment advice.
 
 **[Live Dashboard](https://analysis.stocksimulation.kr/)**
 
 ---
 
-## How PRISM Trades Now (Oct 2026)
+## How PRISM Trades Now (December 2026)
 
-![How PRISM trades now: screening, AI analysis, buy decision, small first buy, scenario adds, leader hold, re-entry, weekly review](docs/images/how-prism-trades-en.png)
+![How PRISM trades now: screening, AI analysis, market check, buy decision, small first buy and adds, leader hold, re-entry, review](docs/images/how-prism-trades-en.png)
 
 **The direction.** PRISM follows O'Neil-style trend following. Most trades are kept small and cut quickly, and the account is meant to grow in steps from a few stocks that make big moves. Trading more raises the chance of finding those stocks, but repeated stop-losses can drain the account, so the core skill is **screening and buying the right stocks**.
 
 | Step | What happens |
 |------|--------------|
-| **1. Screening** | Morning and afternoon triggers pick stocks with unusual price and volume momentum. Each trigger gets a quality weight (0.7–1.3) from PRISM's own last 180 days: how often its candidates reached +20%, and the average realized result. Weak triggers no longer get a guaranteed final spot. |
-| **2. AI analysis** | Specialized agents write the report (technicals, trading flows, financials, industry, news, market), then an investment strategy. |
-| **3. Buy decision** | The buy agent scores the setup from 1 to 10 against a written rubric: fundamentals (profitability, balance sheet, growth, business clarity), momentum signals, and a trend check. An entry also needs the minimum score for the current market regime, a risk/reward floor, and a stop-loss no wider than the regime limit (−5% to −7%). |
-| **4. Small first buy** | The account is split into 10 equal slots. A new position starts at 30–80% of one slot, sized by the stock's volatility; high-scoring setups from the strongest triggers start a step larger. |
-| **5. Scenario adds** | At entry, the AI writes 2–4 add scenarios (for example a breakout, or a pullback that recovers) and updates them every day. Code buys more only when a scenario's conditions are met, only above the average cost, never more than the previous buy, within the original risk budget, and up to one full slot. A confirmed strong move (8% above entry on 1.5× normal volume, after a first add that day) can add a second time in the same session. |
-| **6. Leader hold** | A stock that closes 20% above its first buy price within 4–15 trading days, without being stretched far above its 50-day average, is treated as a leader. For up to 40 trading days it is sold only if it closes below the 50-day line or falls below the first buy price. Stocks that jump 20% in 1–3 days keep the normal profit-protection stops. |
-| **7. Re-entry** | A stock that was stopped out, or skipped because of its price location, is watched for up to 60 trading days. If it reclaims its key level shortly before the close (KR 14:00, US 13:50), an AI re-check must approve the buy. Up to 3 attempts in each watch period, and at most 2 re-entry orders per market per day. |
-| **8. Review loop** | A weekly leader report tracks big-winner capture, missed winners, stop-loss cost, and results by trigger. A two-week review (Oct 18, 2026) judges each October change against the same yardsticks. |
+| **1. Screening** | Morning and afternoon triggers pick stocks with unusual price and volume momentum, favoring triggers with a better record over the last 180 days. |
+| **2. AI analysis** | Specialized agents write the report (technicals, trading flows, financials, industry, news, market) and an investment strategy. |
+| **3. Market check** | Regular first buys pause when a bullish-looking market is weak underneath. Outside bull markets, PRISM does not open positions in stocks more than 25% below their 52-week high. |
+| **4. Buy decision** | The buy agent scores the setup from 1 to 10. An entry must meet the current regime's minimum score, risk/reward floor, and stop-loss limit (−5% to −7%). |
+| **5. Small first buy, then adds** | Usually starts at 30–80% of one slot (half that in the US), and buys more only when the position is in profit and the conditions are met. |
+| **6. Leader hold** | Reaching a price target does not trigger a sale; a trailing profit stop takes over. Leaders that rise strongly are held longer, guided by the 50-day line. |
+| **7. Re-entry** | Buys a stopped-out stock again shortly before the close when it turns strong: a new 52-week high in Korea, a 20-day line recovery or a new 52-week high in the US. |
+| **8. Review** | A weekly leader report and a two-week review check big-winner capture, stop-loss cost, and results by trigger. |
 
-Most of these changes went live between Oct 2 and Oct 4, 2026, and Oct 6 is the first trading day under all of them, so the Season 2 numbers above mostly predate them. Design notes (Korean): [direction](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [trigger priority](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [small first buy](docs/micro-split/B3_LIVE_ko.md) · [scenario adds](docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md) · [leader hold](docs/RUNNER_HOLD_RULE_ko.md) · [re-entry](docs/REENTRY_V3_LIVE_ko.md) · [weekly report](docs/WEEKLY_RUNNER_REPORT_ko.md) · [two-week review](docs/TWO_WEEK_REVIEW_ko.md)
+Inverse ETF trades for weak markets run separately.
+
+Release notes (Korean): [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md). Design notes (Korean): [direction](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [trigger priority](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [small first buy](docs/micro-split/B3_LIVE_ko.md) · [scenario adds](docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md) · [leader hold](docs/RUNNER_HOLD_RULE_ko.md) · [re-entry](docs/REENTRY_V3_LIVE_ko.md) · [weekly report](docs/WEEKLY_RUNNER_REPORT_ko.md) · [two-week review](docs/TWO_WEEK_REVIEW_ko.md)
 
 ---
 
