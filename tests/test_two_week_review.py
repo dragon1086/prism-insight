@@ -131,6 +131,7 @@ def world(tmp_path):
         event("kis.rate_limited", "2026-10-07", None, None, {"path": "/uapi/x/inquire-price"}),
         event("reentry_v3.shadow_recheck", "2026-10-13", "KR", "100004",
               {"approved": False, "rejection_reason": "추세 약함"}),
+        event("reentry_v3.live_skipped", "2026-10-13", "KR", "100005", {"status": "SKIPPED_BELOW_MA50", "reason": "below_ma50"}),
         event("runner.sell_blocked", "2026-09-01", "KR", "100001", {"code": "OLD", "source": "llm"}),
         # 2026-11-08 pyramid rows: gate checks, a row, crowded-out names and add-plan day summaries
         event("pyramid.gate_evaluated", "2026-10-10", "KR", "100001",
@@ -160,7 +161,8 @@ def world(tmp_path):
              "decisions": {"2026-10-09": {"trigger": "REBREAK", "event_id": "e1"},
                            "2026-10-10": {"trigger": None}},
              "rechecks": {"e1": {"status": "OK", "approved": True}},
-             "live": {"2026-10-09": {"status": "BOUGHT", "result": "BOUGHT"}},
+             "live": {"2026-10-09": {"status": "BOUGHT", "result": "BOUGHT"},
+                      "2026-10-12": {"status": "NOT_BOUGHT", "result": "NOT_BOUGHT", "reason": "buy_gate:low R/R"}},
              "ledger": {"campaigns": {"L97": {"attempts": [
                  {"date": "2026-10-09", "status": "CLOSED", "ret": 0.03},
                  {"date": "2026-10-13", "status": "CLOSED", "ret": -0.02}]}}}}
@@ -243,6 +245,7 @@ def test_dry_run_covers_every_change_with_counterfactuals(world, monkeypatch, ca
     # 5. re-entry: approved virtual +3%, unreviewed -2%, one real entry
     assert "신호 1건" in out and "AI 승인 신호 평균 +3.0%(1건)" in out and "평균 -2.0%(1건)" in out
     assert "실제 재진입 1건" in out and "추세 약함" in out and "BOUGHT 1건" in out
+    assert "승인 뒤 매수하지 못한 사유: buy_gate:low R/R 1건." in out and "건너뛴 신호(사유 코드): below_ma50 1건." in out
     assert "  - 신호 기록 없음 1건: 승률 " in out          # per-signal fills (2026-12-09); no signal stays unknown
     # 6. trigger quality: displaced +30% vs fill pick -5%
     assert "자리를 잃은 후보 1건: 그 뒤 현재가 평균 +30.0%" in out
