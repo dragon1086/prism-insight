@@ -173,6 +173,41 @@ def _reconcile(scenario_id, evidence, owned_orders, snapshot, schedule):
     return result
 
 
+def check_settlement_evidence(conn, sid, settlement):
+    previous = conn.execute(
+        "SELECT evidence FROM llm_scenario_settlements WHERE scenario_id=?", (sid,)).fetchone()
+    if previous and json.loads(previous[0]) != settlement:
+        raise ValueError("settlement_evidence_conflict")
+    ids = set(settlement["execution_ids"])
+    if ids and settlement.get("no_fills_confirmed") is True:
+        raise ValueError("settlement_evidence_conflict")
+    # Terminal intent evidence can predate the final protective exit.
+    for (raw,) in conn.execute(
+        "SELECT evidence FROM llm_scenario_intents WHERE scenario_id=? AND status='TERMINAL'", (sid,)
+    ):
+        evidence = json.loads(raw) if raw else {}
+        fills = evidence.get("execution_ids")
+        if not isinstance(fills, list) or not ids.issuperset(fills):
+            raise ValueError("settlement_evidence_conflict")
+
+def check_closed_notice(conn, notice, current=None):
+    """A protection tick may precede settlement persistence or drain a prior backlog."""
+    from live.scenario_recovery import _confirmed
+
+    sid = notice["event_id"].removeprefix("scenario-closed-")
+    if not sid or sid == notice["event_id"]:
+        raise ValueError("closed_notice_identity_missing")
+    if not current or current.get("scenario_id") != sid:
+        row = conn.execute("SELECT evidence FROM llm_scenario_settlements WHERE scenario_id=?", (sid,)).fetchone()
+        current = json.loads(row[0]) if row else None
+    if (not current or not _confirmed(current, sid) or not current["execution_ids"]
+            or notice.get("net_pnl") != current["net_pnl"]
+            or notice.get("fees") != current["fees"]
+            or notice.get("funding") != current["funding_net"]):
+        raise ValueError("closed_notice_settlement_mismatch")
+    check_settlement_evidence(conn, sid, current)
+
+
 def update_daily_risk(conn, snapshot, flows_evidence):
     """Persist baseline at activation; never invent a missed midnight snapshot.
 

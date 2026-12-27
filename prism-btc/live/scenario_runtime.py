@@ -386,23 +386,6 @@ class ScenarioRuntime:
             state.pop("halted_at", None)
         state["breaker"] = current
 
-    def _check_settlement_evidence(self, sid, settlement):
-        previous = self.conn.execute(
-            "SELECT evidence FROM llm_scenario_settlements WHERE scenario_id=?", (sid,)).fetchone()
-        if previous and json.loads(previous[0]) != settlement:
-            raise ValueError("settlement_evidence_conflict")
-        ids = set(settlement["execution_ids"])
-        if ids and settlement.get("no_fills_confirmed") is True:
-            raise ValueError("settlement_evidence_conflict")
-        # Terminal intent evidence can predate the final protective exit.
-        for (raw,) in self.conn.execute(
-            "SELECT evidence FROM llm_scenario_intents WHERE scenario_id=? AND status='TERMINAL'", (sid,)
-        ):
-            evidence = json.loads(raw) if raw else {}
-            fills = evidence.get("execution_ids")
-            if not isinstance(fills, list) or not ids.issuperset(fills):
-                raise ValueError("settlement_evidence_conflict")
-
     def _reconcile(self, state, *, observed_at=None):
         result = self.broker.reconcile() or {}
         active = state["active"]
@@ -480,7 +463,8 @@ class ScenarioRuntime:
                         all(settlement[k] == 0 for k in required)):
                     self._save(state)
                     return
-                self._check_settlement_evidence(active["scenario_id"], settlement)
+                from live.scenario_accounting import check_settlement_evidence
+                check_settlement_evidence(self.conn, active["scenario_id"], settlement)
                 context = self.broker.context()
                 if settlement["execution_ids"]:
                     old_count = state["breaker"].get("consecutive_losses", 0)
@@ -515,10 +499,11 @@ class ScenarioRuntime:
         if not isinstance(notices, list) or len(notices) > 100:
             notices = [None]
         for notice in notices:
-            if isinstance(notice, dict) and notice.get("kind") == "CLOSED" and state["active"] is not None:
-                continue
             self.conn.execute("SAVEPOINT scenario_notice")
             try:
+                if notice.get("kind") == "CLOSED":
+                    from live.scenario_accounting import check_closed_notice
+                    check_closed_notice(self.conn, notice)
                 enqueue(self.conn, notice["event_id"], notice)
                 self.conn.execute("RELEASE scenario_notice")
             except Exception:

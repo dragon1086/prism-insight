@@ -1145,9 +1145,32 @@ def test_conflicting_settlement_does_not_emit_closure_before_repair(setup, monke
     notices = []
     monkeypatch.setattr(scenario_outbox, "enqueue", lambda db, key, event: notices.append(event["kind"]))
     broker.evidence = dict(intents=[terminal()], settlement=settlement(execution_ids=["wrong"]),
-                           notices=[dict(event_id="closed", kind="CLOSED")])
+                           notices=[dict(event_id="scenario-closed-scenario-1", kind="CLOSED",
+                                         net_pnl=-12, fees=1, funding=-1)])
     runtime.tick()
     assert "CLOSED" not in notices
     broker.evidence["settlement"] = settlement()
     runtime.tick()
     assert notices.count("CLOSED") == 1
+
+
+@pytest.mark.parametrize("bad_field", ["net_pnl", "fees", "funding", "event_id"])
+def test_closed_backlog_requires_its_own_recorded_totals(setup, monkeypatch, bad_field):
+    from live import scenario_outbox
+    from live.scenario_protection_cycle import run_protection_cycle
+
+    runtime, broker, _, _ = setup
+    runtime.conn.execute("INSERT INTO llm_scenario_settlements VALUES (?,?)",
+                         ("scenario-1", json.dumps(settlement())))
+    runtime.conn.commit()
+    closed = dict(event_id="scenario-closed-scenario-1", kind="CLOSED", net_pnl=-12, fees=1, funding=-1)
+    broken = dict(closed)
+    broken[bad_field] = "scenario-closed-other" if bad_field == "event_id" else 0
+    notices = []
+    monkeypatch.setattr(scenario_outbox, "enqueue", lambda db, key, event: notices.append(event))
+    broker.evidence = dict(notices=[broken], protection_confirmed=True)
+    run_protection_cycle(runtime.conn, broker)
+    assert not notices
+    broker.evidence["notices"] = [closed]
+    run_protection_cycle(runtime.conn, broker)
+    assert notices == [closed]
