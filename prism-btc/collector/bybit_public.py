@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import time
 import logging
-from typing import Iterator
+from time import time_ns
+from typing import Callable, Iterator
 
 import requests
 
@@ -40,6 +41,7 @@ def _get_klines(
     retries: int = 5,
     *,
     retry_rate_limit_only: bool = False,
+    time_left: Callable[[], float] | None = None,
 ) -> list[KlineRow]:
     """Single paginated request. Returns raw rows (newest first)."""
     params: dict[str, str | int] = {
@@ -55,10 +57,12 @@ def _get_klines(
     remaining_ms = sum(1000 * 2**i for i in range(attempts - 1)) if retry_rate_limit_only else 0
     for attempt in range(attempts):
         try:
+            timeout = min(15, time_left()) if time_left else 15
+            started_ms = time_ns() // 1_000_000
             resp = requests.get(
                 BYBIT_BASE_URL + BYBIT_KLINE_ENDPOINT,
                 params=params,
-                timeout=15,
+                timeout=timeout,
             )
             resp.raise_for_status()
             data = resp.json()
@@ -71,8 +75,10 @@ def _get_klines(
                     log.warning("Bybit rejected public klines interval=%s retCode=%s", interval, data.get("retCode"))
                     raise RuntimeError("public_request_rejected")
                 reset_ms = _reset_delay_ms(resp.headers.get("X-Bapi-Limit-Reset-Timestamp"), data.get("time"))
-                log.warning("Bybit retCode 10006 interval=%s attempt=%s reset_ms=%s",
-                            interval, attempt + 1, reset_ms)
+                log.warning("Bybit retCode 10006 interval=%s attempt=%s reset_ms=%s "
+                            "started_ms=%s reset_header_present=%s",
+                            interval, attempt + 1, reset_ms, started_ms,
+                            "X-Bapi-Limit-Reset-Timestamp" in resp.headers)
                 # Respect the reset without extending the original backoff budget.
                 delay_ms = max(reset_ms or 0, min(remaining_ms, 1000 * 2**attempt))
                 if attempt + 1 == attempts or delay_ms < 1000 or delay_ms > remaining_ms:

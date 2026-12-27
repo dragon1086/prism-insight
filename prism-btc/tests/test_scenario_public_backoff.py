@@ -123,7 +123,7 @@ def test_legacy_default_still_sleeps_after_last_failure(transport):
 ])
 def test_real_five_timeframe_collection_preserves_freshness_gates(monkeypatch, offset, elapsed, expected):
     from engine.scenario_snapshot import TIMEFRAME_MS, candle_start
-    from engine.config import TF_INTERVAL_MAP
+    from engine.config import BYBIT_SLEEP_BETWEEN_REQUESTS, TF_INTERVAL_MAP
     from live.scenario_analysis_frames import ANALYSIS_FRAMES
     import live.scenario_preview as preview_module
     intervals = {**TF_INTERVAL_MAP, "15m": "15"}
@@ -147,6 +147,8 @@ def test_real_five_timeframe_collection_preserves_freshness_gates(monkeypatch, o
         now[0] += elapsed
     monkeypatch.setattr(public.requests, "get", get)
     monkeypatch.setattr(public, "time", SimpleNamespace(sleep=sleep))
+    gaps = []
+    monkeypatch.setattr(preview_module, "time", SimpleNamespace(sleep=gaps.append))
     monkeypatch.setattr(preview_module, "propose", lambda *_a, **_kw: model_calls.append(True))
     if expected:
         with pytest.raises(ValueError, match=f"^{expected}$"):
@@ -156,7 +158,12 @@ def test_real_five_timeframe_collection_preserves_freshness_gates(monkeypatch, o
         assert snapshot["valid"] is True
         assert snapshot["as_of_ms"] == int((initial + elapsed)*1000)
         assert snapshot["timeframes"]["30m"]["forming"]["observed_at_ms"] == snapshot["as_of_ms"]
-    assert sleeps == [1] and len(calls) == 6 and not model_calls
+    assert sleeps == [1] and not model_calls
+    if expected:
+        assert len(calls) == 1 and not gaps
+        return
+    assert gaps == [BYBIT_SLEEP_BETWEEN_REQUESTS] * (len(ANALYSIS_FRAMES) - 1)
+    assert len(calls) == 6
     assert [call["interval"] for call in calls[1:]] == [intervals[tf] for tf in ANALYSIS_FRAMES]
     assert all(call["limit"] == (1000 if call["interval"] == intervals["15m"] else 193 if call["interval"] == intervals["30m"] else 100) for call in calls)
 
@@ -170,3 +177,35 @@ def test_persistent_limit_aborts_collection_before_other_timeframes_or_model(tra
     with pytest.raises(ValueError, match="^public_rate_limited$"):
         collect_snapshot(clock=lambda: 1800000100.)
     assert len(calls) == 3 and sleeps == [1, 2] and not model_calls
+
+
+def test_snapshot_paces_reads_and_stops_at_boundary(monkeypatch):
+    from live import scenario_preview
+    from engine.config import BYBIT_SLEEP_BETWEEN_REQUESTS
+
+    now = [1800001800. - BYBIT_SLEEP_BETWEEN_REQUESTS/2]
+    starts = []
+    def get(url, **kwargs):
+        starts.append(now[0])
+        return response(rows=[[str(1800000000000), "100", "101", "99", "100", "10", "1000"]])
+    def sleep(seconds):
+        now[0] += seconds
+    monkeypatch.setattr(public.requests, "get", get)
+    monkeypatch.setattr(scenario_preview, "time", SimpleNamespace(sleep=sleep))
+    with pytest.raises(ValueError, match="candle_boundary_crossed_during_collection"):
+        collect_snapshot(clock=lambda: now[0])
+    assert len(starts) == 1
+
+
+def test_snapshot_never_retries_after_exhausting_collection_time(monkeypatch):
+    now = [1800000100.]
+    calls = []
+    def get(url, **kwargs):
+        calls.append(kwargs['timeout'])
+        now[0] += 59.5
+        return response(10006)
+    monkeypatch.setattr(public.requests, "get", get)
+    monkeypatch.setattr(public, "time", SimpleNamespace(sleep=lambda seconds: now.__setitem__(0, now[0]+seconds)))
+    with pytest.raises(ValueError, match="collection_too_slow"):
+        collect_snapshot(clock=lambda: now[0])
+    assert len(calls) == 1
