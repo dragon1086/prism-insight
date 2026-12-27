@@ -229,6 +229,7 @@ PRISM-INSIGHT es un sistema de análisis bursátil con IA **totalmente de códig
 - **Trading automático** — ejecución real mediante la API de Korea Investment & Securities
 - **Integración con Telegram** — alertas en tiempo real y difusión en varios idiomas
 - **Inteligencia macro** — detección del régimen de mercado, análisis de rotación sectorial y seguimiento de eventos de riesgo
+- **Informes y consultas sobre ETF** — `/report` y `/us_report` del bot de Telegram también cubren ETF, y `/etf` responde preguntas sobre ETF de Corea y EE. UU. a partir de datos (sin recomendaciones de compra)
 - **Automejora** — Bucle de retroalimentación del diario de trading: la tasa de acierto histórica de cada disparador influye automáticamente en las siguientes compras ([detalles](docs/TRADING_JOURNAL.md#performance-tracker-피드백-루프-self-improving-trading))
 
 ### Modelos de IA
@@ -237,7 +238,7 @@ Modelos usados en producción (todos se pueden cambiar en `.env`; consulta [.env
 | Función | Modelo predeterminado |
 |---------|----------------------|
 | Secciones del informe, estrategia, resumen e inteligencia macro | OpenAI **GPT-6 Luna** (`REPORT_MODEL`) |
-| Decisiones de compra y venta | OpenAI **GPT-6.1 Sol** (`PRISM_BUY_CODEX_MODEL`, `PRISM_SELL_CODEX_MODEL`) |
+| Decisiones de compra y venta | OpenAI **GPT-6.2 Sol** (`PRISM_BUY_CODEX_MODEL`, `PRISM_SELL_CODEX_MODEL`) |
 | Preguntas y respuestas en Telegram | OpenAI **GPT-6.1 Sol** (`TELEGRAM_ANALYSIS_MODEL`) |
 | Traducción (EN, JA, ZH, ES) y diario de trading | OpenAI **GPT-6 Luna** |
 | Opcional: agente de insights bajo demanda | Anthropic **Claude Sonnet 5.5** (`INSIGHT_MODEL`) |
@@ -271,51 +272,51 @@ Los agentes se agrupan por ruta de ejecución, no por un número fijo:
 
 ## Rendimiento del trading — Temporada 2
 
-![PRISM-INSIGHT Temporada 2: rentabilidad realizada de la cuenta de 10 posiciones frente a KOSPI/KOSDAQ y S&P 500/Nasdaq](docs/images/season2-performance-en.png)
+![PRISM-INSIGHT Temporada 2: rentabilidad realizada de la cuenta simulada de 10 posiciones frente a KOSPI/KOSDAQ y S&P 500/Nasdaq](docs/images/season2-performance-en.png)
 
-Mostramos dos medidas de las mismas operaciones cerradas:
-
-- **Suma de rentabilidades por operación** — la rentabilidad de cada operación cerrada, sumada. Sin interés compuesto y sin ponderar por tamaño de posición.
-- **Rentabilidad de la cuenta de 10 posiciones** — beneficio realizado de una cuenta simulada dividida en 10 posiciones iguales (una compra menor que una posición cuenta según su fracción). Solo operaciones cerradas, sin interés compuesto.
+Rentabilidad realizada de una **cuenta simulada** dividida en 10 posiciones iguales. Solo operaciones cerradas, sin interés compuesto y antes de comisiones e impuestos.
 
 | | Corea (Temporada 2) | EE. UU. |
 |---|---|---|
-| Periodo | 2025-09-30 ~ 2026-10-02 | 2026-01-28 ~ 2026-10-02 |
-| Operaciones cerradas | 211 | 127 |
-| Tasa de acierto | 40,3 % (85 ganadoras) | 33,1 % (42 ganadoras) |
-| Rentabilidad media por operación | +1,68 % | +0,65 % |
-| Suma de rentabilidades por operación | +355,3 % | +82,8 % |
-| **Rentabilidad de la cuenta de 10 posiciones** | **+35,2 %** | **+8,3 %** |
-| Mayor caída de la curva de la cuenta | −9,3 p. p. | −13,7 p. p. |
-| Índice en el mismo periodo | KOSPI +103,5 % (3.431 → 6.982)<br>KOSDAQ +5,3 % (847 → 892) | S&P 500 +10,8 % (6.969 → 7.723)<br>Nasdaq +14,8 % (23.685 → 27.191) |
+| Periodo | 2025-09-30 ~ 2026-12-24 | 2026-01-28 ~ 2026-12-24 |
+| **Rentabilidad de la cuenta simulada de 10 posiciones** | **+33,8 %** | **+3,0 %** |
+| Índice en el mismo periodo | KOSPI +52,9 % (3.431 → 5.246)<br>KOSDAQ −12,9 % (847 → 737) | S&P 500 +6,6 % (6.969 → 7.431)<br>Nasdaq +6,3 % (23.685 → 25.187) |
+| Mayor caída de la curva de la cuenta | −11,3 p. p. | −18,9 p. p. |
+| Operaciones cerradas | 229 | 159 |
+| Tasa de acierto | 39,3 % (90 ganadoras) | 30,2 % (48 ganadoras) |
+| Ganancia media (operaciones ganadoras) | +12,2 % | +9,9 % |
+| Pérdida media (operaciones perdedoras) | −5,6 % | −4,5 % |
+| Ratio ganancia/pérdida (ganancia media ÷ pérdida media) | 2,19 | 2,20 |
 | Mejores operaciones cerradas | Samsung Electro-Mechanics +86,8 %<br>SK hynix +73,8 %<br>SK Square +57,6 % | Micron +105,7 %, Micron +52,8 %<br>IBM +27,0 % |
 
-**La cuenta quedó por detrás del KOSPI en este periodo, y queremos decirlo con claridad.** El KOSPI casi se duplicó mientras el KOSDAQ subió alrededor de un 5 %, en un rally liderado por grandes valores de semiconductores. La revisión de salidas que hizo PRISM en octubre de 2026 encontró la mayor brecha: en las operaciones coreanas que subieron un 30 % o más en los 60 días hábiles posteriores a la entrada, la ganancia realizada mediana fue de +2 %, mientras que la subida máxima mediana fue de +60 %. El sistema vendía a sus líderes demasiado pronto. Los cambios de la siguiente sección apuntan justo a eso, y seguiremos publicando ambas medidas para que se pueda comprobar el efecto.
+**Corea quedó por detrás del KOSPI, y EE. UU. por detrás del S&P 500 y del Nasdaq.** La mayor parte del beneficio vino de unas pocas grandes ganadoras. Desde la Temporada 3 (1 de enero de 2027) publicaremos la rentabilidad ponderada en el tiempo de la cuenta principal.
 
-> Fuente: datos del panel en vivo ([KR](https://analysis.stocksimulation.kr/dashboard_data.json), [US](https://analysis.stocksimulation.kr/us_dashboard_data.json)), generados el 2026-10-02 (KR) y el 2026-10-03 KST (US). La variación de los índices se mide desde el primer punto de la curva del panel (KR 2025-09-29, US 2026-01-29). Se excluyen las posiciones abiertas. Resultados simulados; no es asesoramiento de inversión.
+> Fuente: datos del panel en vivo ([KR](https://analysis.stocksimulation.kr/dashboard_data.json), [US](https://analysis.stocksimulation.kr/us_dashboard_data.json)), generados el 2026-12-25 (KR) y el 2026-12-26 KST (US). Se excluyen las posiciones abiertas y los ETF inversos. La suma de rentabilidades por operación que se mostraba antes es de +323,6 % en Corea y −23,6 % en EE. UU. Resultados simulados; no es asesoramiento de inversión.
 
 **[Panel en vivo](https://analysis.stocksimulation.kr/)**
 
 ---
 
-## Cómo opera PRISM ahora (oct. 2026)
+## Cómo opera PRISM ahora (diciembre de 2026)
 
-![Cómo opera PRISM ahora: selección, análisis con IA, decisión de compra, primera compra pequeña, ampliaciones por escenarios, mantener a los líderes, reentrada y revisión semanal](docs/images/how-prism-trades-en.png)
+![Cómo opera PRISM: selección, análisis con IA, revisión del mercado, decisión de compra, primera compra pequeña y ampliaciones, mantener a los líderes, reentrada, revisión](docs/images/how-prism-trades-en.png)
 
 **La dirección.** PRISM sigue la tendencia al estilo O'Neil. La mayoría de las operaciones son pequeñas y se cortan rápido, y la cuenta busca crecer por escalones gracias a unas pocas acciones que se mueven mucho. Operar más aumenta la probabilidad de encontrar esas acciones, pero los stop-loss repetidos pueden ir drenando la cuenta, así que la habilidad central es **seleccionar y comprar las acciones correctas**.
 
 | Paso | Qué ocurre |
-|------|-----------|
-| **1. Selección** | Los disparadores de la mañana y de la tarde eligen acciones con un impulso inusual de precio y volumen. Cada disparador recibe un peso de calidad (0,7–1,3) basado en los últimos 180 días del propio PRISM: con qué frecuencia sus candidatos llegaron a +20 % y el resultado realizado medio. Los disparadores débiles ya no tienen plaza garantizada en la selección final. |
-| **2. Análisis con IA** | Agentes especializados redactan el informe (técnico, flujos de negociación, finanzas, sector, noticias, mercado) y después una estrategia de inversión. |
-| **3. Decisión de compra** | El agente de compra puntúa la configuración del 1 al 10 según una rúbrica escrita: fundamentales (rentabilidad, balance, crecimiento, claridad del negocio), señales de impulso y una comprobación de tendencia. Para entrar también hace falta la puntuación mínima del régimen de mercado actual, un ratio riesgo/beneficio mínimo y un stop-loss no más amplio que el límite del régimen (−5 % a −7 %). |
-| **4. Primera compra pequeña** | La cuenta se divide en 10 posiciones iguales. Una nueva posición empieza con el 30–80 % de una posición, según la volatilidad de la acción; las configuraciones de alta puntuación de los disparadores más fuertes empiezan un escalón más arriba. |
-| **5. Ampliaciones por escenarios** | Al entrar, la IA escribe de 2 a 4 escenarios de ampliación (por ejemplo, una ruptura o un retroceso que se recupera) y los actualiza cada día. El código solo compra más cuando se cumplen las condiciones de un escenario, solo por encima del coste medio, nunca más que la compra anterior, dentro del presupuesto de riesgo inicial y hasta una posición completa. Un movimiento fuerte confirmado (un 8 % por encima de la entrada con 1,5 veces el volumen normal, tras una primera ampliación ese día) puede ampliar por segunda vez en la misma sesión. |
-| **6. Mantener a los líderes** | Una acción que cierra un 20 % por encima de su primer precio de compra en 4–15 días hábiles, sin alejarse demasiado de su media de 50 días, se considera líder. Durante un máximo de 40 días hábiles solo se vende si cierra por debajo de la media de 50 días o cae por debajo del primer precio de compra. Las acciones que suben un 20 % en 1–3 días mantienen los stops normales de protección de beneficios. |
-| **7. Reentrada** | Una acción que salió por stop-loss, o que se descartó por la ubicación de su precio, se vigila hasta 60 días hábiles. Si recupera su nivel clave poco antes del cierre (KR 14:00, US 13:50), una nueva revisión de la IA debe aprobar la compra. Hasta 3 intentos en cada periodo de vigilancia y como máximo 2 órdenes de reentrada por mercado y día. |
-| **8. Ciclo de revisión** | Un informe semanal de líderes sigue la captura de grandes ganadoras, las ganadoras perdidas, el coste de los stop-loss y los resultados por disparador. Una revisión a dos semanas (18 de octubre de 2026) evalúa cada cambio de octubre con los mismos criterios. |
+|------|------------|
+| **1. Selección** | Los disparadores de la mañana y de la tarde eligen acciones con un impulso inusual de precio y volumen, con prioridad para los que mejor resultado dieron en los últimos 180 días. |
+| **2. Análisis con IA** | Agentes especializados redactan el informe (técnico, flujos de negociación, finanzas, sector, noticias, mercado) y una estrategia de inversión. |
+| **3. Revisión del mercado** | Las primeras compras normales se pausan cuando un mercado de aspecto alcista es débil por dentro. Fuera de un mercado alcista, PRISM no abre posiciones en acciones que estén más de un 25 % por debajo de su máximo de 52 semanas. |
+| **4. Decisión de compra** | El agente de compra puntúa del 1 al 10. Hay que cumplir la puntuación mínima, el ratio riesgo/beneficio y el límite de stop-loss (−5 % a −7 %) del régimen de mercado actual. |
+| **5. Primera compra pequeña y ampliaciones** | Suele empezar con el 30–80 % de una posición (la mitad en EE. UU.) y solo compra más cuando hay ganancia y se cumplen las condiciones. |
+| **6. Mantener a los líderes** | Alcanzar el precio objetivo no provoca la venta: pasa a actuar un stop dinámico que protege el beneficio. Las líderes que suben mucho se mantienen más tiempo, con la media de 50 días como guía. |
+| **7. Reentrada** | Vuelve a comprar poco antes del cierre una acción que salió por stop-loss cuando recupera fuerza: nuevo máximo de 52 semanas en Corea; recuperación de la media de 20 días o nuevo máximo de 52 semanas en EE. UU. |
+| **8. Revisión** | Un informe semanal de líderes y una revisión a dos semanas comprueban la captura de grandes ganadoras, el coste de los stop-loss y los resultados por disparador. |
 
-La mayoría de estos cambios entraron en funcionamiento entre el 2 y el 4 de octubre de 2026, y el 6 de octubre es la primera sesión con todos ellos activos, por lo que las cifras de la Temporada 2 corresponden en su mayor parte a un periodo anterior. Notas de diseño (en coreano): [dirección](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [prioridad de disparadores](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [primera compra pequeña](docs/micro-split/B3_LIVE_ko.md) · [ampliaciones por escenarios](docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md) · [mantener a los líderes](docs/RUNNER_HOLD_RULE_ko.md) · [reentrada](docs/REENTRY_V3_LIVE_ko.md) · [informe semanal](docs/WEEKLY_RUNNER_REPORT_ko.md) · [revisión a dos semanas](docs/TWO_WEEK_REVIEW_ko.md)
+Las operaciones con ETF inversos para mercados débiles se gestionan aparte.
+
+Notas de versión (en coreano): [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md). Notas de diseño (en coreano): [dirección](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [prioridad de disparadores](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [primera compra pequeña](docs/micro-split/B3_LIVE_ko.md) · [escenarios de ampliación](docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md) · [mantener a los líderes](docs/RUNNER_HOLD_RULE_ko.md) · [reentrada](docs/REENTRY_V3_LIVE_ko.md) · [informe semanal](docs/WEEKLY_RUNNER_REPORT_ko.md) · [revisión a dos semanas](docs/TWO_WEEK_REVIEW_ko.md)
 
 ---
 

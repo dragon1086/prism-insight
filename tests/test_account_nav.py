@@ -80,3 +80,20 @@ def test_upsert_keeps_manual_flow(tmp_path):
     conn.execute("UPDATE account_nav_daily SET external_flow=500, flow_source='manual'")
     snap.upsert(conn, base)
     assert conn.execute("SELECT external_flow, flow_source FROM account_nav_daily").fetchone() == (500.0, "manual")
+
+
+def test_holiday_run_records_nothing(tmp_path, monkeypatch):
+    def no_broker(market):
+        raise AssertionError("broker must not be queried on a holiday")
+    monkeypatch.setattr(snap, "make_trader", no_broker)
+    monkeypatch.setattr(snap, "is_session", lambda market, day: False)
+    db = tmp_path / "nav.sqlite"
+    assert snap.main(["--market", "kr", "--db", str(db)]) == 0
+    assert not db.exists()  # the ledger is not even opened
+
+
+def test_real_calendar_marks_year_end_holidays():
+    import datetime as dt
+    from prism_core.add_plan import is_session
+    assert not is_session("kr", dt.date(2026, 12, 25)) and not is_session("kr", dt.date(2026, 12, 31))
+    assert is_session("kr", dt.date(2026, 12, 30)) and is_session("us", dt.date(2026, 12, 31))
