@@ -108,6 +108,7 @@ class ScenarioExchange:
         self.average = Decimal(0)
         self.stop = Decimal(0)
         self._native_id = None
+        self._position_generation = 0
         self._queue, self._seq, self._oid = [], 0, 0
         self.mark_proxy_used = False
         self.funding_price_proxy_used = False
@@ -209,15 +210,17 @@ class ScenarioExchange:
         stop = _d(params["stopLoss"])
         if stop <= 0 or stop % self.tick:
             raise ValueError("invalid stop")
-        self._enqueue("stop", (stop, 1 if self.position > 0 else -1), self.latencies["amend"])
+        self._enqueue("stop", (stop, self._position_generation), self.latencies["amend"])
         self.writes.append((self.ts_ms, "set_trading_stop", copy.deepcopy(params)))
         return _reply()
 
     def _sync_native(self, parent_order_link_id=None):
         native = self.orders.get(self._native_id)
         if not self.position:
-            if native and native["orderStatus"] in self.LIVE:
-                native.update(orderStatus="Cancelled", leavesQty="0", updatedTime=str(self.ts_ms))
+            # Dormant exits also belong to the closed position, even before their trigger.
+            for child in self.orders.values():
+                if child["reduceOnly"] and child["orderStatus"] in self.LIVE:
+                    child.update(orderStatus="Cancelled", leavesQty="0", updatedTime=str(self.ts_ms))
             self._native_id, self.stop = None, Decimal(0)
             return
         if not self.stop:
@@ -250,6 +253,8 @@ class ScenarioExchange:
         fee = _money(qty * price * (self.maker_fee if maker else self.taker_fee))
         self.cash += gross - fee
         self.position += signed
+        if not old or old * self.position < 0:
+            self._position_generation += 1
         if old == 0 or old * signed > 0:
             self.average = (abs(old) * self.average + qty * price) / abs(self.position)
         elif self.position == 0:
@@ -301,8 +306,8 @@ class ScenarioExchange:
         while self._queue and self._queue[0][0] <= ts_ms:
             _, _, kind, payload = heapq.heappop(self._queue)
             if kind == "stop":
-                stop, sign = payload
-                if self.position * sign > 0:
+                stop, generation = payload
+                if self.position and generation == self._position_generation:
                     self.stop = stop
                     self._sync_native()
                 continue

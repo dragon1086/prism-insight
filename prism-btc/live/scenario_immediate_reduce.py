@@ -125,9 +125,13 @@ def _archive_rejection(broker, body, ident, source, proof, *, created=False):
 def result(broker, ident):
     body = load(broker, ident)
     _rejected(broker, body, ident)
-    return dict(status=body["status"], intent_id=ident,
-                failed_source_ids=body.get("failed_source_ids", []),
-                restored_exit_targets_complete=body["status"] == "COMPLETE")
+    outcome = dict(status=body["status"], intent_id=ident,
+                   failed_source_ids=body.get("failed_source_ids", []),
+                   restored_exit_targets_complete=body["status"] == "COMPLETE")
+    if "unallocated_tp_quantity_at_restore" in body:
+        outcome.update(restored_exit_targets_complete=False,
+                       unallocated_tp_quantity_at_restore=body["unallocated_tp_quantity_at_restore"])
+    return outcome
 
 
 def matches_flat_tp_restore(broker, active, child, terminal):
@@ -152,6 +156,21 @@ def matches_flat_tp_restore(broker, active, child, terminal):
         return False
     source, = sources
     original, = [c for c in terminal if c["link_id"] == source["link_id"]]
+    # The lost ACK cannot authorize more than the frozen restore calculation.
+    qty = decimal(child["request"]["qty"])
+    unfilled = decimal(source["unfilled"])
+    remaining = decimal(body["remaining_quantity"])
+    basis = decimal(body["quantity_after_cancels"])
+    total = sum(decimal(row["unfilled"]) for row in body["sources"] if row["kind"] == "tp")
+    if not 0 < remaining <= basis or not 0 < qty <= min(unfilled, remaining):
+        return False
+    if "restore_step" in body:
+        step = decimal(body["restore_step"])
+        if step <= 0 or qty % step or qty > restoration_quota(unfilled, basis, total, remaining, step):
+            return False
+    elif qty * max(basis, total) > unfilled * remaining:
+        # Legacy records lack the step. Enforce the unrounded proportional ceiling.
+        return False
     request = child["request"]
     if (original["kind"] != "tp" or original["order_id"] != source["order_id"]
             or original["request"] != source["request"]
@@ -159,9 +178,7 @@ def matches_flat_tp_restore(broker, active, child, terminal):
             or request["orderType"] != "Limit" or request["timeInForce"] != "GTC"
             or request["side"] != ("Sell" if active["side"] == "LONG" else "Buy")
             or request["category"] != "linear" or request["symbol"] != "BTCUSDT"
-            or request["positionIdx"] != 0 or decimal(request["price"]) <= 0
-            or not 0 < decimal(request["qty"]) <= min(decimal(source["unfilled"]),
-                                                       decimal(body["remaining_quantity"]))):
+            or request["positionIdx"] != 0 or decimal(request["price"]) <= 0):
         return False
     return any(c["kind"] == "native_sl" and c["evidence"]["executions"]
                and dict(link_id=c["link_id"], order_id=c["order_id"]) in body["native_stops"]
@@ -374,7 +391,7 @@ def execute(broker, payload, ident):
         basis = decimal(body["quantity_after_cancels"])
         if size > basis:
             broker._fail("reduce_position_increased")
-        body.update(status="RESTORING", remaining_quantity=str(size))
+        body.update(status="RESTORING", remaining_quantity=str(size), restore_step=str(instrument["step"]))
         _save(broker, ident, body)
     if body["status"] == "RESTORING":
         _, size = _observation(broker, body)
@@ -436,9 +453,18 @@ def execute(broker, payload, ident):
                     raise
                 _archive_rejection(broker, body, ident, source, exc.proof, created=True)
             _, size = _observation(broker, body)
+        # A complete restore operation can still leave lots without a take-profit.
+        # Only report a gap if all lots were covered before the reduction.
+        restored = broker.children(payload["scenario_id"])
+        if totals["tp"] >= basis and size:
+            live_tp = sum((decimal(c["evidence"]["order"]["leavesQty"])
+                           for c in restored
+                           if c["kind"] == "tp" and c["status"] == "LIVE"), Decimal(0))
+            if size > live_tp:
+                body["unallocated_tp_quantity_at_restore"] = text_number(size - live_tp)
         failed = list(body.get('rejected_restorations', {}))
         for source in body["sources"]:
-            child = next((c for c in broker.children(payload["scenario_id"])
+            child = next((c for c in restored
                           if c["intent_id"] == ident and c["kind"] == source["kind"]
                           and c["local_id"] == "reduce:" + source["link_id"]), None)
             if child and child["status"] == "TERMINAL":

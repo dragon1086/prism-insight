@@ -950,7 +950,7 @@ def test_overlap_reduction_with_asynchronous_offline_exchange(tmp_path):
 
 @pytest.mark.parametrize('case', ['closed', 'fresh', 'not_flat', 'wrong_terms',
                                   'unmatched_fill', 'missing_fee', 'damaged_plan', 'late_stop',
-                                  'changed_price', 'wrong_source'])
+                                  'changed_price', 'wrong_source', 'inflated_qty', 'off_step', 'legacy_inflated'])
 def test_native_stop_racing_unknown_tp_restoration(live, case):
     broker, exchange = held(live)
     broker.clock = lambda: exchange.now
@@ -976,6 +976,15 @@ def test_native_stop_racing_unknown_tp_restoration(live, case):
     if case == 'wrong_terms':
         broker.conn.execute('UPDATE llm_scenario_children SET request=? WHERE link_id=?',
                             (json.dumps(dict(child['request'], reduceOnly=False)), link))
+    if case == 'legacy_inflated':
+        from live.scenario_immediate_reduce import load, _save
+        saved = load(broker, 'r1')
+        saved.pop('restore_step')
+        _save(broker, 'r1', saved)
+    if case in ('inflated_qty', 'off_step', 'legacy_inflated'):
+        assert Decimal(child['request']['qty']) == Decimal('.025')
+        broker.conn.execute('UPDATE llm_scenario_children SET request=? WHERE link_id=?',
+                            (json.dumps(dict(child['request'], qty='0.0245' if case == 'off_step' else '0.04')), link))
     if case == 'changed_price':
         broker.conn.execute('UPDATE llm_scenario_children SET request=? WHERE link_id=?',
                             (json.dumps(dict(child['request'], price='999')), link))
@@ -1063,6 +1072,11 @@ def test_offline_reduction_keeps_unallocated_lot_under_native_stop(tmp_path, sid
     tick(price)
     tick(price)
     assert targets() == [(far, Decimal(".002"))]
+    from live.scenario_immediate_reduce import result as reduction_result
+    outcome = reduction_result(broker, "r1")
+    assert outcome["status"] == "COMPLETE"
+    assert outcome["restored_exit_targets_complete"] is False
+    assert Decimal(outcome["unallocated_tp_quantity_at_restore"]) == Decimal(".001")
     tick(near)
     assert abs(exchange.position) == Decimal(".003")
     tick(far)
@@ -1072,3 +1086,49 @@ def test_offline_reduction_keeps_unallocated_lot_under_native_stop(tmp_path, sid
     assert not exchange.position
     assert result["settlement"]["flat_confirmed"]
     assert result["settlement"]["net_pnl"] == pytest.approx(float(exchange.cash - exchange.initial_equity))
+
+
+def test_intentional_runner_is_not_a_rounding_gap(live):
+    from live.scenario_immediate_reduce import result
+    broker, exchange = live
+    plan = persist(broker, take_profits=[dict(id="near", price=105, fraction=.5)])
+    broker.execute(plan, "a1")
+    exchange.fill(broker.children()[0]["link_id"], .1)
+    broker.reconcile()
+    payload = reduction(broker)
+    auto_fill(exchange)
+    broker.execute(payload, "r1")
+    outcome = result(broker, "r1")
+    assert outcome["restored_exit_targets_complete"]
+    assert "unallocated_tp_quantity_at_restore" not in outcome
+
+
+def test_all_tp_quotas_below_step_are_visible_and_do_not_force_an_exit(tmp_path):
+    from live.scenario_immediate_reduce import result
+
+    broker, exchange = offline_position_broker(tmp_path, "LONG", 9800, 10000)
+    plan = persist(broker, hard_stop=9800, entries=[dict(id="e", price=10000, quantity=.002)],
+                   take_profits=[dict(id="a", price=10100, fraction=.5),
+                                 dict(id="b", price=10200, fraction=.5)])
+    broker.execute(plan, "a1")
+    exchange.advance(exchange.ts_ms + 100, 10000, 10000, 100)
+    broker.reconcile()
+    cut = dict(quantity_before=.002, requested_quantity=.001, target_remainder=.001)
+    request = reduction(broker, plan=cut)
+    with pytest.raises(BrokerNotReady, match="cancel_not_confirmed"):
+        broker.execute(request, "r1")
+    exchange.elapse(exchange.ts_ms + 100)
+    broker.reconcile()
+    # Two cancellation acknowledgements precede the asynchronous market fill.
+    for _ in range(2):
+        exchange.advance(exchange.ts_ms + 100, 10000, 10000, 100)
+        broker.reconcile()
+    outcome = result(broker, "r1")
+    assert outcome["status"] == "COMPLETE"
+    assert not outcome["restored_exit_targets_complete"]
+    assert Decimal(outcome["unallocated_tp_quantity_at_restore"]) == Decimal(".001")
+    writes = list(exchange.writes)
+    broker.execute(request, "r1")
+    assert exchange.writes == writes
+    assert exchange.position == Decimal(".001") and exchange.stop == 9800
+    assert exchange.orders[exchange._native_id]["orderStatus"] == "Untriggered"

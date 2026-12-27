@@ -14,7 +14,8 @@ def test_default_and_invalid_options():
     assert decision_protection_options({"BTC_FIRST_BREAK_REVIEW": "2:0.5"})["first_break"] == (2, 0.5)
 
 
-def test_prior_reduction_blocks_only_the_next_review_of_its_own_remaining_position():
+@pytest.mark.parametrize("rounded", [False, True])
+def test_prior_reduction_blocks_only_the_next_review_of_its_own_remaining_position(rounded):
     c = holding()
     c.update(
         revision=2,
@@ -26,6 +27,9 @@ def test_prior_reduction_blocks_only_the_next_review_of_its_own_remaining_positi
         revision=2,
         first_break_reduction=dict(slot=61, intent_id="r", revision=2, before=0.026),
     )
+    if rounded:
+        c["immediate_reduce_result"].update(restored_exit_targets_complete=False,
+                                            unallocated_tp_quantity_at_restore="0.001")
     original = deepcopy(c)
     first.present(active, c, 62)
     assert "REDUCE" not in response_schema(c)["properties"]["action"]["enum"]
