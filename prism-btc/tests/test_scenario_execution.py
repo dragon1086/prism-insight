@@ -773,6 +773,7 @@ def test_unpersisted_intent_cannot_submit(live):
     with pytest.raises(BrokerNotReady):
         b.execute({},"missing")
     assert not e.writes
+    assert not b.conn.execute("SELECT * FROM llm_scenario_execution_batches").fetchall()
 
 
 def test_uid_change_prevents_order(live):
@@ -2324,3 +2325,88 @@ def test_open_generation_retains_only_exact_full_quantity_identity(live, change)
     else:
         children.append(dict(entry))
     assert broker._open_generation("parent", entered, children) == broker._exit_generation("parent", entered)
+
+
+@pytest.mark.parametrize("amount", [0, .04])
+def test_restart_cannot_send_missing_entry_sibling_before_reconciliation(live, monkeypatch, amount):
+    b, exchange = live
+    payload = persist(b, entries=[dict(id="first", price=100, quantity=.1),
+                                  dict(id="later", price=99, quantity=.1)])
+    submit = b._submit
+
+    def interrupted(*args, **kwargs):
+        submit(*args, **kwargs)
+        raise SystemExit("crash after first ack")
+
+    monkeypatch.setattr(b, "_submit", interrupted)
+    with pytest.raises(SystemExit):
+        b.execute(payload, "a1")
+    link, = [c["link_id"] for c in b.children() if c["kind"] == "entry"]
+    if amount:
+        exchange.fill(link, amount)
+    writes = list(exchange.writes)
+    db = b.conn.execute("PRAGMA database_list").fetchone()[2]
+    b.conn.close()
+    with sqlite3.connect(db) as conn:
+        restarted = ScenarioDemoBroker(conn, session=exchange, expected_main_uid="123",
+                                       clock=b.clock, execution_enabled=True)
+        with pytest.raises(BrokerNotReady, match="interrupted_execution_requires_reconciliation"):
+            restarted.execute(payload, "a1")
+        assert exchange.writes == writes
+        restarted.reconcile()
+        assert [c["link_id"] for c in restarted.children() if c["kind"] == "entry"] == [link]
+        assert float(exchange.size) == pytest.approx(amount)
+        if amount:
+            assert exchange.orders["native"]["orderStatus"] == "Untriggered"
+
+
+def test_invalid_replay_preserves_completed_batch(live):
+    broker, exchange = live
+    payload = persist(broker)
+    broker.execute(payload, "a1")
+    writes = list(exchange.writes)
+    with pytest.raises(BrokerNotReady, match="persisted_intent_required"):
+        broker.execute(dict(payload, entries=[]), "a1")
+    assert exchange.writes == writes
+    assert broker.conn.execute("SELECT status FROM llm_scenario_execution_batches WHERE intent_id='a1'").fetchone() == ("COMPLETE",)
+
+
+@pytest.mark.parametrize("change", ["missing", "replaced", "repriced"])
+def test_child_lookup_cannot_erase_prior_partial_fill_after_restart(live, change):
+    b, exchange = live
+    b.execute(persist(b), "a1")
+    original, = b.children()
+    link = original["link_id"]
+    exchange.fill(link, .04)
+    known = copy.deepcopy(b._query_child(original))
+    assert known["status"] == "LIVE" and known["evidence"]["executions"]
+    restarted = ScenarioDemoBroker(b.conn, session=exchange, expected_main_uid="123",
+                                   clock=b.clock, execution_enabled=True)
+    if change == "missing":
+        exchange.fills.clear()
+        exchange.orders[link].update(cumExecQty="0", leavesQty="0", orderStatus="Cancelled")
+    elif change == "replaced":
+        exchange.fills[0]["execId"] = "replaced"
+    else:
+        exchange.fills[0]["execPrice"] = "99"
+    writes = list(exchange.writes)
+    with pytest.raises(BrokerNotReady, match="execution_history_conflict"):
+        restarted._query_child(original)
+    assert restarted.children() == [known]
+    assert exchange.writes == writes
+
+
+def test_partial_fill_can_grow_after_a_gap_without_a_new_post(live):
+    broker, exchange = live
+    broker.execute(persist(broker), "a1")
+    original, = broker.children()
+    exchange.fill(original["link_id"], .04)
+    broker._query_child(original)
+    writes = list(exchange.writes)
+    exchange.fill(original["link_id"], .06)
+    exchange.fills.reverse()
+    exchange.fills[-1]["execQty"] = "0.040"
+    result = broker._query_child(original)
+    assert result["status"] == "TERMINAL"
+    assert {f["execId"] for f in result["evidence"]["executions"]} == {"fill0", "fill1"}
+    assert exchange.writes == writes

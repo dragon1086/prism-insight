@@ -400,22 +400,6 @@ class ScenarioRuntime:
             if confirmed_stop != old:
                 active["hard_stop"] = confirmed_stop
                 state["version"] += 1
-        # Optional rendering must neither delay protection nor roll back a
-        # verified economic transition. Enqueue is local, never network I/O.
-        from live.scenario_outbox import enqueue
-        notices = result.get("notices", [])
-        if not isinstance(notices, list) or len(notices) > 100:
-            notices = [None]
-        for notice in notices:
-            self.conn.execute("SAVEPOINT scenario_notice")
-            try:
-                enqueue(self.conn, notice["event_id"], notice)
-                self.conn.execute("RELEASE scenario_notice")
-            except Exception:
-                self.conn.execute("ROLLBACK TO scenario_notice")
-                self.conn.execute("RELEASE scenario_notice")
-                self.conn.execute("INSERT INTO llm_scenario_notice_errors VALUES(?,?)",
-                                  (self.clock() if observed_at is None else observed_at, "notice_validation_or_enqueue_failed"))
         # Live orders can be managed only with exact current evidence. Acceptance
         # and UNKNOWN retain the fence. Missing fresh evidence revokes LIVE status.
         seen_live = set()
@@ -479,6 +463,8 @@ class ScenarioRuntime:
                         all(settlement[k] == 0 for k in required)):
                     self._save(state)
                     return
+                from live.scenario_accounting import check_settlement_evidence
+                check_settlement_evidence(self.conn, active["scenario_id"], settlement)
                 context = self.broker.context()
                 if settlement["execution_ids"]:
                     old_count = state["breaker"].get("consecutive_losses", 0)
@@ -506,6 +492,25 @@ class ScenarioRuntime:
         if handoff and (self.clock() if observed_at is None else observed_at) >= handoff["expires_at"]:
             state.pop("pending_plan_handoff")
             state["version"] += 1
+        # Optional rendering must neither delay protection nor roll back a
+        # verified economic transition. Enqueue is local, never network I/O.
+        from live.scenario_outbox import enqueue
+        notices = result.get("notices", [])
+        if not isinstance(notices, list) or len(notices) > 100:
+            notices = [None]
+        for notice in notices:
+            self.conn.execute("SAVEPOINT scenario_notice")
+            try:
+                if notice.get("kind") == "CLOSED":
+                    from live.scenario_accounting import check_closed_notice
+                    check_closed_notice(self.conn, notice)
+                enqueue(self.conn, notice["event_id"], notice)
+                self.conn.execute("RELEASE scenario_notice")
+            except Exception:
+                self.conn.execute("ROLLBACK TO scenario_notice")
+                self.conn.execute("RELEASE scenario_notice")
+                self.conn.execute("INSERT INTO llm_scenario_notice_errors VALUES(?,?)",
+                                  (self.clock() if observed_at is None else observed_at, "notice_validation_or_enqueue_failed"))
         self._save(state)
         if (state["active"] is None and result.get("protection_confirmed") is True
                 and result.get("protection_status") == "verified_flat_no_exposure"
@@ -1504,8 +1509,8 @@ class ScenarioRuntime:
             outcome = {"status": "blocked", "reason": "reconciliation_or_proposal_failed",
                        "failure_stage": stage}
             safe_codes = {
-                "initial_reconcile": {"normalization_state_invalid"},
-                "post_model_reconcile": {"normalization_state_invalid"},
+                "initial_reconcile": {"normalization_state_invalid", "settlement_evidence_conflict"},
+                "post_model_reconcile": {"normalization_state_invalid", "settlement_evidence_conflict"},
                 "snapshot_collection": {"empty_public_data", "collection_too_slow",
                     "candle_boundary_crossed_during_collection", "future_public_candle", "public_rate_limited"},
                 "snapshot_validation": {"invalid_market_snapshot", "invalid_snapshot_time"},

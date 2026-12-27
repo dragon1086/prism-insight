@@ -20,6 +20,9 @@ def _retain_notices(conn, evidence):
         for notice in notices[:100]:
             conn.execute("SAVEPOINT protection_notice")
             try:
+                if notice.get("kind") == "CLOSED":
+                    from live.scenario_accounting import check_closed_notice
+                    check_closed_notice(conn, notice, evidence.get("settlement"))
                 enqueue(conn, notice["event_id"], notice)
                 conn.execute("RELEASE protection_notice")
             except Exception:
