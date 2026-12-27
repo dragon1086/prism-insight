@@ -1,34 +1,72 @@
 {
   "assets": {
-    "season2-performance-en.png": "8ebfa7579b591ba678d989f7219ec96ee623cb481106b0068e82a222f0540cce",
-    "season2-performance-ko.png": "84ec6b8592c7294652c9939baf6ce34bf192380975b6c2036cd7f62c95865df0"
+    "season2-performance-en.png": "bb13c367679ca8abdf10ab204ab61d993f31c79a28cc2021a1aa49c25be5a196",
+    "season2-performance-ko.png": "7113e464f6fbab6da925fd5f42055e732d4b8931a705f8ac1690118684b43db4"
   },
-  "dimensions": [1920, 1080],
-  "renderer": "matplotlib 3.10.8 (data-driven; no image model)",
-  "rendered_at": "2026-10-05",
+  "dimensions": [
+    1920,
+    1080
+  ],
+  "renderer": "matplotlib 3.10.9 (data-driven; no image model)",
+  "rendered_at": "2026-12-28",
   "sources": [
     {
       "url": "https://analysis.stocksimulation.kr/dashboard_data.json",
-      "generated_at": "2026-10-02T17:10:04.532893",
-      "sha256": "a1563e0f3124e8d6d18293f190413da91266881e96577b297241b62b706ce1b9",
-      "fields": ["prism_performance[].prism_simulator_return", "market_condition[].kospi_index", "market_condition[].kosdaq_index", "trading_history[]", "summary.trading"]
+      "generated_at": "2026-12-25T17:10:06.197388",
+      "sha256": "50a3ef01dcf285a1bb1773fa1fda995dc6d81c0d8dfb0800aa4e35c1b750e2fc",
+      "fields": [
+        "prism_performance[].prism_simulator_return",
+        "market_condition[].kospi_index",
+        "market_condition[].kosdaq_index",
+        "trading_history[]",
+        "summary.trading"
+      ]
     },
     {
       "url": "https://analysis.stocksimulation.kr/us_dashboard_data.json",
-      "generated_at": "2026-10-03T08:00:05.558318",
-      "sha256": "44b5ae276590a528024f491d6265abb5c3f2fb6bcc3cac0dda0815629198dc38",
-      "fields": ["prism_performance[].prism_simulator_return", "market_condition[].spx_index", "market_condition[].nasdaq_index", "trading_history[]", "summary.trading"]
+      "generated_at": "2026-12-26T08:00:07.682531",
+      "sha256": "da7d16c05a7b626fd1000a90d1afb407bce5932d200b4939bd29342c16026583",
+      "fields": [
+        "prism_performance[].prism_simulator_return",
+        "market_condition[].spx_index",
+        "market_condition[].nasdaq_index",
+        "trading_history[]",
+        "summary.trading"
+      ]
     }
   ],
   "definitions": {
-    "account_return": "prism_simulator_return = slot-weighted sum of closed-trade profit_rate / 10 (examples/generate_dashboard_json.py, calculate_cumulative_realized_profit); realized only, not compounded, open positions excluded",
-    "sum_of_trade_returns": "sum of trading_history[].profit_rate; not compounded, not position-weighted",
+    "account_return": "prism_simulator_return = slot-weighted sum of closed-trade profit_rate / 10, with trades bought after the Korean slot increase scaled to their account share (prism_core/slot_weight.py account_profit_rate); realized only, not compounded, before fees and taxes, open positions and inverse ETF trades excluded",
     "index_change": "index / first market_condition value - 1 (KR first point 2025-09-29, US 2026-01-29)",
     "max_drop": "largest peak-to-trough fall of prism_simulator_return, in percentage points"
   },
   "figures": {
-    "KR": {"period": "2025-09-30~2026-10-02", "closed_trades": 211, "wins": 85, "win_rate_pct": 40.3, "avg_trade_pct": 1.68, "sum_trade_pct": 355.3, "account_return_pct": 35.2, "account_max_drop_pp": -9.3, "kospi": [3431.21, 6981.8], "kospi_pct": 103.5, "kosdaq": [846.71, 891.66], "kosdaq_pct": 5.3},
-    "US": {"period": "2026-01-28~2026-10-02", "closed_trades": 127, "wins": 42, "win_rate_pct": 33.1, "avg_trade_pct": 0.65, "sum_trade_pct": 82.8, "account_return_pct": 8.3, "account_max_drop_pp": -13.7, "sp500": [6969.01, 7722.72], "sp500_pct": 10.8, "nasdaq": [23685.12, 27190.86], "nasdaq_pct": 14.8}
+    "KR": {
+      "period": "2025-09-30~2026-12-24",
+      "closed_trades": 229,
+      "wins": 90,
+      "win_rate_pct": 39.3,
+      "avg_win_pct": 12.2,
+      "avg_loss_pct": -5.6,
+      "win_loss_ratio": 2.19,
+      "account_return_pct": 33.8,
+      "account_max_drop_pp": -11.3,
+      "kospi_pct": 52.9,
+      "kosdaq_pct": -12.9
+    },
+    "US": {
+      "period": "2026-01-28~2026-12-24",
+      "closed_trades": 159,
+      "wins": 48,
+      "win_rate_pct": 30.2,
+      "avg_win_pct": 9.9,
+      "avg_loss_pct": -4.5,
+      "win_loss_ratio": 2.2,
+      "account_return_pct": 3.0,
+      "account_max_drop_pp": -18.9,
+      "sp500_pct": 6.6,
+      "nasdaq_pct": 6.3
+    }
   },
   "caveat": "Simulated trading results. Not investment advice."
 }
