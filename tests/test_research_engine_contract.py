@@ -272,3 +272,17 @@ def test_us_bull_add_rail_20261203():
     assert rail_add.BULL_PREVIOUS == {"strong_bull", "moderate_bull"}, WHY
     worker = (ROOT / "prism_core" / "b3_ae_worker.py").read_text(encoding="utf-8")
     assert 'pending["session"] == previous' in worker, WHY  # executed in the session after the trigger
+
+
+def test_us_weight_cap_and_late_add_20261227(monkeypatch):
+    """Per-stock weight cap and late add (research rules, off until switched on): the values the engine measured."""
+    from prism_core import rail_add, weight_cap
+    monkeypatch.delenv(weight_cap.SWITCH, raising=False)
+    monkeypatch.delenv(rail_add.LATE_SWITCH, raising=False)
+    assert (weight_cap.SWITCH, weight_cap.markets()) == ("WEIGHT_CAP_MARKETS", set()), WHY
+    assert (weight_cap.CAP, weight_cap.MIN_EXCESS, weight_cap.MAX_ROW_SHARE) == (
+        Decimal("0.35"), Decimal("0.1"), Decimal("0.95")), WHY
+    assert (rail_add.LATE_SWITCH, rail_add.late_enabled("US")) == ("MICRO_SPLIT_LATE_ADD_MARKETS", False), WHY
+    assert (rail_add.LATE_GAIN, rail_add.LATE_STEP, rail_add.LATE_ROW_MAX, rail_add.LATE_STOP) == (
+        Decimal("0.20"), Decimal("0.30"), Decimal("1.5"), Decimal("0.05")), WHY
+    assert rail_add.LATE_BULL_PREVIOUS == {"strong_bull", "parabolic", "moderate_bull"}, WHY

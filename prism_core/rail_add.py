@@ -9,6 +9,14 @@ close phase of the next session, without re-checking the regime: min(MAX_STEP, t
 step or else the row allocation, room to one slot), target floored to the 5%p grid like the AI
 acceleration continuation, dropped below MIN_STEP or when the row is gone. The AI add plans keep
 no regime ban (add_plan.py); this rail is a separate add with its own bull trigger.
+
+Late add (LATE_*, off unless MICRO_SPLIT_LATE_ADD_MARKETS names the market): one more add per row, far
+above the rail. The row triggers once when close(D) >= first fill x (1 + LATE_GAIN) and the label of
+session D-1 is in LATE_BULL_PREVIOUS (a close above the level on a non-bull session keeps waiting), and
+the leg is bought in the close phase of the next session: min(LATE_STEP, room to LATE_ROW_MAX slots, free
+slots of the account), dropped below MIN_STEP. The leg has its own stop: from the session after its fill,
+a close at or below its fill x (1 - LATE_STOP) sells that leg alone in the next session's close phase;
+otherwise it leaves with the row.
 """
 from __future__ import annotations
 
@@ -24,6 +32,14 @@ MAX_STEP = Decimal("0.25")
 SLOT = Decimal(1)
 MIN_STEP = Decimal("0.01")
 BULL_PREVIOUS = frozenset({"strong_bull", "moderate_bull"})  # US K8b label of the session before the trigger
+
+LATE = "LATE_ADD"
+LATE_SWITCH, LATE_DEFAULT_MARKETS = "MICRO_SPLIT_LATE_ADD_MARKETS", ""
+LATE_GAIN = Decimal("0.20")
+LATE_STEP = Decimal("0.30")
+LATE_ROW_MAX = Decimal("1.5")
+LATE_STOP = Decimal("0.05")
+LATE_BULL_PREVIOUS = frozenset({"strong_bull", "parabolic", "moderate_bull"})
 
 
 def markets():
@@ -69,3 +85,25 @@ def previous_session(market, day):
             return day
         day -= timedelta(days=1)
     return day
+
+
+def late_enabled(market):
+    listed = os.getenv(LATE_SWITCH, LATE_DEFAULT_MARKETS).split(",")
+    return str(market).upper() in {m.strip().upper() for m in listed if m.strip()}
+
+
+def late_level(first_price):
+    """Close needed for the row's one late-add trigger."""
+    return Decimal(str(first_price)) * (1 + LATE_GAIN)
+
+
+def late_step(row_slots, free_slots):
+    """Slots the late add buys (``row_slots`` = everything the row bought so far), or None below MIN_STEP."""
+    step = min(LATE_STEP, LATE_ROW_MAX - Decimal(str(row_slots)), Decimal(str(free_slots)))
+    return step if step >= MIN_STEP else None
+
+
+def late_stopped(close, leg_price):
+    """The late leg's own stop, judged on closes after its fill session."""
+    return Decimal(str(close)) <= Decimal(str(leg_price)) * (1 - LATE_STOP)
+
