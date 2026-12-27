@@ -11,7 +11,8 @@
 #   4) 자산 이상     — latest_equity 기록 없음 → warn / demo & equity<=0 → alert
 #   5) 포지션 고착   — entry_time 20일+ 경과 포지션 → warn
 #   6) 섀도우-데모 괴리 — 동일 시점의 최근 평가액이 있고 |차이|>15% → warn
-#   7) API 키 만료 예정 — --daily 에서만 Bybit GET 조회. 14일 이내 warn / 3일 이내 alert
+#   7) 데모 청산 정산과 알림 발송 기록 대조
+#   8) API 키 만료 예정 — --daily 에서만 Bybit GET 조회. 14일 이내 warn / 3일 이내 alert
 #
 # 안전 원칙: 모든 SQL/전송 실패를 흡수한다. 어떤 예외도 밖으로 던지지 않는다.
 # 토큰/운영 채널 미설정 시 미전송으로 기록 (크래시 금지). 시간 기준은 now 인자 주입으로
@@ -27,7 +28,7 @@ import math
 import os
 from datetime import datetime, timedelta, timezone
 
-from live import tracking
+from live import tracking, scenario_notice_health
 from live.scenario_review_storage import review_text
 from utils.btc_recovery_references import read_recovery
 from live.telegram_reporter import _load_env
@@ -563,6 +564,7 @@ def _check_api_key_expiry(mode: str, now: datetime) -> list[dict]:
 
 
 _CHECKS = (
+    scenario_notice_health.check_delivery,
     _check_daemon,
     _check_error_burst,
     _check_price_stale,
@@ -609,6 +611,7 @@ def run_healthcheck(conn, mode: str = "demo", now: datetime | None = None,
 # ---------------------------------------------------------------------------
 
 _CODE_TAG = {
+    scenario_notice_health.CODE: "청산 알림",
     "daemon_down": "데몬정지",
     "error_burst": "에러폭주",
     "price_stale": "시세정지",
@@ -706,6 +709,10 @@ def notify_health(conn, mode: str = "demo", send: bool = True,
     elif daily:
         result["sent"] = _dispatch(_build_daily_message(mode))
 
+    try:
+        scenario_notice_health.remember_delivery(conn, mode, issues, result["sent"])
+    except Exception as exc:
+        log.warning("청산 알림 점검 상태 기록 실패 (%s)", type(exc).__name__)
     return result
 
 
