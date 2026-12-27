@@ -108,14 +108,27 @@ def response_contract(context):
 
 
 def collect_snapshot(*, fetch=None, clock=time.time):
+    started = clock()
+    boundary = min(candle_start(int(started * 1000), TIMEFRAME_MS[tf]) + TIMEFRAME_MS[tf]
+                   for tf in ANALYSIS_FRAMES) / 1000
+
+    def time_left():
+        now = clock()
+        if not 0 <= now - started < 60:
+            raise ValueError("collection_too_slow")
+        if now >= boundary:
+            raise ValueError("candle_boundary_crossed_during_collection")
+        return min(60 - (now - started), boundary - now)
+
     if fetch is None:
         from collector.bybit_public import _get_klines
-        from engine.config import TF_INTERVAL_MAP
-        intervals = TF_INTERVAL_MAP
+        from engine.config import BYBIT_SLEEP_BETWEEN_REQUESTS, TF_INTERVAL_MAP
+
         def fetch(tf):
-            return _get_klines(intervals[tf], limit=193 if tf=="30m" else 100,
-                               retries=3, retry_rate_limit_only=True)
-    started = clock()
+            if tf != ANALYSIS_FRAMES[0]:
+                time.sleep(BYBIT_SLEEP_BETWEEN_REQUESTS)
+            return _get_klines(TF_INTERVAL_MAP[tf], limit=193 if tf=="30m" else 100,
+                               retries=3, retry_rate_limit_only=True, time_left=time_left)
     frames = {}
     received = {}
     for tf in ANALYSIS_FRAMES:
