@@ -190,6 +190,12 @@ def check_settlement_evidence(conn, sid, settlement):
         if not isinstance(fills, list) or not ids.issuperset(fills):
             raise ValueError("settlement_evidence_conflict")
 
+
+def closed_totals_match(notice, settlement):
+    return all(type(notice.get(key)) in (float, int) and notice[key] == settlement[field]
+               for key, field in (("net_pnl", "net_pnl"), ("fees", "fees"), ("funding", "funding_net")))
+
+
 def check_closed_notice(conn, notice, current=None):
     """A protection tick may precede settlement persistence or drain a prior backlog."""
     from live.scenario_recovery import _confirmed
@@ -201,9 +207,7 @@ def check_closed_notice(conn, notice, current=None):
         row = conn.execute("SELECT evidence FROM llm_scenario_settlements WHERE scenario_id=?", (sid,)).fetchone()
         current = json.loads(row[0]) if row else None
     if (not current or not _confirmed(current, sid) or not current["execution_ids"]
-            or notice.get("net_pnl") != current["net_pnl"]
-            or notice.get("fees") != current["fees"]
-            or notice.get("funding") != current["funding_net"]):
+            or not closed_totals_match(notice, current)):
         raise ValueError("closed_notice_settlement_mismatch")
     check_settlement_evidence(conn, sid, current)
 
