@@ -395,6 +395,21 @@ class ScenarioExecution:
             if result != child:
                 record_late(self, dict(link_id=link, evidence=evidence, scenario_id=child['scenario_id']))
             return result
+        # A stale caller or a lagging exchange page must not erase a confirmed fill.
+        stored = self.conn.execute(
+            "SELECT order_id,evidence FROM llm_scenario_children WHERE link_id=?", (link,)).fetchone()
+        # A native stop discovered through its parent is verified before insertion.
+        if not stored and not native:
+            self._fail("exact_order_identity_conflict")
+        if stored and stored[0] and stored[0] != order["orderId"]:
+            self._fail("exact_order_identity_conflict")
+        if stored and stored[1]:
+            latest = {row["execId"]: row for row in executions}
+            for prior in json.loads(stored[1])["executions"]:
+                current = latest.get(prior["execId"])
+                if not current or any(decimal(current[key]) != decimal(prior[key])
+                                      for key in ("execQty", "execPrice", "execTime")):
+                    self._fail("execution_history_conflict")
         self.conn.execute("UPDATE llm_scenario_children SET status=?,order_id=?,evidence=? WHERE link_id=?",
             (status,order["orderId"],encoded(evidence),link))
         self.conn.commit()
@@ -1006,6 +1021,16 @@ class ScenarioExecution:
     def resume_approved_entry(self, payload, intent_id, *, fraction):
         return self._execute_batch(payload, intent_id, rearm_fraction=fraction)
 
+    def _require_persisted_intent(self, payload, intent_id):
+        try:
+            row = self.conn.execute("SELECT scenario_id,payload FROM llm_scenario_intents WHERE id=?",
+                                    (intent_id,)).fetchone()
+        except Exception:
+            self._fail("persisted_intent_required")
+        if (not row or row[0] != payload.get("scenario_id") or payload.get("action_id") != intent_id
+                or json.loads(row[1]) != payload):
+            self._fail("persisted_intent_required")
+
     def _execute_batch(self, payload, intent_id, *, rearm_fraction=None):
         from live.shared_entry_coordinator import mutation_lock
         from live.scenario_provenance import bind
@@ -1013,12 +1038,16 @@ class ScenarioExecution:
         bind(payload.get("scenario_id"), intent_id)
         with mutation_lock(self.conn):
             batch=self.conn.execute("SELECT status FROM llm_scenario_execution_batches WHERE intent_id=?",(intent_id,)).fetchone()
-            if batch and batch[0]=="INTERRUPTED":
+            # Only an explicitly claimed rearm starts with an EXECUTING batch.
+            if batch and (batch[0] == "INTERRUPTED" or (
+                    batch[0] == "EXECUTING" and payload.get("entries") and rearm_fraction is None)):
                 self._fail("interrupted_execution_requires_reconciliation")
             if batch and batch[0]=="ABORTED_RESTORED":
                 self._fail("stop_revision_aborted_restored")
             if batch and batch[0].startswith("REJECTED_TARGET_PREWRITE:"):
                 self._fail("target_revision_already_rejected")
+            # Invalid retries must not create or downgrade a durable batch receipt.
+            self._require_persisted_intent(payload, intent_id)
             self.conn.execute("INSERT OR IGNORE INTO llm_scenario_execution_batches VALUES(?,'EXECUTING')",(intent_id,))
             self.conn.commit()
             try:
@@ -1055,12 +1084,6 @@ class ScenarioExecution:
         with mutation_lock(self.conn):
             if not self.execution_enabled:
                 self._fail("scenario_execution_disabled")
-            try:
-                row=self.conn.execute("SELECT payload FROM llm_scenario_intents WHERE id=?",(intent_id,)).fetchone()
-            except Exception:
-                self._fail("persisted_intent_required")
-            if not row or json.loads(row[0])!=payload:
-                self._fail("persisted_intent_required")
             if payload.get("leverage",10)!=10:
                 self._fail("fixed_10x_required")
             observed=self.capture_account()
@@ -1206,6 +1229,7 @@ class ScenarioExecution:
             self._fail("exit_exposure_unreconciled")
         self._save("exit_continuation",dict(intent_id=ident,scenario_id=active["scenario_id"],
             basis="durable_batch_without_submitted_child",previous_batch_status=batch[0]))
+        self._require_persisted_intent(payload, ident)
         self._execute(payload,ident)
         self.conn.execute("UPDATE llm_scenario_execution_batches SET status='COMPLETE' WHERE intent_id=?",(ident,))
         self.conn.commit()
