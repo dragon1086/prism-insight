@@ -443,3 +443,36 @@ def test_triggered_limit_rests_as_new_and_cannot_rearm(side, d, resolution):
     assert final["orderStatus"] == ("Filled" if resolution == "fill" else "Cancelled")
     assert Decimal(final["cumExecQty"]) == Decimal({"cancel": "0", "partial": ".4", "fill": "1"}[resolution])
     assert len(s.executions) == int(resolution != "cancel")
+
+
+@pytest.mark.parametrize("side,close,first,late,second", [
+    ("Buy", "Sell", "95", "99", "94"), ("Sell", "Buy", "105", "101", "106")])
+def test_old_stop_amendment_cannot_reach_next_position(side, close, first, late, second):
+    s = session(amend_latency_ms=500)
+    order(s, side=side, stopLoss=first, slTriggerBy="MarkPrice", tpslMode="Full")
+    s.advance(100, 100, 100, 1000)
+    s.set_trading_stop(tpslMode="Full", slTriggerBy="MarkPrice", stopLoss=late)
+    order(s, side=close, reduceOnly=True)
+    s.advance(200, 100, 100, 1000)
+    assert not s.position
+    order(s, side=side, stopLoss=second, slTriggerBy="MarkPrice", tpslMode="Full")
+    s.advance(300, 100, 100, 1000)
+    s.advance(600, 100, 100, 1000)
+    assert s.stop == Decimal(second)
+    assert s.orders[s._native_id]["triggerPrice"] == second
+
+
+def test_dormant_partial_stop_does_not_close_next_position():
+    s = session()
+    order(s, stopLoss="95", slTriggerBy="MarkPrice", tpslMode="Full")
+    s.advance(100, 100, 100, 1000)
+    old = s.place_order(side="Sell", orderType="Market", qty=".5", reduceOnly=True,
+                        triggerBy="MarkPrice", triggerPrice="98", triggerDirection=2)["result"]["orderId"]
+    order(s, side="Sell", reduceOnly=True)
+    s.advance(200, 100, 100, 1000)
+    assert not s.position
+    order(s, stopLoss="94", slTriggerBy="MarkPrice", tpslMode="Full")
+    s.advance(300, 100, 100, 1000)
+    s.advance(400, 97, 97, 1000)
+    assert s.position == 1
+    assert s.orders[old]["orderStatus"] not in s.LIVE

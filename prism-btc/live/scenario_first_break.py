@@ -216,7 +216,9 @@ def present(active, ctx, slot):
                 and active["revision"] == ctx["revision"] == prior["revision"]
                 and result.get("intent_id") == prior["intent_id"]
                 and result.get("status") == "COMPLETE"
-                and result.get("restored_exit_targets_complete") is True
+                # A rounded residual must not permit another reduction in the same review window.
+                and (result.get("restored_exit_targets_complete") is True
+                     or "unallocated_tp_quantity_at_restore" in result)
                 and 0 < _number(lot["quantity"]) < _number(prior["before"])
             ):
                 ctx["immediate_reduce_available"] = False
