@@ -24,6 +24,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 from prism_core import account_nav as nav  # noqa: E402
+from prism_core.add_plan import is_session  # noqa: E402
 
 logger = logging.getLogger("account_nav_snapshot")
 DEFAULT_DB = PROJECT_ROOT / "stock_tracking_db.sqlite"
@@ -137,6 +138,10 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     date = args.date or dt.datetime.now(ZoneInfo(MARKET_TZ[args.market])).date().isoformat()
+    # The cron runs every weekday; a holiday row would repeat the last close and pad the day count.
+    if not args.date and args.set_flow is None and not is_session(args.market, dt.date.fromisoformat(date)):
+        logger.info("%s %s is not a trading session; nothing recorded", args.market, date)
+        return 0
 
     conn = sqlite3.connect(args.db)
     nav.ensure_schema(conn)
