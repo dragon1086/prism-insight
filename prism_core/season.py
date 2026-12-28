@@ -19,6 +19,7 @@ from zoneinfo import ZoneInfo
 from prism_core import account_nav as nav
 
 SEASON3_START = "2027-01-01"
+SEASON2_START_AMOUNT = {"kr": 9_969_801, "us": 10_000}  # KRW, USD
 KST = ZoneInfo("Asia/Seoul")
 
 SIMULATOR_DISCLAIMER = (
@@ -142,6 +143,22 @@ def season2_result(conn, market: str, start_amount: float, total_now: float, cas
     flow = sum(p["external_flow"] for p in curve)
     return {"known": True, "net_flow": flow, "profit": total_now - start_amount - flow,
             "return_pct": curve[-1]["twr_pct"]}
+
+
+def season2_dashboard_fields(conn, market: str, portfolio: List[Dict[str, Any]],
+                             account: Dict[str, Any]) -> Dict[str, Any]:
+    """Season 2 return of the real account for the web dashboard card, without deposits/withdrawals.
+    Empty without an account snapshot; season_return_pct is None when a flow is unknown."""
+    cash = (account.get("total_cash") if market == "kr" else
+            (account.get("usd_cash") or 0) + (account.get("net_unsettled_usd") or 0)) or 0
+    total = account.get("total_eval_amount") or 0
+    if market == "us":
+        total = account.get("total_asset_usd") or total + cash
+    if not total:
+        return {}
+    result = season2_result(conn, market, SEASON2_START_AMOUNT[market], total, cash,
+                            {s["ticker"]: float(s.get("quantity") or 0) for s in portfolio})
+    return {"season_return_pct": result.get("return_pct"), "season_net_flow": result.get("net_flow")}
 
 
 def season_rows(conn, market: str) -> List[Dict[str, Any]]:

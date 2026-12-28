@@ -85,13 +85,13 @@ class PortfolioTelegramReporter:
 
     # Season 2 constants
     SEASON2_START_DATE = "2025.09.29"
-    SEASON2_START_AMOUNT = 9_969_801  # Starting capital in KRW
+    SEASON2_START_AMOUNT = season3.SEASON2_START_AMOUNT["kr"]  # Starting capital in KRW
 
     # US account start constants
     # Funding ran 2026.01.26~2026.03.20 ($1,373.34 -> $10,036 total converted);
     # simplified to a single start date/amount, consistent with the KR season model.
     US_START_DATE = "2026.01.20"
-    US_START_AMOUNT = 10_000  # Starting capital in USD
+    US_START_AMOUNT = season3.SEASON2_START_AMOUNT["us"]  # Starting capital in USD
 
     def __init__(self, telegram_token: str = None, chat_id: str = None, trading_mode: str = None, broadcast_languages: list = None):
         """

@@ -1405,6 +1405,9 @@ class USDashboardDataGenerator:
                 for rows in (holdings, trading_history, watchlist, holding_decisions):
                     season3.hide_target_prices(rows)
                 prism_performance = []
+            else:
+                real_trading_summary.update(
+                    season3.season2_dashboard_fields(conn, "us", real_portfolio, account_summary or {}))
 
             # Operating costs (shared across markets)
             operating_costs = {
