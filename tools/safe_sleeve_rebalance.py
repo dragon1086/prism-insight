@@ -44,7 +44,8 @@ def main(argv=None) -> int:
     owners = [ref.partition(":") for ref in safe_sleeve_live.accounts(market)]   # "<mode>:<account name>"
     names = list(dict.fromkeys([*live, *(name for _, _, name in owners)]))
     if not names:
-        logger.info("safe sleeve is off for %s and holds nothing", market)
+        logger.info("safe sleeve is off for %s and its ledger holds nothing; "
+                    "check the broker app before removing this job", market)
         return 0
     if not safe_sleeve_live.tradable(market):
         logger.info("%s is outside its trading window; nothing done", market)
@@ -60,10 +61,13 @@ def main(argv=None) -> int:
             logger.error("%s account %d failed: %s", market, index, type(exc).__name__)
             failed.append(f"계좌 {index}: 실행 오류")
             continue
-        logger.info("%s account %d live=%s reason=%s orders=%d resolved=%s", market, index, name in live,
-                    result["reason"], result["orders"], result["resolved"])
+        logger.info("%s account %d live=%s reason=%s orders=%d resolved=%s short=%s", market, index, name in live,
+                    result["reason"], result["orders"], result["resolved"], result["short"])
         if not result["resolved"]:
             failed.append(f"계좌 {index}: 결과를 확인하지 못한 주문이 있어 새로 사지 않습니다")
+        if result["short"]:
+            failed.append(f"계좌 {index}: 증권사 잔고가 장부보다 적어 새로 사지 않습니다. 이틀 이어지면 장부를 잔고에 맞춥니다. "
+                          "작업을 지우기 전에 앱에서 실제 보유 수량을 확인해 주세요")
     if failed and not args.dry_run:
         send_ops_alert_sync(f"⚠️ 대기 자금(단기채) {market} 확인 필요\n" + "\n".join(failed))
     return 1 if failed else 0

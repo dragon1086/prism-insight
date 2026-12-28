@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS sleeve_orders (
     filled INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL, reason TEXT, created_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS sleeve_runs (
     market TEXT NOT NULL, account TEXT NOT NULL, day TEXT NOT NULL, PRIMARY KEY (market, account, day));
+CREATE TABLE IF NOT EXISTS sleeve_short (   -- units the last daily pass found missing at the broker
+    market TEXT NOT NULL, account TEXT NOT NULL, code TEXT NOT NULL, day TEXT NOT NULL, qty INTEGER NOT NULL);
 """
 
 
@@ -247,7 +249,7 @@ def refresh(conn, trader, market: str) -> bool:
             final = filled >= order["qty"] or day < today   # day orders lapse with the session
             conn.execute("UPDATE sleeve_orders SET order_no=?, filled=?, status=? WHERE id=?",
                          (found, filled, "DONE" if final else "SUBMITTED", order["id"]))
-            if final:
+            if final and not conn.in_transaction:   # only a dry run's copy leaves its writes uncommitted
                 _emit("sleeve.fill", market, ticker=order["code"], side=order["side"], quantity=order["qty"], filled=filled)
     return resolved
 
@@ -291,16 +293,22 @@ def _sizes(trader, market: str, side: str, amount: float, pool, limits: Dict[str
 
 
 def rebalance(trader, market: str, *, live: bool, products, dry_run: bool = False, sleep=time.sleep) -> dict:
-    """One daily pass for one account: {'reason', 'resolved', 'orders'}.
+    """One daily pass for one account: {'reason', 'resolved', 'short', 'orders'}; ``dry_run`` leaves the ledger as it was.
 
+    ``short``: the broker shows fewer units than the ledger, so nothing is bought.
     ``live`` False (switch off or account out of scope): never buys, sells what the ledger still holds.
     """
     with ledger() as conn:
         with _lock(market, time.monotonic() + 30) as locked:
             if not locked:
-                return {"reason": "BUSY", "resolved": True, "orders": 0}
+                return {"reason": "BUSY", "resolved": True, "short": False, "orders": 0}
+            if dry_run:   # decide on a copy: the ledger is neither changed nor locked
+                copy = sqlite3.connect(":memory:")
+                copy.row_factory = sqlite3.Row
+                conn.backup(copy)
+                conn = copy
             resolved = refresh(conn, trader, market)
-            reason, side, orders, shares = _decide(conn, trader, market, live, products, resolved)
+            reason, side, orders, shares, short = _decide(conn, trader, market, live, products, resolved)
             if orders and not dry_run:
                 day = dt.datetime.now(TZ[market]).date().isoformat()
                 if conn.execute("INSERT OR IGNORE INTO sleeve_runs VALUES (?,?,?)",
@@ -319,56 +327,68 @@ def rebalance(trader, market: str, *, live: bool, products, dry_run: bool = Fals
             _cancel_open_buys(conn, trader, market)
             sleep(2)
             resolved = refresh(conn, trader, market)
-        _emit("sleeve.rebalance", market, "INFO" if resolved else "WARNING", reason=reason, live=live, dry_run=dry_run,
-              side=side, orders=len(orders), resolved=resolved, **shares)
-        return {"reason": reason, "resolved": resolved, "orders": len(orders)}
+        _emit("sleeve.rebalance", market, "INFO" if resolved and not short else "WARNING", reason=reason, live=live,
+              dry_run=dry_run, side=side, orders=len(orders), resolved=resolved, short=short, **shares)
+        return {"reason": reason, "resolved": resolved, "short": short, "orders": len(orders)}
 
 
 def _parked_rows(market: str, rows: List[dict]) -> Dict[str, dict]:
     return {str(r.get("ticker") or r.get("stock_code")).upper(): r for r in safe_sleeve.split_rows(market, rows)[1]}
 
 
-def _shrink_to_broker(conn, market: str, account: str, owned: Dict[str, int], broker: Dict[str, dict]) -> None:
-    """Units sold by hand leave the ledger too, or it would later sell units the owner buys. Edits ``owned``."""
+def _shrink_to_broker(conn, market: str, account: str, owned: Dict[str, int], broker: Dict[str, dict]) -> bool:
+    """True when the broker shows fewer units than the ledger; ``owned`` is edited down to what it shows.
+
+    Units sold by hand must leave the ledger, or it would later sell units the owner buys. But one "ok" answer can
+    lack a row, so the ledger is cut only by what was also missing in the previous pass, on an earlier session.
+    """
     today = dt.datetime.now(TZ[market]).date().isoformat()
+    before = {row["code"]: row["qty"] for row in conn.execute(
+        "SELECT * FROM sleeve_short WHERE market=? AND account=? AND day<?", (market, account, today))}
+    conn.execute("DELETE FROM sleeve_short WHERE market=? AND account=?", (market, account))
+    short = False
     for code, qty in list(owned.items()):
-        gone = qty - int(broker.get(code, {}).get("quantity") or 0)
+        shown = int(broker.get(code, {}).get("quantity") or 0)
+        gone = qty - shown
         if gone <= 0:
             continue
-        owned[code] = qty - gone
-        if not owned[code]:
-            del owned[code]
-        if conn.execute("SELECT 1 FROM sleeve_orders WHERE market=? AND account=? AND code=? AND (day=? OR status NOT IN "
-                        "('DONE','REJECTED'))", (market, account, code, today)).fetchone():
-            continue   # today's fills may not be in the balance yet: use the smaller number, keep the ledger
-        conn.execute("INSERT INTO sleeve_orders (market, account, day, side, code, qty, filled, status, reason, created_at) "
-                     "VALUES (?,?,?,'sell',?,?,?,'DONE','BROKER_HAS_LESS',?)",
-                     (market, account, today, code, gone, gone, time.time()))
-        _emit("sleeve.adjust", market, "WARNING", ticker=code, quantity=gone)
+        short = True
+        owned.pop(code)
+        if shown:
+            owned[code] = shown
+        cut = min(gone, before.get(code, 0))
+        conn.execute("INSERT INTO sleeve_short VALUES (?,?,?,?,?)", (market, account, code, today, gone - cut))
+        if cut:
+            conn.execute("INSERT INTO sleeve_orders (market, account, day, side, code, qty, filled, status, reason, "
+                         "created_at) VALUES (?,?,?,'sell',?,?,?,'DONE','BROKER_HAS_LESS',?)",
+                         (market, account, today, code, cut, cut, time.time()))
+            if not conn.in_transaction:   # not in a dry run
+                _emit("sleeve.adjust", market, "WARNING", ticker=code, quantity=cut)
+    return short
 
 
 def _decide(conn, trader, market: str, live: bool, products, resolved: bool):
-    """(reason, side, [(code, qty, price)], shares for the event)."""
+    """(reason, side, [(code, qty, price)], shares for the event, broker shows fewer units than the ledger)."""
     owned = held(conn, market, account_ref(trader))
     if not live and not owned:
-        return "NOTHING_PARKED", None, [], {}
+        return "NOTHING_PARKED", None, [], {}, False
     rows = _portfolio(trader, market)
     if rows is None:
-        return "PORTFOLIO_UNAVAILABLE", None, [], {}
+        return "PORTFOLIO_UNAVAILABLE", None, [], {}, False
     broker = _parked_rows(market, rows)
-    _shrink_to_broker(conn, market, account_ref(trader), owned, broker)
+    short = _shrink_to_broker(conn, market, account_ref(trader), owned, broker)
     prices = {code: row["current_price"] for code, row in broker.items() if row.get("current_price")}
     if not live:
         if not owned:
-            return "NOTHING_PARKED", None, [], {}
+            return "BROKER_HAS_LESS", None, [], {}, short
         liquid = [p for p in products if p[1]]
         return ("WIND_DOWN" if liquid else "MISSING_LIQUIDITY"), "sell", _sizes(
-            trader, market, "sell", 1e15, liquid, owned, prices), {}
+            trader, market, "sell", 1e15, liquid, owned, prices), {}, short
     if len(prices) < len(broker):
-        return "MISSING_PRICE", None, [], {}
+        return "MISSING_PRICE", None, [], {}, short
     account = _account(trader, market, rows)
     if account is None:
-        return "ACCOUNT_UNREADABLE", None, [], {}
+        return "ACCOUNT_UNREADABLE", None, [], {}, short
     total, cash = account
     parked = sum(qty * prices[code] for code, qty in owned.items())
     # The ceiling counts every unit of these funds in the account, so a lost ledger or order cannot exceed it.
@@ -378,26 +398,28 @@ def _decide(conn, trader, market: str, live: bool, products, resolved: bool):
                             room=ceiling - everything)
     shares = {"cash_share": cash / total, "parked_share": parked / total, "target_share": plan["target"] / total}
     if not plan["trade"]:
-        return plan["reason"] if ceiling else "NO_CEILING", None, [], shares
+        return plan["reason"] if ceiling else "NO_CEILING", None, [], shares, short
     first = plan["pool"][0][0]
     quote = prices.get(first) or _price(trader, market, first)
     orderable = trader.get_orderable_checked(first, quote) if quote else None
     if orderable is None or not math.isfinite(orderable["amount"]):
-        return "ORDERABLE_UNKNOWN", None, [], shares
+        return "ORDERABLE_UNKNOWN", None, [], shares, short
     room = orderable["amount"] - safe_sleeve.BUFFER * total
     amount = plan["target"] - parked
     if amount < 0:
         if room >= 0:   # the summary says cash is short, the broker says it is not: trust neither
-            return "CASH_MISMATCH", None, [], shares
+            return "CASH_MISMATCH", None, [], shares, short
         orders = _sizes(trader, market, "sell", -amount, plan["pool"], owned, prices)
-        return plan["reason"], "sell", orders, shares
+        return plan["reason"], "sell", orders, shares, short
+    if short:
+        return "BROKER_HAS_LESS", None, [], shares, short
     if not resolved:
-        return "UNRESOLVED_ORDER", None, [], shares
+        return "UNRESOLVED_ORDER", None, [], shares, short
     amount = min(amount, room)
     if amount < safe_sleeve.MIN_TRADE * total:
-        return "ORDERABLE_SHORT", None, [], shares
+        return "ORDERABLE_SHORT", None, [], shares, short
     orders = _sizes(trader, market, "buy", amount, plan["pool"], {}, prices)
-    return (plan["reason"] if orders else "BELOW_ONE_UNIT"), "buy", orders, shares
+    return (plan["reason"] if orders else "BELOW_ONE_UNIT"), "buy", orders, shares, short
 
 
 # ── before a stock buy ───────────────────────────────────────────────────────

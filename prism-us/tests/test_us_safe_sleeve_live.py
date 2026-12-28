@@ -35,7 +35,7 @@ class Kis:
 
     def __init__(self, cash=1000.0, stock=0.0):
         self.cash, self.stock, self.sgov, self.orders, self.limited = cash, stock, 0, [], []
-        self.fail_exchange = self.blank_orderable = self.blank = False
+        self.fail_exchange = self.blank_orderable = self.blank = self.unlisted = False
 
     def __call__(self, url, tr_id, params, *, request_cont="", postFlag=False):
         self.limited.append(ust.ka.REQUEST_DEADLINE.get() is not None)
@@ -44,6 +44,8 @@ class Kis:
             venue = params["OVRS_EXCG_CD"]
             if self.fail_exchange and venue == "NYSE":
                 return Reply(False)
+            if self.unlisted and venue == "AMEX":
+                return Reply(output1=[])
             held = {"AMEX": ("SGOV", self.sgov, self.sgov * 100.0), "NASD": ("AAPL", 1 if self.stock else 0, self.stock)}.get(venue)
             row = {"ovrs_pdno": held[0], "ovrs_cblc_qty": str(held[1]), "now_pric2": "100",
                    "ovrs_stck_evlu_amt": str(held[2])} if held and held[1] else None
@@ -94,7 +96,7 @@ def rebalance(trader):
 
 def test_buy_then_sell_for_a_stock_order(account):
     kis = account._request
-    assert rebalance(account) == {"reason": "OK", "resolved": True, "orders": 1}
+    assert rebalance(account) == {"reason": "OK", "resolved": True, "short": False, "orders": 1}
     assert kis.orders == [("02", "SGOV", 7, "100.10", "AMEX")]           # 800 of 1000, whole units at the limit
     assert rebalance(account)["orders"] == 0 and len(kis.orders) == 1
     kis.cash, kis.stock, kis.limited = 50.0, 250.0, []
@@ -126,6 +128,18 @@ def test_a_blank_holding_or_quote_is_not_zero_or_yesterday(account, field):
     kis.cash, kis.stock, kis.blank = 450.0, 550.0, field
     assert rebalance(account)["reason"] == ("ORDERABLE_UNKNOWN" if field == "last" else "PORTFOLIO_UNAVAILABLE")
     assert kis.orders == []
+
+
+def test_an_exchange_answering_an_empty_list_changes_and_buys_nothing(account):
+    kis = account._request
+    rebalance(account)
+    with live.ledger() as conn:
+        conn.execute("DELETE FROM sleeve_runs")
+        conn.execute("UPDATE sleeve_orders SET day = '2026-01-02'")
+    kis.unlisted, kis.cash = True, 1000.0
+    assert rebalance(account)["reason"] == "BROKER_HAS_LESS" and len(kis.orders) == 1
+    with live.ledger() as conn:
+        assert live.held(conn, "US", "real:acct") == {"SGOV": 7}
 
 
 def test_cancel_carries_the_remaining_quantity(account):

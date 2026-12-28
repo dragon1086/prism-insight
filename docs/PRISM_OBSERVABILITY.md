@@ -148,10 +148,10 @@ and emits, with units, shares and reasons but never money or an account name:
 
 | Event | When |
 |---|---|
-| `sleeve.rebalance` | each daily pass: `reason`, `live`, `dry_run`, `side`, `orders`, `resolved`, cash / parked / target shares |
+| `sleeve.rebalance` | each daily pass: `reason`, `live`, `dry_run`, `side`, `orders`, `resolved`, `short` (broker shows fewer units than the ledger), cash / parked / target shares |
 | `sleeve.order` | an order was sent: `side`, `quantity`, `status` (`SUBMITTED`, `UNKNOWN`, or `REJECTED` when it never left), `reason` (`BAND`, `WIND_DOWN`, `STOCK_BUY`) |
 | `sleeve.fill` | its final filled quantity, read back from the broker's execution list |
-| `sleeve.adjust` | the broker holds fewer units than the ledger (sold by hand): the ledger was cut to match |
+| `sleeve.adjust` | the broker showed fewer units than the ledger on two sessions in a row (sold by hand): the ledger was cut to match |
 | `sleeve.cancel` | the unfilled rest of a buy was cancelled |
 | `sleeve.shortage` | a stock buy lacked cash: sleeve orders sent, and whether the broker then showed enough cash (`covered`) |
 

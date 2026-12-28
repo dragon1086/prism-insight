@@ -25,7 +25,7 @@ class Broker:
         self.cash, self.stocks, self.units = cash, stocks, dict(units)
         self.rows, self.calls, self.fill, self.answer = [], [], 1.0, "ok"
         self.portfolio_ok = self.executions_ok = True
-        self.orderable, self.blind = "cash", False
+        self.orderable, self.unlisted = "cash", ()
 
     price = 1000.0
 
@@ -34,7 +34,7 @@ class Broker:
 
     def _get_portfolio_checked(self):
         rows = [{"stock_code": c, "quantity": q, "current_price": self.price, "eval_amount": q * self.price}
-                for c, q in self.units.items() if q]
+                for c, q in self.units.items() if q and c not in self.unlisted]
         return self.portfolio_ok, rows + [{"stock_code": "005930", "quantity": 1, "current_price": self.stocks,
                                           "eval_amount": self.stocks}]
 
@@ -107,11 +107,12 @@ def new_day():
     with live.ledger() as conn:
         conn.execute("DELETE FROM sleeve_runs")
         conn.execute("UPDATE sleeve_orders SET day = ?", (yesterday,))
+        conn.execute("UPDATE sleeve_short SET day = ?", (yesterday,))
 
 
 def test_buys_down_to_the_buffer_once_a_day():
     broker = Broker()
-    assert run(broker) == {"reason": "OK", "resolved": True, "orders": 1}
+    assert run(broker) == {"reason": "OK", "resolved": True, "short": False, "orders": 1}
     assert owned(broker) == {A: 799} and broker.cash == 201_000    # sized at the limit, so slightly under 80 %
     broker.cash += 1_000_000                                       # even with new money the same day is over
     assert run(broker)["reason"] == "ALREADY_RAN"
@@ -121,7 +122,7 @@ def test_buys_down_to_the_buffer_once_a_day():
 def test_inside_the_band_or_dry_run_places_nothing():
     broker = Broker(cash=300_000, stocks=700_000)
     assert run(broker)["reason"] == "IN_BAND"
-    assert run(Broker(), dry_run=True) == {"reason": "OK", "resolved": True, "orders": 1}
+    assert run(Broker(), dry_run=True) == {"reason": "OK", "resolved": True, "short": False, "orders": 1}
     assert broker.calls == []
 
 
@@ -283,7 +284,7 @@ def test_tool_log_has_no_account_or_money(monkeypatch, capsys):
     monkeypatch.setattr("dotenv.load_dotenv", lambda *a, **k: None)
     monkeypatch.setattr(tool, "product_rows", lambda market, day: LIQUID)
     monkeypatch.setattr(tool, "make_trader", make_trader)
-    monkeypatch.setattr(live, "rebalance", lambda *a, **k: {"reason": "IN_BAND", "resolved": True, "orders": 0})
+    monkeypatch.setattr(live, "rebalance", lambda *a, **k: {"reason": "IN_BAND", "resolved": True, "short": False, "orders": 0})
     assert tool.main(["--market", "kr"]) == 0
     text = "".join(capsys.readouterr())
     assert "reason=IN_BAND" in text and not any(word in text for word in ("acct", "1111", "123,456"))
@@ -296,7 +297,7 @@ def test_tool_is_silent_when_off_and_winds_down_leftovers(monkeypatch):
     monkeypatch.setattr(tool, "product_rows", lambda market, day: LIQUID)
     monkeypatch.setattr(tool, "make_trader", lambda market, name: SimpleNamespace(name=name))
     monkeypatch.setattr(live, "rebalance", lambda trader, market, live, products, dry_run: seen.append(
-        (trader.name, live)) or {"reason": "OK", "resolved": True, "orders": 0})
+        (trader.name, live)) or {"reason": "OK", "resolved": True, "short": False, "orders": 0})
     monkeypatch.delenv("SAFE_SLEEVE_MODE", raising=False)
     monkeypatch.setenv("SAFE_SLEEVE_LIVE_ACCOUNTS", "KR:main")
     monkeypatch.setattr("logging.basicConfig", lambda **k: None)
@@ -306,6 +307,10 @@ def test_tool_is_silent_when_off_and_winds_down_leftovers(monkeypatch):
     monkeypatch.setenv("SAFE_SLEEVE_MODE", "live")
     assert tool.main(["--market", "kr"]) == 0 and seen[1:] == [("main", True), ("old", False)]
     assert tool.main(["--market", "us"]) == 0 and seen[3:] == [("old", False)]   # the US is not listed
+    alerts = []
+    monkeypatch.setattr(tool, "send_ops_alert_sync", alerts.append)
+    monkeypatch.setattr(live, "rebalance", lambda *a, **k: {"reason": "IN_BAND", "resolved": True, "short": True, "orders": 0})
+    assert tool.main(["--market", "us"]) == 1 and "장부보다 적어" in alerts[0] and "old" not in alerts[0]
 
 
 def test_korean_trader_reads_orderable_cash_strictly():
@@ -365,14 +370,60 @@ def test_units_sold_by_hand_leave_the_ledger():
     broker.calls.clear()
     buy_stock(broker, 100_000)
     assert [c[0] for c in broker.calls] == ["STOCK"]               # still switched on, but whose are the 300?
-    new_day()
-    run(broker, dry_run=True)
-    assert owned(broker) == {A: 300}
+    broker.cash = 100_000.0                                        # inside the band: nothing to sell
+    for before, after in ((799, 799), (799, 300)):                 # the second session in a row settles it
+        new_day()
+        assert owned(broker) == {A: before}
+        run(broker, dry_run=True)
+        assert owned(broker) == {A: before}                        # a preview writes nothing
+        assert run(broker)["short"] is True
+        assert owned(broker) == {A: after}
     broker.units = {}
     new_day()
-    assert run(broker, on=False)["reason"] == "NOTHING_PARKED" and live.accounts("KR") == []
+    assert run(broker, on=False)["reason"] == "BROKER_HAS_LESS" and live.accounts("KR") == ["real:acct"]
+    new_day()
+    assert run(broker, on=False)["short"] is True and live.accounts("KR") == []
     broker.units = {A: 50}                                         # bought by the owner afterwards
     assert run(broker, on=False)["orders"] == 0 and broker.units == {A: 50}
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_one_odd_balance_answer_leaves_the_ledger_alone(on):
+    broker = Broker()
+    run(broker)
+    for _ in range(2):                                             # odd, fine, odd again: never two in a row
+        new_day()
+        broker.unlisted = (A,)                                     # "ok", but the fund's row is missing
+        assert run(broker, on=on, dry_run=True)["short"] is True
+        result = run(broker, on=on)
+        assert result["short"] is True and result["orders"] == 0 and owned(broker) == {A: 799}
+        new_day()
+        broker.unlisted = ()
+        assert run(broker, dry_run=True)["short"] is False
+        assert run(broker)["short"] is False and owned(broker) == {A: 799}
+    new_day()
+    run(broker, on=False)
+    assert broker.units == {A: 0} and owned(broker) == {}          # nothing stays behind after switching off
+
+
+def test_only_what_was_missing_twice_leaves_the_ledger():
+    broker = Broker()
+    run(broker)
+    broker.units = {A: 789}                                        # 10 sold by hand
+    new_day()
+    run(broker)
+    new_day()
+    broker.unlisted = (A,)
+    run(broker, on=False)
+    assert run(broker, on=False)["short"] is True and owned(broker) == {A: 789}   # the same day again proves nothing
+
+
+def test_nothing_is_bought_while_the_broker_shows_less():
+    broker = Broker()
+    run(broker)
+    broker.units, broker.cash = {A: 100}, 900_000.0
+    new_day()
+    assert run(broker)["reason"] == "BROKER_HAS_LESS" and len(broker.calls) == 1
 
 
 def test_the_ceiling_counts_units_the_ledger_does_not_know(monkeypatch):
