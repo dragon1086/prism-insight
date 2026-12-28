@@ -91,6 +91,21 @@ def _micro_block(scenario: Any):
     return record(scenario) if isinstance(scenario, dict) else None
 
 
+def leg_quantity(block: dict, leg: dict) -> int:
+    """Whole shares one ledger leg bought (see ``row_ledger_quantity``)."""
+    from prism_core.micro_split_live import leg_weight, scaled_cash
+    from prism_core.order_budget import whole_share_quantity
+    if "filled_qty" in leg:  # broker-confirmed after the close (tools/reconcile_fills.py)
+        return int(leg["filled_qty"])
+    try:  # a fill-to-target add (2026-11-14) records the notional it actually ordered
+        cash = (float(leg["order_cash"]) if "order_cash" in leg
+                else scaled_cash(block["unit_amount"], leg_weight(leg), block["market"]))
+    except ValueError:
+        cash = 0  # below one currency unit: no order was placed
+    # legs store prices as strings
+    return whole_share_quantity(cash, float(leg.get("order_price") or leg["price"]))
+
+
 def row_ledger_quantity(scenario: Any) -> int | None:
     """Whole shares of a micro-split row per its ledger legs; None when not derivable.
 
@@ -101,24 +116,11 @@ def row_ledger_quantity(scenario: Any) -> int | None:
     Each leg is sized at ``order_price`` when recorded (the price the broker order used, e.g. the
     US broker re-quote), else at the leg price.
     """
-    from prism_core.micro_split_live import leg_weight, scaled_cash
-    from prism_core.order_budget import whole_share_quantity
     block = _micro_block(scenario)
     if block is None:
         return None
     try:
-        total = 0
-        for leg in block["legs"]:
-            if "filled_qty" in leg:  # broker-confirmed after the close (tools/reconcile_fills.py)
-                total += int(leg["filled_qty"])
-                continue
-            try:  # a fill-to-target add (2026-11-14) records the notional it actually ordered
-                cash = (float(leg["order_cash"]) if "order_cash" in leg
-                        else scaled_cash(block["unit_amount"], leg_weight(leg), block["market"]))
-            except ValueError:
-                cash = 0  # below one currency unit: no order was placed
-            # legs store prices as strings
-            total += whole_share_quantity(cash, float(leg.get("order_price") or leg["price"]))
+        total = sum(leg_quantity(block, leg) for leg in block["legs"])
         return max(total - sum(int(sale["shares"]) for sale in block.get("sold") or []), 0)
     except (KeyError, TypeError, ValueError, ArithmeticError):
         return None

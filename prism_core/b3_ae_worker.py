@@ -105,6 +105,7 @@ class B3AeWorker:
         self.providers, self.clock, self.max_slots = providers, clock, max_slots
         self._close_done, self._announced = set(), set()
         self._rail_done, self._rail_executed = set(), set()  # (campaign, session) of the bull add rail
+        self._late_done, self._late_executed = set(), set()  # (campaign, session) of the late add and its stop
         self._cap_done = set()  # sessions whose weight cap pass (prism_core/weight_cap.py) finished
         self._day_tally = {}   # (campaign, plan_hash, session) -> per-scenario wait reasons, emitted at the close
 
@@ -217,6 +218,8 @@ class B3AeWorker:
         plan = add_plan.plan_for_session(block or {}, today) or {}
         if block is None or plan.get("status") != "ACTIVE" or plan.get("valid_for") != today:
             return dict(out, status="WAIT", reason="NO_ACTIVE_PLAN_FOR_SESSION")
+        if rail_add.slot_ceiling(block) - Decimal(str(block["allocation"])) < rail_add.MIN_STEP < rail_add.late_above(block):
+            return dict(out, status="WAIT", reason="FULL_WITH_LATE_ADD")  # one slot together with the late leg
         legs = block["legs"]
         # After today's first add the acceleration rail needs the matched volume pace, so the
         # provider fetches it once the price reaches the acceleration level (+8% over the entry).
@@ -345,6 +348,8 @@ class B3AeWorker:
         plans_on = self._plans_on()
         close_day = self.providers["close_ready"](moment) if plans_on and "close_ready" in self.providers else None
         rail_on = plans_on and "previous_regime" in self.providers and rail_add.enabled(self.market)
+        late_on = plans_on and {"previous_regime", "late_stop"} <= self.providers.keys()
+        late_new = late_on and rail_add.late_enabled(self.market)
         cap_day = (self.providers["close_ready"](moment) if weight_cap.enabled(self.market)
                    and {"close_ready", "weight_cap"} <= self.providers.keys() else None)
         db = self._reader()
@@ -369,6 +374,10 @@ class B3AeWorker:
                     steps.append((self._close_step, (close_day,)))
                 if live and close_day and rail_on and (campaign["campaign_id"], close_day) not in self._rail_done:
                     steps.append((self._rail_step, (close_day,)))  # after the AI close add, like the engine
+                # A row that already triggered keeps its leg's stop after the switch is turned off.
+                if (live and close_day and late_on and (late_new or campaign.get("late_trigger"))
+                        and (campaign["campaign_id"], close_day) not in self._late_done):
+                    steps.append((self._late_step, (close_day,)))  # after the rail, like the engine
                 for step, args in steps:
                     try:
                         row_result = step(db, campaign, row, *args)
@@ -455,6 +464,110 @@ class B3AeWorker:
                    market=self.market, ticker=symbol, position_id=campaign["position_id"],
                    **_trace(self.market, campaign), attributes=dict(trigger, campaign_id=cid))
         return dict(out, status="TRIGGERED", step=k + 1)
+
+    def _late_step(self, db, campaign, row, today):
+        """Late add (prism_core/rail_add.py, LATE_*): the leg's own stop, yesterday's buy, then today's trigger.
+
+        Once per row and session in the close window, after the rail, on a fresh read of the row. The
+        campaign state holds the row's one trigger (``late_trigger``) and the leg's stop signal
+        (``late_stop``); the leg and its sale are read from the row. A stale quote or an unknown regime
+        retries next tick. The buy expires when its session passes without the worker; the stop never does.
+        """
+        from observability.events import emit_event
+        from prism_core import add_plan, micro_split_live
+
+        cid, done = campaign["campaign_id"], (campaign["campaign_id"], today)
+        out = dict(campaign_id=cid, kind="late_add", phase="CLOSE")
+        row = db.execute(_HOLDING_SQL[self.market], (row["id"], row["ticker"], row["account_key"])).fetchone()
+        block = micro_split_live.record(json.loads(row["scenario"] or "{}")) if row else None
+        if not rail_add.eligible(block):
+            self._late_done.add(done)
+            return dict(out, status="SKIP", reason="NOT_ELIGIBLE" if row else "ROW_SOLD")
+        try:
+            price = float(self.providers["quote"](campaign["plan"], campaign["position_id"], self.clock())["price"])
+        except ValueError as error:  # stale or missing quote: input not ready yet
+            return dict(out, status="WAIT", reason=str(error))
+        current = self.clock()
+        previous = rail_add.previous_session(self.market, date.fromisoformat(today)).isoformat()
+        event = dict(service=f"prism-{self.market.lower()}-micro-split", market=self.market,
+                     ticker=campaign["symbol"], position_id=campaign["position_id"],
+                     **_trace(self.market, campaign))
+        session_of = lambda stamp: add_plan.entry_session_date(self.market, stamp).isoformat()  # noqa: E731
+        leg, trigger, stop = rail_add.late_leg(block), campaign.get("late_trigger"), campaign.get("late_stop")
+        if leg is not None:  # bought: only its own stop is left
+            if rail_add.late_leg_sold(block) or (stop or {}).get("done"):
+                self._late_done.add(done)
+                return dict(out, status="SKIP", reason="LATE_LEG_CLOSED")
+            if stop and stop["session"] != today:  # signalled at an earlier close: sold in this close phase
+                if done in self._late_executed or self._sell_day_block(db, campaign["symbol"], today, current):
+                    self._late_done.add(done)  # one attempt a session; a sell day leaves it to the next one
+                    return dict(out, status="WAIT", reason="STOP_PENDING")
+                self._late_executed.add(done)
+                result = self.providers["late_stop"](campaign, today, price, current)
+                status = result.get("status")
+                if status not in ("SOLD", "NOTHING_TO_SELL", "NO_LATE_LEG", "ROW_MISSING"):
+                    return dict(out, status="WAIT", reason="STOP_NOT_EXECUTED", detail=status)  # next session
+                data = dict(stop, execute_session=today, price=price, result=status)
+                self.store.update_data(cid, late_stop=dict(stop, done=today, result=status))
+                self.store.record_event(cid, current, "late_add.stop_executed", data)
+                self._late_done.add(done)
+                return dict(out, status="STOP_SOLD" if status == "SOLD" else "STOP_SKIPPED", reason=status,
+                            submitted=bool(result.get("order_success")))
+            self._late_done.add(done)
+            if stop:
+                return dict(out, status="WAIT", reason="STOP_PENDING")
+            if session_of(leg["at"]) == today or not rail_add.late_stopped(price, leg["price"]):
+                return dict(out, status="WAIT", reason="ABOVE_STOP")  # never judged on the fill session
+            stop = dict(session=today, close=price, leg_price=leg["price"])
+            self.store.update_data(cid, late_stop=stop)
+            self.store.record_event(cid, current, "late_add.stop_signalled", stop)
+            emit_event("micro_split.late_add_stop_signalled", **event, attributes=dict(stop, campaign_id=cid))
+            return dict(out, status="STOP_SIGNALLED")
+        if trigger:  # one trigger per row: bought in the next session's close phase or dropped
+            self._late_done.add(done)
+            if trigger["session"] != previous or done in self._late_executed:
+                return dict(out, status="WAIT", reason="PENDING" if trigger["session"] == today else "TRIGGER_USED")
+            self._late_executed.add(done)
+            execution = self._late_execute(db, campaign, block, trigger, price, today, current)
+            return dict(out, status=execution["status"], execution=execution,
+                        submitted=execution.pop("submitted", False))
+        if session_of(block["legs"][0]["at"]) == today:
+            self._late_done.add(done)
+            return dict(out, status="WAIT", reason="ENTRY_SESSION")
+        label = self.providers["previous_regime"](previous)
+        if label is None:  # unknown is not bull: no trigger; retried next tick inside the window
+            return dict(out, status="WAIT", reason="REGIME_UNKNOWN", previous_session=previous)
+        self._late_done.add(done)
+        first = block["legs"][0]["price"]
+        need = rail_add.late_level(first)
+        if Decimal(str(price)) < need:
+            return dict(out, status="WAIT", reason="BELOW_LEVEL", level=float(need))
+        if label not in rail_add.LATE_BULL_PREVIOUS:  # stays eligible for the first bull session above the level
+            return dict(out, status="WAIT", reason="PREVIOUS_SESSION_NOT_BULL", label=label)
+        trigger = dict(session=today, close=price, level=str(need), first_price=str(first),
+                       previous_session=previous, previous_label=label)
+        self.store.update_data(cid, late_trigger=trigger)
+        self.store.record_event(cid, current, "late_add.triggered", trigger)
+        emit_event("micro_split.late_add_triggered", **event, attributes=dict(trigger, campaign_id=cid))
+        return dict(out, status="TRIGGERED")
+
+    def _late_execute(self, db, campaign, block, trigger, price, today, now):
+        """Hand yesterday's late-add trigger to the LIVE executor (which sizes it under the row lock)."""
+        cid = campaign["campaign_id"]
+        data = dict(trigger, execute_session=today, price=price, slot_allocation=block["allocation"])
+        blocked = self._sell_day_block(db, campaign["symbol"], today, now)
+        if blocked:
+            self.store.record_event(cid, now, "late_add.dropped", dict(data, reason=blocked))
+            return {"status": "DROPPED", "reason": blocked}
+        gain = (Decimal(str(trigger["close"])) / Decimal(trigger["first_price"]) - 1) * 100
+        meta = dict(rail=rail_add.LATE, session=today, trigger_session=trigger["session"],
+                    trigger_price=float(trigger["level"]), trigger_close=trigger["close"],
+                    gain_pct=float(gain.quantize(Decimal("0.01"))), previous_label=trigger["previous_label"])
+        live = self.providers["live_add"](campaign, dict(price=price, bar_end=rail_add.late_key(trigger["session"]),
+                                                         add_plan=meta), now)
+        result = {k: live.get(k) for k in ("status", "allocation", "cash")}
+        self.store.record_event(cid, now, "late_add.executed", dict(data, live=result))
+        return dict(result, submitted=bool((live.get("broker") or {}).get("success")))
 
     def _rail_execute(self, db, campaign, block, pending, price, today, now):
         """Hand the pending rail step to the LIVE executor (which re-sizes it under the row lock)."""

@@ -59,6 +59,34 @@ def live_add_provider(market):
     return live_add
 
 
+def late_stop_provider(market):
+    """The sale of a stopped late-add leg runs in tools/run_micro_split_add.py, like the add that bought it."""
+    import subprocess  # nosec B404 - fixed argv below, no shell
+
+    if market not in ("KR", "US"):
+        raise KeyError(market)
+    argv = "us" if market == "US" else "kr"  # a constant picked by comparison: no caller data reaches the child argv
+    command = [sys.executable, str(ROOT / "tools/run_micro_split_add.py"), "--market", argv]
+
+    def late_stop(campaign, session, price, now):
+        payload = json.dumps({"late_stop": True, "campaign": campaign, "session": str(session), "price": price,
+                              "now": now}, default=str)
+        try:
+            done = subprocess.run(  # nosec B603  # nosemgrep - static interpreter/script argv, data via stdin
+                command, input=payload, capture_output=True, text=True, timeout=180, cwd=str(ROOT), check=False)
+            lines = [line for line in done.stdout.splitlines() if line.startswith("{")]
+            result = json.loads(lines[-1]) if lines else {"status": "ERROR", "error": done.stderr[-300:]}
+        except Exception as error:  # noqa: BLE001 - one failed sale never stops the loop
+            result = {"status": "ERROR", "error": f"{type(error).__name__}: {str(error)[:160]}"}
+        if result.get("status") == "ERROR" or (result.get("status") == "SOLD" and not result.get("order_success")):
+            from prism_core.ops_alert import alert_order_errors
+            alert_order_errors("일부 매도", market,
+                               [(campaign.get("symbol", "?"), result.get("order_status") or result.get("error"))],
+                               f"journalctl -u prism-b3-ae-shadow@{argv}")
+        return result
+    return late_stop
+
+
 def weight_cap_provider(market):
     """The session's weight cap pass runs in tools/run_weight_cap.py (own market path isolation, like an add)."""
     import subprocess  # nosec B404 - fixed argv below, no shell
@@ -111,6 +139,7 @@ def main():
                     providers = kr_providers() if market == "KR" else us_providers()
                     providers["live_add"] = live_add_provider(market)
                     providers["weight_cap"] = weight_cap_provider(market)
+                    providers["late_stop"] = late_stop_provider(market)
                     worker = B3AeWorker(market, store=B3AeShadowStore(path),
                                         holdings_db=os.getenv("STOCK_TRACKING_DB") or ROOT / "stock_tracking_db.sqlite",
                                         providers=providers)

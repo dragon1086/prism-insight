@@ -243,7 +243,11 @@ ClickHouse process (mode `0644`).
   `allocation_sold` and `slot_allocation` (slot weight at cost, sold and left), `entry_price`,
   `sell_price`, `profit_rate` of the sold part, `shares` decided and `ordered_shares` sent to the
   broker, `broker_success`. The position's later `exit.executed` carries the return of the whole
-  position, sold parts included. No broker fill confirmation yet: absent means unconfirmed.)
+  position, sold parts included. No broker fill confirmation yet: absent means unconfirmed.
+  `reason` is `WEIGHT_CAP_TRIM`, or `LATE_ADD_STOP` when a late add's own stop sold that add alone; the
+  late add itself is a `micro_split.add_executed` with `rail=LATE_ADD` and `above_slot` (slot weight bought
+  on top of the row's allocation), after `micro_split.late_add_triggered`, and its stop is signalled by
+  `micro_split.late_add_stop_signalled` one session before the sale.)
 - `exit.fill_reconciled` (post-close broker confirmation of each sell; see "Broker sell-fill confirmation")
 - `pyramid.gate_evaluated`, `pyramid.row_opened`, `entry.slot_blocked` (KR) — #288 pyramid
   rows, see "Pyramid rows" under Trace linkage

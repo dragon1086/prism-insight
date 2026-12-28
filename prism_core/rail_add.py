@@ -16,7 +16,11 @@ session D-1 is in LATE_BULL_PREVIOUS (a close above the level on a non-bull sess
 the leg is bought in the close phase of the next session: min(LATE_STEP, room to LATE_ROW_MAX slots, free
 slots of the account), dropped below MIN_STEP. The leg has its own stop: from the session after its fill,
 a close at or below its fill x (1 - LATE_STOP) sells that leg alone in the next session's close phase;
-otherwise it leaves with the row.
+otherwise it leaves with the row. While the leg is held it counts as part of the row's size: the rail and the
+AI add plans fill the row to one slot together with it (``slot_ceiling``). The leg sits on top of the slot: it is recorded with plan allocation 0 and
+``extra_allocation`` (prism_core.micro_split_live.leg_weight), so the row's allocation stays what the AI
+add plans and the rail size against. Its stop is a partial sale (prism_core.partial_sale) of the leg's
+share of the row's shares.
 """
 from __future__ import annotations
 
@@ -40,6 +44,7 @@ LATE_STEP = Decimal("0.30")
 LATE_ROW_MAX = Decimal("1.5")
 LATE_STOP = Decimal("0.05")
 LATE_BULL_PREVIOUS = frozenset({"strong_bull", "parabolic", "moderate_bull"})
+LATE_STOP_REASON = "LATE_ADD_STOP"
 
 
 def markets():
@@ -68,10 +73,10 @@ def key(trigger_session, step):
 def target(block):
     """Allocation after the next rail step, or None when the step is below MIN_STEP."""
     from prism_core.add_plan import GRID
-    allocation = Decimal(str(block["allocation"]))
+    allocation, above = Decimal(str(block["allocation"])), late_above(block)
     rails = [leg for leg in block["legs"] if leg.get("rail") == RAIL]
-    previous = Decimal(str(rails[-1]["allocation"])) if rails else allocation
-    step = min(MAX_STEP, previous, SLOT - allocation)
+    previous = Decimal(str(rails[-1]["allocation"])) if rails else allocation + above
+    step = min(MAX_STEP, previous, SLOT - allocation - above)  # a held late leg is part of the row's size
     goal = ((allocation + step) / GRID).to_integral_value(rounding=ROUND_DOWN) * GRID
     return goal if goal - allocation >= MIN_STEP else None
 
@@ -107,3 +112,49 @@ def late_stopped(close, leg_price):
     """The late leg's own stop, judged on closes after its fill session."""
     return Decimal(str(close)) <= Decimal(str(leg_price)) * (1 - LATE_STOP)
 
+
+
+def late_key(trigger_session):
+    """Leg ``bar_end`` (idempotency key) of the row's late add triggered in ``trigger_session``."""
+    return f"late-add:{trigger_session}"
+
+
+def late_leg(block):
+    """The row's late-add leg, or None."""
+    return next((leg for leg in block["legs"] if leg.get("rail") == LATE), None)
+
+
+def late_leg_sold(block):
+    """Whether the late leg's own stop already sold it."""
+    return any(sale.get("reason") == LATE_STOP_REASON for sale in block.get("sold") or [])
+
+
+def late_above(block):
+    """Slot weight of the row's late leg while it is held (0 without one, or once its stop sold it)."""
+    leg = late_leg(block)
+    return Decimal(str(leg["extra_allocation"])) if leg is not None and not late_leg_sold(block) else Decimal(0)
+
+
+def slot_ceiling(block):
+    """Highest allocation the in-slot adds may reach: one slot together with a held late leg, on the 5%p grid."""
+    from prism_core.add_plan import GRID
+    return ((SLOT - late_above(block)) / GRID).to_integral_value(rounding=ROUND_DOWN) * GRID
+
+
+def late_leg_fraction(block):
+    """Share of the row's shares the late leg's stop sells, or None without a late leg left to sell.
+
+    The leg's shares over all the row bought, taken from what the row holds now (prism_core.partial_sale):
+    exactly the leg's shares, or its remaining part when the weight cap trimmed the row since.
+    """
+    from prism_core.loop_row_split import leg_quantity
+    from prism_core.partial_sale import MAX_FRACTION
+
+    leg = late_leg(block)
+    if leg is None or late_leg_sold(block):
+        return None
+    shares, bought = leg_quantity(block, leg), sum(leg_quantity(block, each) for each in block["legs"])
+    if shares <= 0:  # the leg's order bought nothing: no shares to sell
+        return None
+    # + 0.01 share: rounded down, the sale is the leg's whole shares whatever the division rounds to
+    return min((Decimal(shares) + Decimal("0.01")) / Decimal(bought), MAX_FRACTION)

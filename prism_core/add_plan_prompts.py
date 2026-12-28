@@ -168,7 +168,9 @@ def review_block(block, *, market, language, valid_for, stop_loss=None, pulse=No
     legs = block["legs"]
     from prism_core.micro_split_live import average_entry  # what is held now (a part may have been sold)
     average = average_entry(block)
-    history = ", ".join(f"{leg['kind']} {round(float(leg['allocation']) * 100)}% @ "
+    # a late add (prism_core.rail_add) shows what it bought above the slot instead of its plan allocation 0
+    size = lambda leg: float(leg["allocation"]) or float(leg.get("extra_allocation") or 0)  # noqa: E731
+    history = ", ".join(f"{leg['kind']} {round(size(leg) * 100)}% @ "
                         f"{_money(leg['price'], market, lang)}" + (f" ({leg['scenario_id']})" if leg.get("scenario_id")
                                                                    else "") for leg in legs)
     stop = _money(stop_loss, market, lang) if stop_loss else ("미확인" if lang == "ko" else "unknown")

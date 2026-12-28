@@ -423,6 +423,11 @@ def legs(item: Item) -> list[dict]:
     return list(block.get("legs") or []) if block else []
 
 
+def _add_weight(leg) -> float:
+    """Slot weight an add leg bought; a late add sits above the slot (``extra_allocation``)."""
+    return float(leg.get("allocation") or 0) + float(leg.get("extra_allocation") or 0)
+
+
 def _leg_return(item: Item, leg) -> float | None:
     price = _f(leg.get("price"))
     return (item.trade.last / price - 1) * 100 if price and item.trade.last else None
@@ -512,9 +517,9 @@ def section_adds(datas, window, events, book) -> str:
         add_items = [(i, leg) for i in touched(data, window) for leg in legs(i)
                      if leg.get("kind") == "ADD" and window.has(_day(leg.get("at")))]
         if add_items:
-            total = sum(float(leg.get("allocation") or 0) * (_leg_return(i, leg) or 0) / BOOK_SLOTS
+            total = sum(_add_weight(leg) * (_leg_return(i, leg) or 0) / BOOK_SLOTS
                         for i, leg in add_items)
-            acc_total = sum(float(leg.get("allocation") or 0) * (_leg_return(i, leg) or 0) / BOOK_SLOTS
+            acc_total = sum(_add_weight(leg) * (_leg_return(i, leg) or 0) / BOOK_SLOTS
                             for i, leg in add_items if leg.get("rail") == "ACCELERATION")
             names = {i.trade.ticker for i, _ in add_items}
             losers = [i for i in {id(i): i for i, _ in add_items}.values() if i.trade.ret < 0]

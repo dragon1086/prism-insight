@@ -191,6 +191,10 @@ python examples/messaging/gcp_pubsub_subscriber_example.py
   `ticker_rows`슬롯을 넘지 않도록 줄여서,
   `signal_id`당 한 번(주문 전에 `runtime/subscriber_add_signals.jsonl`에 기록), 정규장에서만, 지정가·예산 엄수로
   매수합니다. 끄려면 `.env`에 `SUBSCRIBER_FOLLOW_ADDS=false`.
+- `above_slot: true`가 붙은 ADD는 1슬롯을 채운 뒤 그 위에 더 사는 증액입니다(`allocation_after`가 1을 넘을 수
+  있고 최대 1.5). 이 ADD는 `매수금액 = 본인 1슬롯 금액 × delta_fraction` 그대로 사십시오. 보유 평가액과 목표의
+  차이로 계산하면 이미 오른 가격으로 평가되어 실제보다 훨씬 적게 사게 됩니다. 이 표시를 모르는 구독자는
+  `allocation_after`가 1을 넘는 ADD를 건너뛰면 됩니다(예제 구독자의 이전 동작).
 - 손절가 변경(주도주 손절가를 매수가로 옮김, AI 손절가 상향)은 시그널로 보내지 않습니다. 손절은 PRISM이 SELL
   시그널로 알려 주므로 구독자는 SELL만 따르면 됩니다.
 
@@ -224,6 +228,9 @@ python examples/messaging/gcp_pubsub_subscriber_example.py
   팔지 않습니다.
 - `signal_id`는 일부 매도마다 고유합니다. 재시작·재전달로 같은 TRIM을 두 번 팔지 않도록 처리 여부를 기록하십시오.
 - `sell_fraction`이 없거나 0~1 밖이면 주문하지 마십시오. TRIM은 전량 매도를 뜻하지 않습니다.
+- `add_signal_id`가 있는 TRIM(`reason`이 `LATE_ADD_STOP`)은 그 `signal_id`의 ADD(`above_slot`)로 산 몫만 다시
+  파는 것입니다. **그 ADD를 따라 사지 않았다면 이 TRIM도 따르지 마십시오.** 사지 않은 몫을 팔게 됩니다. 예제
+  구독자는 ADD 처리 기록에서 그 ADD를 실제로 주문했을 때만 매도합니다.
 - 예제 구독자의 규칙: `signal_id`당 한 번(주문 전에 `runtime/subscriber_add_signals.jsonl`에 기록), 정규장에서만
   매도하며, 장외에 받은 TRIM은 예약하지 않고 건너뜁니다.
 

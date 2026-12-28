@@ -5,8 +5,8 @@ A rebound pilot buys only ``position_fraction`` (0.5) of a slot and an owned
 adaptive campaign deploys its confirmed strategy allocation (0.30-1.0), so
 their returns must count by that fraction instead of as a full slot.
 Unknown or malformed metadata keeps the legacy full-slot weight. A leader first buy
-(prism_core.leader_first_buy) bought ``extra_allocation`` on top of its micro-split allocation,
-so that row can weigh more than one slot. A part sold while the row stays open
+(prism_core.leader_first_buy) bought ``extra_allocation`` on top of its micro-split allocation, and so
+did a late add (prism_core.rail_add) on a leg of its own, so such a row can weigh more than one slot. A part sold while the row stays open
 (prism_core.partial_sale, the block's ``sold`` list) no longer occupies the slot; once the row is closed
 (``sold_in_profit_rate``) the trade weighs everything it bought again, with the sold parts in its profit_rate.
 """
@@ -31,9 +31,10 @@ def _fraction(value: Any) -> float | None:
 
 
 def _leader_extra(block: dict) -> float:
+    """Slot weight bought on top of the allocation, over all legs (unknown or malformed counts as none)."""
     try:
-        extra = float(block["legs"][0]["extra_allocation"])
-    except (KeyError, IndexError, TypeError, ValueError):
+        extra = sum(float(leg.get("extra_allocation") or 0) for leg in block["legs"])
+    except (KeyError, AttributeError, TypeError, ValueError):
         return 0.0
     return extra if math.isfinite(extra) and extra > 0 else 0.0
 
