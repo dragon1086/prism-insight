@@ -63,7 +63,9 @@ def weight_cap_provider(market):
     """The session's weight cap pass runs in tools/run_weight_cap.py (own market path isolation, like an add)."""
     import subprocess  # nosec B404 - fixed argv below, no shell
 
-    argv = {"KR": "kr", "US": "us"}[market]  # only two fixed values reach the child argv
+    if market not in ("KR", "US"):
+        raise KeyError(market)
+    argv = "us" if market == "US" else "kr"  # a constant picked by comparison: no caller data reaches the child argv
     command = [sys.executable, str(ROOT / "tools/run_weight_cap.py"), "--market", argv]
 
     def weight_cap(session, now):
