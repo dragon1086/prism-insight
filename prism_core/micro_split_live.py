@@ -528,21 +528,30 @@ def leg_extra(leg):
 
 
 def leg_weight(leg):
-    """Slot weight the leg bought: its plan allocation plus the leader first-buy extra."""
-    return _dec(leg["allocation"]) + leg_extra(leg)
+    """Slot weight the leg bought: its plan allocation plus what it bought on top of the slot (a leader first
+    buy on the first leg; a late add of prism_core.rail_add, whose plan allocation is 0)."""
+    return _dec(Decimal(str(leg["allocation"])) + leg_extra(leg))
+
+
+def extra_weight(block):
+    """Slot weight the row bought on top of its plan allocation, over all legs."""
+    return sum((leg_extra(leg) for leg in block["legs"]), Decimal(0))
 
 
 def leader_extra_shares(block):
-    """Whole shares a leader first buy ordered on top of the plan allocation (0 without one), sized like
-    prism_core.loop_row_split.row_ledger_quantity sizes the leg."""
+    """Whole shares ordered on top of the plan allocation (a leader first buy, a late add; 0 without one),
+    sized like prism_core.loop_row_split.row_ledger_quantity sizes the leg."""
     from prism_core.order_budget import whole_share_quantity
 
-    first = block["legs"][0]
-    if not leg_extra(first):
-        return 0
-    price = float(first.get("order_price") or first["price"])
-    return (whole_share_quantity(scaled_cash(block["unit_amount"], leg_weight(first), block["market"]), price)
-            - whole_share_quantity(scaled_cash(block["unit_amount"], first["allocation"], block["market"]), price))
+    total = 0
+    for leg in block["legs"]:
+        if not leg_extra(leg):
+            continue
+        price = float(leg.get("order_price") or leg["price"])
+        total += whole_share_quantity(scaled_cash(block["unit_amount"], leg_weight(leg), block["market"]), price)
+        if Decimal(str(leg["allocation"])) > 0:
+            total -= whole_share_quantity(scaled_cash(block["unit_amount"], leg["allocation"], block["market"]), price)
+    return total
 
 
 def weighted_entry(legs):
@@ -597,21 +606,23 @@ def position_profit_rate(profit_rate, scenario):
         return profit_rate
 
 
-def apply_add(scenario, *, delta, price, at, bar_end, intent_id=None, extra=None):
+def apply_add(scenario, *, delta, price, at, bar_end, intent_id=None, extra=None, above_slot=False):
     """Return (new_scenario, new_buy_price) after an in-slot add; never above one slot.
 
-    ``extra`` (scenario id, lens, plan hash, session) is recorded on the add leg.
+    ``extra`` (scenario id, lens, plan hash, session) is recorded on the add leg. ``above_slot`` (the late
+    add of prism_core.rail_add) records the leg on top of the slot instead: the row's allocation stays.
     """
     updated = deepcopy(scenario)
     block = record(updated)
     if block is None:
         raise ValueError("not a micro-split holding")
-    target = _dec(block["allocation"]) + _dec(delta)
+    target = _dec(block["allocation"]) + (0 if above_slot else _dec(delta))
     if target > 1:
         raise ValueError("add would exceed one slot")
     if any(leg.get("bar_end") == bar_end for leg in block["legs"]):
         raise ValueError("bar already used for an add")
-    block["legs"].append(dict(extra or {}, kind="ADD", allocation=str(_dec(delta)), price=str(_dec(price)), at=at,
+    size = dict(allocation="0", extra_allocation=str(_dec(delta))) if above_slot else dict(allocation=str(_dec(delta)))
+    block["legs"].append(dict(extra or {}, kind="ADD", **size, price=str(_dec(price)), at=at,
                               bar_end=bar_end, intent_id=intent_id))
     block["allocation"] = str(target)
     weight, units = held(block)  # after a partial sale the average is that of what is still held
@@ -624,7 +635,7 @@ def display(scenario):
     if block is None:
         return None
     extra = float(leg_extra(block["legs"][0]))  # a leader first buy shows what it really holds
-    current = round((float(block["allocation"]) + extra) * 100)
+    current = round((float(block["allocation"]) + float(extra_weight(block))) * 100)  # with a late add on top
     first = round((float(block["legs"][0]["allocation"]) + extra) * 100)
     sold = block.get("sold") or []
     if sold and block.get(FOLDED):  # a closed row weighs everything it bought
@@ -902,7 +913,7 @@ def apply_review(agent, *, market, row_id, ticker, decision, now=None, logger=No
             valid_for = (block.get("add_plan") or {}).get("valid_for") or valid_for
         plan, issues = add_plan.validate_plan(
             raw, market=market, source="SELL_DECISION" if selling else "REVIEW", created_at=now,
-            valid_for=valid_for, allocation=block["allocation"], last_step=block["legs"][-1]["allocation"])
+            valid_for=valid_for, allocation=block["allocation"], last_step=add_plan.previous_step(block["legs"]))
         add_plan.store(block, plan, issues, raw=raw, source="REVIEW", created_at=now)
         agent.cursor.execute(_UPDATE_SQL[market], (json.dumps(scenario, ensure_ascii=False), row_id))
         agent.conn.commit()
@@ -1063,6 +1074,11 @@ def add_message(*, market, company_name, ticker, before, after, price, average, 
             gain = scenario.get("gain_pct")
             facts = f"최초 매수가 대비 +{gain:.1f}% 마감, " if gain is not None else ""
             why += f"근거: 직전 거래일 {facts}그 전날 강세장 → 상승 단계 추가 매수 {scenario.get('rail_step')}단계\n"
+        if scenario.get("rail") == "LATE_ADD":
+            gain = scenario.get("gain_pct")
+            facts = f"최초 매수가 대비 +{gain:.1f}% 마감, " if gain is not None else ""
+            why += (f"근거: 직전 거래일 {facts}그 전날 강세장 → 크게 오른 종목 추가 매수(1슬롯을 넘는 몫)\n"
+                    "이 몫은 매수가보다 5% 내려 마감하면 다음 거래일에 이 몫만 매도합니다.\n")
     stop = f"손절가: {money(float(stop_loss))} (손절 시 전량 매도)\n" if stop_loss else ""
     return (f"📈 추가 매수(비중 확대): {company_name}({ticker})\n"
             f"비중: {old}% → {new}% (1슬롯 기준)\n추가 매수가: {money(price)}\n"
@@ -1149,7 +1165,11 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
     rail = isinstance(meta, dict) and meta.get("rail") == rail_add.RAIL
     if rail and not rail_add.enabled(market):
         return {"status": "RAIL_OFF"}
-    if not rail and (not isinstance(meta, dict) or not meta.get("plan_hash") or not meta.get("scenario_id")):
+    # The late add (prism_core/rail_add.py) is bought on top of the slot, sized here like the rail.
+    late = isinstance(meta, dict) and meta.get("rail") == rail_add.LATE
+    if late and not rail_add.late_enabled(market):
+        return {"status": "LATE_OFF"}
+    if not (rail or late) and (not isinstance(meta, dict) or not meta.get("plan_hash") or not meta.get("scenario_id")):
         return {"status": "NOT_A_PLAN_ADD"}  # the fixed ladder never orders LIVE
     row_id = int(str(campaign["position_id"]).rsplit(":", 1)[1])
     account = next(a for a in agent.account_configs if a.get("account_key") == campaign["account_key"])
@@ -1168,7 +1188,17 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
             agent.conn.rollback()
             return {"status": "NOT_MICRO_SPLIT"}
         from prism_core.add_plan import plan_for_session
-        if rail:
+        if late:
+            # shortcut: slots are counted unscaled (US rows carry no account-slot stamp), rescale before a KR use
+            free = getattr(agent, "max_slots", 10) - used_slots(r[0] for r in agent.cursor.execute(
+                _ACCOUNT_SCENARIOS_SQL[market], (campaign["account_key"],)).fetchall())
+            step = (rail_add.late_step(sum(leg_weight(leg) for leg in block["legs"]), free)
+                    if rail_add.eligible(block) and rail_add.late_leg(block) is None else None)
+            if step is None:  # a pyramid row, a second late add, or no room in the row or the account
+                agent.conn.rollback()
+                return {"status": "LATE_NO_STEP"}
+            target = _dec(block["allocation"]) + step
+        elif rail:
             target = rail_add.target(block) if rail_add.eligible(block) else None
             if target is None:  # a pyramid row, or no room for a step after another add
                 agent.conn.rollback()
@@ -1177,10 +1207,14 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
             agent.conn.rollback()
             return {"status": "PLAN_CHANGED"}
         else:
-            target = _dec(decision["target_allocation"])
+            # with a held late leg the row is full at one slot together with it (prism_core.rail_add)
+            target = min(_dec(decision["target_allocation"]), rail_add.slot_ceiling(block))
+            if target - _dec(block["allocation"]) < rail_add.MIN_STEP:
+                agent.conn.rollback()
+                return {"status": "LATE_LEG_ROOM"}
         before = float(block["allocation"])
         delta = target - _dec(block["allocation"])
-        if market in money_slot_markets():  # rows may exceed MAX_SLOTS, so the add itself keeps weight <= MAX_SLOTS
+        if not late and market in money_slot_markets():  # rows may exceed MAX_SLOTS, so the add itself keeps weight <= MAX_SLOTS
             from prism_core.account_slots import row_scale
             hard_max = getattr(agent, "max_slots", 10)
             money = hard_max if getattr(agent, "account_slots", None) else None  # KR with KR_ACCOUNT_SLOTS on
@@ -1191,11 +1225,11 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
                 agent.conn.rollback()
                 return {"status": "MONEY_SLOT_CAP", "used_slots": round(used, 4), "delta": float(delta)}
         price = float(_dec(decision["price"]))
-        if rail:  # the leg tag counts the row's rail steps (prism_core.rail_add.target)
+        if rail or late:  # the leg tag counts the row's rail steps (prism_core.rail_add.target)
             # No ``session`` key: the AI plan's one-add-per-session count (add_plan.evaluate_plan) skips rail legs.
             extra = {k: meta.get(k) for k in ("rail", "rail_step", "trigger_session", "trigger_price", "trigger_close",
-                                              "previous_label")}
-            extra.update(source="rail_add", execute_session=meta.get("session"))
+                                          "previous_label") if k in meta or not late}
+            extra.update(source="late_add" if late else "rail_add", execute_session=meta.get("session"))
         else:
             extra = {k: meta.get(k) for k in ("scenario_id", "scenario_type", "lens", "plan_hash", "session",
                                               "trigger_price")}
@@ -1203,7 +1237,7 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
             if meta.get("rail"):  # second add of an ACCELERATION session (reason code on the leg)
                 extra.update(rail=meta["rail"], acceleration=meta.get("acceleration"))
         updated, average = apply_add(scenario, delta=delta, price=price, at=now, bar_end=decision["bar_end"],
-                                     extra=extra)
+                                     extra=extra, above_slot=late)
         agent.cursor.execute(_UPDATE_SQL[market], (json.dumps(updated, ensure_ascii=False), row_id))
         agent.conn.commit()
     except Exception:
@@ -1213,19 +1247,21 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
     # A leader first buy holds this much on top of the plan allocation: the published ticker totals, the
     # one-share floor and the message count it. The add itself is sized on the plan basis (the delta, or the
     # fill to the plan allocation without the extra shares), so it is the same order as on any other row.
-    extra = leg_extra(block["legs"][0])
+    # A late add is such a part too: ``lifted`` is what this add bought above the slot (0 for any other add).
+    extra = extra_weight(block)
+    lifted = float(extra_weight(updated[SCENARIO_KEY]) - extra)
     # A part sold since (prism_core.partial_sale) is not held: the ticker totals leave it out, so neither the
     # fill to the ticker allocation here nor a subscriber's buys it back.
     held_extra = float(extra - sold_weight(block))
     ticker_fields = ticker_signal_fields(agent, market=market, symbol=campaign["symbol"],
                                          account_key=campaign["account_key"], row_id=row_id,
-                                         before=before + held_extra, after=after + held_extra)
+                                         before=before + held_extra, after=after + held_extra + lifted)
     service = (ExecutionService.domestic if market == "KR" else ExecutionService.us)
     async with service(account_name=account["name"], db_path=agent.db_path) as trading:
         # Fill to the ticker allocation when the broker holding is known; otherwise the delta, as before.
         held = await broker_held_quantity(trading, campaign["symbol"])
         plan_held = held - leader_extra_shares(block) if held else 0
-        if plan_held > 0 and "ticker_allocation_after" in ticker_fields:
+        if not late and plan_held > 0 and "ticker_allocation_after" in ticker_fields:
             cash, cash_basis = fill_to_target_cash(
                 block["unit_amount"], _dec(str(ticker_fields["ticker_allocation_after"])) - extra,
                 plan_held, price, market), "fill_to_target"
@@ -1259,7 +1295,7 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
     if announce:
         agent.message_queue.append(add_message(
             market=market, company_name=row.get("company_name") or campaign["symbol"], ticker=campaign["symbol"],
-            before=before + float(extra), after=after + float(extra), price=price, average=average,
+            before=before + float(extra), after=after + float(extra) + lifted, price=price, average=average,
             order_status=add_order_status(result, market),
             scenario=meta, stop_loss=row.get("stop_loss")))
         agent._msg_types.append("analysis")
@@ -1268,10 +1304,12 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
         # Subscribers mirror the strategy ledger (sim = broadcast), so the ADD is published once the
         # leg is recorded, whatever the broker did (trade_success says what our own order did).
         try:
-            fields = add_signal_fields(market=market, campaign=campaign, meta=meta, before=before, after=after,
-                                       price=price, stop_loss=row.get("stop_loss"), result=result,
+            fields = add_signal_fields(market=market, campaign=campaign, meta=meta, before=before,
+                                       after=after + lifted, price=price, stop_loss=row.get("stop_loss"), result=result,
                                        signal_id=intent.source_decision_id)
             fields.update(ticker_fields)
+            if late:  # bought on top of the slot: a subscriber buys the delta itself, not a fill to one slot
+                fields["above_slot"] = True
         except (KeyError, TypeError, ValueError) as error:
             import logging
             logging.getLogger(__name__).warning("[MICRO_SPLIT][%s] add signal skipped: %s", market, error)
@@ -1289,7 +1327,7 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
                            "lens": meta.get("lens"), "plan_hash": meta.get("plan_hash"),
                            "rail": meta.get("rail"), "acceleration": meta.get("acceleration"),
                            "rail_step": meta.get("rail_step"), "trigger_session": meta.get("trigger_session"),
-                           "allocation_before": before,
+                           "above_slot": lifted, "allocation_before": before,
                            "allocation_after": after, "add_price": price, "average_entry": average,
                            "order_cash": cash, "cash_basis": cash_basis,
                            "broker_held_before": held, "intent_id": intent.id, "broker_success": bool(result.get("success")),

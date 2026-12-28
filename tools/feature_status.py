@@ -472,6 +472,8 @@ FEATURES = [
      _decide_first_buy_pause("LONG_BEAR_FIRST_BUY_HALF_MARKETS", "US")),
     ("weight_cap", "한 종목 비중 상한: 넘은 만큼만 일부 매도 (US, 전략 원장 기준)",
      _decide_first_buy_pause("WEIGHT_CAP_MARKETS", "")),
+    ("late_add", "크게 오른 종목 늦은 증액: 강세장에서 1슬롯 넘게 한 번 더 (US, 그 몫만 따로 손절)",
+     _decide_first_buy_pause("MICRO_SPLIT_LATE_ADD_MARKETS", "")),
     ("reentry_nh52", "손절 종목 52주 신고가 재진입 (KR, 강세 다음 날만)",
      _decide_reentry_switch("REENTRY_V3_NH52_LIVE_MARKETS", "KR")),
     ("reentry_nh52_add", "손절 종목 52주 신고가 재진입 추가 (US, 20일선 회복과 함께, 강세 다음 날만)",

@@ -1,6 +1,6 @@
 """Selling part of a holding row while the row stays open (strategy ledger, KR/US shared).
 
-Not wired: no rule calls ``execute`` yet (prism_core.weight_cap).
+Called by the weight cap (prism_core.weight_cap) and by the late add's own stop (prism_core.rail_add).
 
 The strategy ledger decides and records the sale; broker accounts only mirror it with orders. The row's
 micro_split block keeps what was bought and lists what was sold since in ``sold``
@@ -194,12 +194,14 @@ async def publish_signal(*, ticker, company_name, price, fields):
             logging.getLogger(__name__).warning("[PARTIAL_SALE] signal via %s failed (non-critical): %s", name, error)
 
 
-async def execute(agent, *, market, row_id, fraction, price, session, now, reason, why=None, chat_id=None):
+async def execute(agent, *, market, row_id, fraction, price, session, now, reason, why=None, chat_id=None,
+                  signal_extra=None):
     """Sell ``fraction`` of one open row: strategy ledger -> market order on the row's account -> message/event.
 
     The ledger sale is recorded first and stands whatever the broker does, like an add. The order sells the
     recorded whole shares (the trader clamps to the account's holding) and is sent in the regular session
-    only: a closed US market would queue it for a later open at another price.
+    only: a closed US market would queue it for a later open at another price. ``signal_extra`` is added to
+    the TRIM payload (e.g. the ADD a late-leg stop sells, so a subscriber that did not buy it holds on).
     """
     from observability.events import emit_event
     from prism_core.execution_service import ExecutionService, OrderOutcomeUnknown
@@ -257,9 +259,9 @@ async def execute(agent, *, market, row_id, fraction, price, session, now, reaso
         if chat_id:
             await agent.send_telegram_message(chat_id, await_broadcast=True)
         # Subscribers mirror the strategy ledger, so the TRIM is published whatever our own order did.
-        await publish_signal(ticker=ticker, company_name=company, price=float(sale["price"]), fields=signal_fields(
+        await publish_signal(ticker=ticker, company_name=company, price=float(sale["price"]), fields=dict(signal_fields(
             market=market, position_id=position_id, sale=sale, result=result, signal_id=signal_id,
-            sell_fraction=sale["shares"] / (left + sale["shares"])))
+            sell_fraction=sale["shares"] / (left + sale["shares"])), **(signal_extra or {})))
     decision = decision_of(scenario)
     entry, sold = float(sale["entry_price"]), float(sale["price"])
     emit_event("exit.partial_executed", service=f"prism-{market.lower()}-partial-sale", market=market,

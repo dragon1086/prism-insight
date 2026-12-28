@@ -429,6 +429,38 @@ def test_trim_sells_the_fraction_once_and_never_everything(sub, tmp_path):
     assert follow(trim)["message"] == "duplicate signal" and len(calls) == 1
 
 
+def test_above_slot_add_buys_the_delta_and_its_trim_needs_that_add(sub, tmp_path):
+    import logging
+    late = _signal(signal_id="late-1", allocation_before=1.0, allocation_after=1.3, delta_fraction=0.3,
+                   limit_price=12000, price=12000)
+    alerts = []
+    assert _follow(sub, late, _Trader(held=100), alerts=alerts)["skipped"] and "out of range" in alerts[0]  # unmarked
+    late["above_slot"] = True
+    assert _follow(sub, dict(late, signal_id="x", allocation_after=1.6, delta_fraction=0.6), _Trader(held=100),
+                   alerts=alerts)["skipped"]                             # never over one and a half slots
+    trader = _Trader(held=100)  # a full slot worth 1,200,000 today: a gap to 130% would buy only 100,000
+    assert _follow(sub, late, trader)["success"] is True
+    assert trader.buys == [{"stock_code": "005930", "buy_amount": 300_000, "limit_price": 12000,
+                            "strict_budget": True}]
+    small = _Trader(held=100, buy_amount=30_000)
+    assert _follow(sub, dict(late, signal_id="late-2"), small, alerts=alerts)["skipped"] and small.buys == []
+    calls = []
+
+    async def sell(ticker, company_name, logger, **kwargs):
+        calls.append(kwargs["sell_fraction"])
+        return {"success": True}
+
+    def trim(**fields):
+        signal = {"type": "TRIM", "market": "KR", "ticker": "005930", "company_name": "삼성전자", "price": 11000,
+                  "sell_fraction": 0.2, **fields}
+        return asyncio.run(sub.follow_trim_signal(signal, logging.getLogger("test-sub"), sell=sell,
+                                                  market_open=lambda market: True))
+
+    assert trim(signal_id="t-none", add_signal_id="never-seen")["skipped"]  # that ADD was not bought here
+    assert trim(signal_id="t-skip", add_signal_id="late-2")["skipped"] and calls == []  # nor the skipped one
+    assert trim(signal_id="t-late", add_signal_id="late-1") == {"success": True} and calls == [0.2]
+
+
 def test_partial_sell_uses_the_exact_fraction_when_sent(sub):
     assert sub.partial_sell_quantity(10, 2, 0.6) == 6       # PRISM sold 6 of 10: we sell 60%, not 1/2
     assert sub.partial_sell_quantity(10, 2, None) == 5      # older signal: denominator

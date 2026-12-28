@@ -31,7 +31,8 @@ signal_id; kill switch SUBSCRIBER_FOLLOW_ADDS=false, ledger SUBSCRIBER_ADD_LEDGE
 runtime/subscriber_add_signals.jsonl; for a pyramid row the target is the ticker total, up to 3
 slots), SELL (sell_fraction when sent, else sell_denominator), TRIM (partial sale of a position that
 stays open: sells floor(our holding x sell_fraction), once per signal_id), EVENT (log only). Unknown
-types are logged and acked without an order.
+types are logged and acked without an order. An ADD with above_slot (bought on top of a full slot) buys
+delta_fraction of one slot as it is, and a TRIM with add_signal_id sells only when that ADD was bought here.
 
 Note:
     In demo mode, if signals arrive during off-market hours,
@@ -523,6 +524,7 @@ def _stale_signal_age(publish_time, now: Optional[datetime] = None) -> Optional[
 
 ADD_LEDGER_ENV = "SUBSCRIBER_ADD_LEDGER"
 _ALLOCATION_TOLERANCE = 0.011  # rounding slack between delta_fraction and after - before
+_ABOVE_SLOT_MAX = 1.5  # an above_slot ADD may lift a row over one slot, never over this
 
 
 def _follow_adds_enabled() -> bool:
@@ -549,6 +551,22 @@ def _add_seen(signal_id: str, path: Optional[Path] = None) -> bool:
     return False
 
 
+def _add_bought(signal_id: str, path: Optional[Path] = None) -> bool:
+    """True when the ADD with this signal id was ordered here (its result line says success, not skipped)."""
+    path = path or _add_ledger_path()
+    if not signal_id or not path.exists():
+        return False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if (isinstance(row, dict) and row.get("signal_id") == signal_id and row.get("phase") == "result"
+                and row.get("success") and not row.get("skipped")):
+            return True
+    return False
+
+
 def _add_record(row: Dict[str, Any], path: Optional[Path] = None) -> None:
     """Append one ledger line durably (fsync) before the order is placed / after it returns."""
     path = path or _add_ledger_path()
@@ -571,12 +589,14 @@ def _add_fields(signal: Dict[str, Any]):
         limit = float(signal.get("limit_price") or signal.get("price"))
     except (TypeError, ValueError):
         return None, "invalid allocation or price fields"
-    if not (0 < delta <= 1 and 0 <= before < after <= 1 + 1e-9 and limit > 0):
+    above = signal.get("above_slot") is True  # bought on top of the slot (PRISM's late add)
+    top = _ABOVE_SLOT_MAX if above else 1.0
+    if not (0 < delta <= 1 and 0 <= before < after <= top + 1e-9 and limit > 0):
         return None, f"allocation out of range (before={before}, after={after}, delta={delta}, price={limit})"
     if abs((after - before) - delta) > _ALLOCATION_TOLERANCE:
         return None, f"inconsistent allocation (after-before={after - before:.4f}, delta={delta:.4f})"
-    return {"signal_id": signal_id, "before": before, "after": min(after, 1.0), "delta": delta,
-            "limit_price": limit}, None
+    return {"signal_id": signal_id, "before": before, "after": min(after, top), "delta": delta,
+            "limit_price": limit, "above_slot": above}, None
 
 
 def _ticker_target(signal: Dict[str, Any], row_after: float):
@@ -692,10 +712,18 @@ async def follow_add_signal(signal: Dict[str, Any], logger: logging.Logger, *, d
             elif held <= 0:
                 result = skip("not held here (an ADD never opens a new position)")
             else:
-                target, rows = _ticker_target(signal, fields["after"])
-                amount, why = plan_add_amount(unit_amount=trading.buy_amount,
-                                              allocation_after=target, held_quantity=held,
-                                              price=fields["limit_price"], market=market, slot_rows=rows)
+                if fields["above_slot"]:
+                    # On top of the slot: the delta itself. The gap to a target would undercount it, because
+                    # the holding is valued at today's price, far above the cost the allocation is counted at.
+                    room = float(trading.buy_amount or 0) * fields["delta"]
+                    amount = int(room) if market != "US" else int(room * 100) / 100
+                    why = None if amount >= fields["limit_price"] else "add below one share"
+                    amount = amount if why is None else 0
+                else:
+                    target, rows = _ticker_target(signal, fields["after"])
+                    amount, why = plan_add_amount(unit_amount=trading.buy_amount,
+                                                  allocation_after=target, held_quantity=held,
+                                                  price=fields["limit_price"], market=market, slot_rows=rows)
                 if not amount:
                     result = skip(why)
                 elif market == "US":
@@ -752,6 +780,9 @@ async def follow_trim_signal(signal: Dict[str, Any], logger: logging.Logger, *, 
 
     if not signal_id or fraction is None:
         return skip("missing signal_id or sell_fraction")
+    # A TRIM that sells one ADD's shares (PRISM's late add stopped out) is ours only if we bought that ADD.
+    if signal.get("add_signal_id") and not _add_bought(str(signal["add_signal_id"]), ledger_path):
+        return skip("the ADD this TRIM sells was not bought here")
     if _add_seen(signal_id, ledger_path):
         logger.info(f"[TRIM_DUPLICATE] {market} {company_name}({ticker}) signal {signal_id} already handled")
         return {"success": True, "skipped": True, "message": "duplicate signal"}

@@ -405,6 +405,12 @@ def plan_for_session(block, session_date):
 
 # ---------------------------------------------------------------- evaluation
 
+def previous_step(legs):
+    """Plan allocation of the latest in-slot leg: the next step may not be larger. A late add
+    (prism_core.rail_add) sits above the slot with plan allocation 0 and is not a step of the plan."""
+    return next(step for step in (Decimal(str(leg["allocation"])) for leg in reversed(legs)) if step > 0)
+
+
 def weighted_entry(legs):
     total = sum((Decimal(str(leg["allocation"])) for leg in legs), Decimal(0))
     units = sum((Decimal(str(leg["allocation"])) / Decimal(str(leg["price"])) for leg in legs), Decimal(0))
@@ -712,7 +718,7 @@ def evaluate_plan(plan, state, evidence, *, now):
     added = [leg for leg in legs if leg.get("kind") == "ADD" and leg.get("session") == session_date]
     used = {leg.get("bar_end") for leg in legs}
     position = session_index(state["entry_session"], session_date)
-    last_step = Decimal(str(legs[-1]["allocation"]))
+    last_step = previous_step(legs)
     accel = acceleration(state, evidence, bars=bars, daily=daily, price=price, phase=phase) if added else None
     limit = ACCELERATION_ADDS_PER_SESSION if accel and accel["active"] else ADDS_PER_SESSION
     rail = ACCELERATION if added else None
