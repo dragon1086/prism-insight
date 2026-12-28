@@ -194,6 +194,39 @@ python examples/messaging/gcp_pubsub_subscriber_example.py
 - 손절가 변경(주도주 손절가를 매수가로 옮김, AI 손절가 상향)은 시그널로 보내지 않습니다. 손절은 PRISM이 SELL
   시그널로 알려 주므로 구독자는 SELL만 따르면 됩니다.
 
+### 일부 매도 시그널 (TRIM)
+
+보유 종목의 일부만 팔고 나머지는 계속 보유할 때 보냅니다(예: 한 종목이 전체에서 차지하는 비중이 한도를 넘어
+넘은 만큼만 매도). **SELL이 아니라 별도 타입**이므로, 이 타입을 모르는 기존 구독자는 로그만 남기고 주문하지
+않습니다(전량 매도로 오인하지 않음). 남은 수량은 이후의 SELL이 정리합니다.
+
+```json
+{
+  "type": "TRIM",
+  "ticker": "NVDA",
+  "company_name": "NVIDIA",
+  "price": 500.0,
+  "source": "Partial sale",
+  "timestamp": "2026-12-28T11:20:00",
+  "market": "US",
+  "signal_id": "9a2e…",
+  "position_id": "legacy:US:123",
+  "sell_fraction": 0.2,
+  "reason": "WEIGHT_CAP_TRIM",
+  "limit_price": 500.0,
+  "trade_success": true,
+  "trade_message": ""
+}
+```
+
+- `sell_fraction`은 **그 종목을 지금 보유한 주식 수** 중 파는 비율입니다(매수 금액이나 수익의 비율이 아님).
+  따라 팔려면 `매도 수량 = 본인 보유 주식 수 × sell_fraction`을 소수점 아래 버림으로 계산하고, 1주 미만이면
+  팔지 않습니다.
+- `signal_id`는 일부 매도마다 고유합니다. 재시작·재전달로 같은 TRIM을 두 번 팔지 않도록 처리 여부를 기록하십시오.
+- `sell_fraction`이 없거나 0~1 밖이면 주문하지 마십시오. TRIM은 전량 매도를 뜻하지 않습니다.
+- 예제 구독자의 규칙: `signal_id`당 한 번(주문 전에 `runtime/subscriber_add_signals.jsonl`에 기록), 정규장에서만
+  매도하며, 장외에 받은 TRIM은 예약하지 않고 건너뜁니다.
+
 ### 매도 시그널 (SELL)
 
 ```json

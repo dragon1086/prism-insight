@@ -2406,6 +2406,9 @@ class StockTrackingAgent:
             now_datetime = datetime.now()
             sell_date = now_datetime.strftime("%Y-%m-%d %H:%M:%S")
             profit_rate = ((sell_price - buy_price) / buy_price) * 100
+            # a row that sold parts earlier closes as one position (prism_core.micro_split_live)
+            from prism_core.micro_split_live import position_profit_rate
+            profit_rate = position_profit_rate(profit_rate, live.get("scenario"))
             holding_days = (now_datetime - buy_datetime).days
             normalized_order_style = str(order_style).strip().lower()
             if normalized_order_style not in {"smart", "market"}:
@@ -3499,6 +3502,9 @@ class StockTrackingAgent:
 
             # Calculate profit rate
             profit_rate = ((current_price - buy_price) / buy_price) * 100
+            # a row that sold parts earlier closes as one position (prism_core.micro_split_live)
+            from prism_core.micro_split_live import position_profit_rate
+            profit_rate = position_profit_rate(profit_rate, scenario_json)
 
             # Calculate holding period (days)
             buy_datetime = datetime.strptime(buy_date, "%Y-%m-%d %H:%M:%S")

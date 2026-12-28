@@ -499,6 +499,11 @@ def section_adds(datas, window, events, book) -> str:
         lines.append(f"[{market}] 증액 계획 {len(mine)}건({_top(status, 3)}), 버린 시나리오 사유: {_top(dropped, 3)}.")
         lines.append(f"- 증액 주문 {len(executed)}건(주문 실패·미체결 {len(failed)}건), 그중 가속 구간 두 번째 증액 "
                      f"{len(accel)}건, 계획 취소 {len(invalid)}건.")
+        trims = [e for e in events.get("exit.partial_executed", []) if e.get("market") == market]
+        if trims:  # part of an open position sold, the rest kept (prism_core.partial_sale)
+            unsent = sum(1 for e in trims if not _attrs(e).get("broker_success"))
+            lines.append(f"- 일부 매도(계속 보유) {len(trims)}건(주문 실패·미전송 {unsent}건): " + ", ".join(
+                f"{e.get('ticker')} {_p(_f(_attrs(e).get('profit_rate')))}" for e in trims[:5]) + ".")
         for event in accel[:3]:
             a, acc = _attrs(event), _attrs(event).get("acceleration") or {}
             lines.append(f"  · {event.get('ticker')} 두 번째 증액: 최초가 대비 {_p(_f(acc.get('gain_pct')))}, "

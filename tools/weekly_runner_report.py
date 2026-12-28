@@ -36,7 +36,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from prism_core.micro_split_live import record as micro_split_record  # noqa: E402
-from prism_core.micro_split_live import weighted_entry  # noqa: E402
+from prism_core.micro_split_live import average_entry  # noqa: E402
 from prism_core.account_slots import STAMP as SLOT_STAMP, kr_slots  # noqa: E402
 from prism_core.reentry_v3_live import SIGNAL_KO  # noqa: E402
 from prism_core.slot_weight import slot_fraction  # noqa: E402
@@ -252,7 +252,7 @@ def _skip_reason(raw) -> str:
 def _build_trade(market, row, closed, max_slots) -> Trade | None:
     scenario = _scenario(row["scenario"])
     block = micro_split_record(scenario)
-    entry = float(weighted_entry(block["legs"])) if block else float(row["buy_price"] or 0)
+    entry = float(average_entry(block)) if block else float(row["buy_price"] or 0)
     if entry <= 0:
         return None
     last = float(row["sell_price"]) if closed else float(row["current_price"] or entry)

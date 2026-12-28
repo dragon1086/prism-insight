@@ -97,6 +97,8 @@ KEY_FIELDS = (
     "trigger", "decision_price", "level", "dist_level_pct", "rr", "rr_floor", "dist_ma50_pct",
     "ma50_slope_10d_pct", "rs_60d_pctp", "max_gain_pct", "max_loss_pct", "ledger_mode", "mfe_10s", "mae_10s",
     "mfe_pct", "mae_pct",
+    # partial sale of an open position (exit.partial_executed)
+    "allocation_sold", "slot_allocation", "entry_price", "shares", "ordered_shares", "broker_status",
 )
 
 

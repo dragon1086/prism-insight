@@ -239,6 +239,11 @@ ClickHouse process (mode `0644`).
 - `entry.executed`
 - `entry.fill_reconciled` (US CAPTURE: 제출과 실제 체결을 구분하는 주문 provenance)
 - `exit.executed`
+- `exit.partial_executed` (part of an open position sold, the rest kept: `sale_key`, `reason`,
+  `allocation_sold` and `slot_allocation` (slot weight at cost, sold and left), `entry_price`,
+  `sell_price`, `profit_rate` of the sold part, `shares` decided and `ordered_shares` sent to the
+  broker, `broker_success`. The position's later `exit.executed` carries the return of the whole
+  position, sold parts included. No broker fill confirmation yet: absent means unconfirmed.)
 - `exit.fill_reconciled` (post-close broker confirmation of each sell; see "Broker sell-fill confirmation")
 - `pyramid.gate_evaluated`, `pyramid.row_opened`, `entry.slot_blocked` (KR) — #288 pyramid
   rows, see "Pyramid rows" under Trace linkage
@@ -305,7 +310,8 @@ One `trace_id` reads a decision end to end. Read it with `tools/clickstack_query
   `runtime/candidate_ledger.sqlite` rows (market, trade date, session, ticker parsed from
   the report name) onto the same trace, timestamped at the screening run.
 - **Position lifecycle**: `candidate.evaluated` → `entry.executed` → `entry.fill_reconciled`
-  → every `holding.evaluated` → `exit.executed` → `exit.fill_reconciled`.
+  → every `holding.evaluated` → `exit.executed` → `exit.fill_reconciled`
+  (an `exit.partial_executed` may come in between, on the same trace).
 - **Re-entry campaign**: every `reentry_v3.*` watch event (trigger, recheck, live
   entry/skip, exit, campaign end) uses the trace of the stopped-out or skipped original
   decision, falling back to a watch-scoped trace when it is unknown. A live re-entry buy

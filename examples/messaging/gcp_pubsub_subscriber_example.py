@@ -29,8 +29,9 @@ Signals: BUY (sized by position_fraction of one slot), ADD (micro-split add: buy
 one slot for a ticker already held, capped at PRISM's new allocation and one slot, once per
 signal_id; kill switch SUBSCRIBER_FOLLOW_ADDS=false, ledger SUBSCRIBER_ADD_LEDGER, default
 runtime/subscriber_add_signals.jsonl; for a pyramid row the target is the ticker total, up to 3
-slots), SELL (sell_fraction when sent, else sell_denominator), EVENT (log only). Unknown types are
-logged and acked without an order.
+slots), SELL (sell_fraction when sent, else sell_denominator), TRIM (partial sale of a position that
+stays open: sells floor(our holding x sell_fraction), once per signal_id), EVENT (log only). Unknown
+types are logged and acked without an order.
 
 Note:
     In demo mode, if signals arrive during off-market hours,
@@ -734,6 +735,44 @@ def partial_sell_quantity(holding: int, sell_denominator: int, sell_fraction: Op
     return holding // sell_denominator
 
 
+async def follow_trim_signal(signal: Dict[str, Any], logger: logging.Logger, *, dry_run: bool = False, sell=None,
+                             market_open=None, ledger_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Mirror one PRISM TRIM: PRISM sold part of a position and keeps the rest.
+
+    Sells floor(our holding x sell_fraction), nothing under one share, in regular hours only and once per
+    signal_id (the ADD ledger). A payload without a usable fraction places no order: a TRIM never sells all.
+    """
+    market = signal.get("market", "KR")
+    ticker, company_name = signal.get("ticker", ""), signal.get("company_name", "")
+    signal_id, fraction = str(signal.get("signal_id") or "").strip(), _sell_fraction(signal)
+
+    def skip(reason):
+        logger.warning(f"[TRIM_SKIP] {market} {company_name}({ticker}) {reason} - no order")
+        return {"success": False, "skipped": True, "message": reason}
+
+    if not signal_id or fraction is None:
+        return skip("missing signal_id or sell_fraction")
+    if _add_seen(signal_id, ledger_path):
+        logger.info(f"[TRIM_DUPLICATE] {market} {company_name}({ticker}) signal {signal_id} already handled")
+        return {"success": True, "skipped": True, "message": "duplicate signal"}
+    if not (market_open or is_market_hours)(market):
+        return skip("outside regular market hours (the final sell closes the rest)")
+    if dry_run:
+        logger.info(f"🔸 [DRY-RUN] Trim skipped: {market} {company_name}({ticker}) {fraction:.1%} of the holding")
+        return {"success": True, "skipped": True, "message": "dry-run"}
+    # Claim before any broker call: a crash or redelivery after this line never sells twice.
+    _add_record({"signal_id": signal_id, "phase": "claimed", "type": "TRIM", "market": market, "ticker": ticker,
+                 "sell_fraction": fraction, "at": datetime.now().isoformat()}, ledger_path)
+    price = signal.get("price")
+    # Any denominator above 1 selects the partial path; the fraction sizes the order.
+    if market == "US":
+        return await (sell or execute_us_sell_trade)(ticker, company_name, logger, sell_denominator=2,
+                                                     limit_price=float(price) if price else None,
+                                                     sell_fraction=fraction)
+    return await (sell or execute_sell_trade)(ticker, company_name, logger, sell_denominator=2,
+                                              limit_price=int(price) if price else None, sell_fraction=fraction)
+
+
 async def execute_buy_trade(ticker: str, company_name: str, logger: logging.Logger, limit_price: Optional[int] = None,
                             position_fraction: float = 1.0) -> Dict[str, Any]:
     """Execute actual buy order (async)
@@ -1206,6 +1245,12 @@ def main():
                         f"of one slot (delta {signal.get('delta_fraction')}) | signal {signal.get('signal_id')}")
             asyncio.run(follow_add_signal(signal, logger, dry_run=args.dry_run))
             trade_count["ADD"] += 1
+
+        # If trim signal (partial sale, the position stays open): sell our share of the holding
+        elif signal_type == "TRIM":
+            logger.info(f"   -> Sell {signal.get('sell_fraction')} of the holding ({signal.get('reason')}) "
+                        f"| signal {signal.get('signal_id')}")
+            asyncio.run(follow_trim_signal(signal, logger, dry_run=args.dry_run))
 
         # If event signal
         elif signal_type == "EVENT":
