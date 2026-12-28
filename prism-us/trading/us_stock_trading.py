@@ -1746,7 +1746,7 @@ class USStockTrading:
 
         strict: raise PortfolioQueryError when no exchange query succeeded, instead of returning an empty
         list that reads as "holds nothing" (QCOM subscriber stop-loss skipped as "not found", 2026-10-30).
-        strict="all": raise when any exchange query failed (the caller needs the whole account).
+        strict="all": raise when any exchange query failed or a holding has no quantity, price or value.
 
         Returns:
             [{
@@ -1808,6 +1808,9 @@ class USStockTrading:
                     for item in output1:
                         # Use safe conversion to handle empty strings
                         quantity = _safe_int(item.get('ovrs_cblc_qty'))
+                        if strict == "all" and (_safe_int(item.get('ovrs_cblc_qty'), -1) < 0 or quantity > 0 and min(
+                                _safe_float(item.get('now_pric2')), _safe_float(item.get('ovrs_stck_evlu_amt'))) <= 0):
+                            failures.append(f"{exchange}: holding with a blank field")
                         if quantity > 0:
                             stock_info = {
                                 'ticker': item.get('ovrs_pdno', ''),

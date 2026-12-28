@@ -77,8 +77,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     market = args.market.upper()
-    if safe_sleeve.mode() == "off" or market not in safe_sleeve.markets() or (
-            safe_sleeve.mode() == "live" and safe_sleeve.live_accounts(market)):
+    if safe_sleeve.mode() == "off" or market not in safe_sleeve.markets() or safe_sleeve.live_accounts(market):
         logger.info("safe sleeve is off for %s", market)
         return 0
     with sqlite3.connect(f"file:{args.nav_db}?mode=ro", uri=True) as nav:

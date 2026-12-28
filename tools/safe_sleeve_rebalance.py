@@ -32,12 +32,15 @@ def main(argv=None) -> int:
     parser.add_argument("--market", choices=["kr", "us"], required=True)
     parser.add_argument("--dry-run", action="store_true", help="read the broker and log the decision; no order")
     args = parser.parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    # The broker modules log account names and balances: only the sleeve's own loggers reach this job's log.
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", force=True)
+    for handler in logging.getLogger().handlers:
+        handler.addFilter(lambda record: "safe_sleeve" in record.name)
     from dotenv import load_dotenv
 
     load_dotenv(PROJECT_ROOT / ".env")
     market = args.market.upper()
-    live = safe_sleeve.live_accounts(market) if safe_sleeve.mode() == "live" else ()
+    live = safe_sleeve.live_accounts(market)
     owners = [ref.partition(":") for ref in safe_sleeve_live.accounts(market)]   # "<mode>:<account name>"
     names = list(dict.fromkeys([*live, *(name for _, _, name in owners)]))
     if not names:

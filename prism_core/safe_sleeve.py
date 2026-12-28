@@ -26,17 +26,17 @@ def mode() -> str:
 
 
 def live_accounts(market: str, raw: Optional[str] = None) -> Tuple[str, ...]:
-    """Account names allowed to buy, from ``SAFE_SLEEVE_LIVE_ACCOUNTS=KR:name,US:name``. No wildcard: unset is none."""
-    raw = os.environ.get("SAFE_SLEEVE_LIVE_ACCOUNTS", "") if raw is None else raw
+    """Account names switched on, from ``SAFE_SLEEVE_LIVE_ACCOUNTS=KR:name,US:name``: none unless the mode is live."""
+    if raw is None:
+        raw = os.environ.get("SAFE_SLEEVE_LIVE_ACCOUNTS", "") if mode() == "live" else ""
     pairs = (item.partition(":") for item in raw.split(","))
     return tuple(name.strip() for m, _, name in pairs if m.strip().upper() == market.upper() and name.strip())
 
 
-def max_share() -> float:
-    """Ceiling on the sleeve as a share of account value (``SAFE_SLEEVE_MAX_SHARE``); unset 1.0, malformed 0 (no buys)."""
-    raw = os.environ.get("SAFE_SLEEVE_MAX_SHARE", "").strip()
+def max_share(raw: Optional[str] = None) -> float:
+    """Ceiling on these funds as a share of account value (``SAFE_SLEEVE_MAX_SHARE``); unset or malformed is 0, no buys."""
     try:
-        value = float(raw) if raw else 1.0
+        value = float(os.environ.get("SAFE_SLEEVE_MAX_SHARE", "") if raw is None else raw)
     except ValueError:
         return 0.0
     return value if 0 < value <= 1 else 0.0
@@ -66,8 +66,9 @@ def value_and_profit(rows: Sequence[dict]) -> Tuple[float, float, float]:
 
 def plan(total: float, cash: float, parked: float,
          products: Sequence[Tuple[str, Optional[float], Optional[float]]],
-         *, min_yield: float, max_share: float = 1.0) -> dict:
-    """Target and today's trade. ``cash`` excludes the sleeve; ``products`` = (code, traded value, yield).
+         *, min_yield: float, room: float = float("inf")) -> dict:
+    """Target and today's trade. ``cash`` excludes the sleeve; ``products`` = (code, traded value, yield);
+    ``room`` is the most that may still be bought.
 
     Unknown traded value or yield stays unknown: such a product is never bought, and one without a
     known traded value is not sold through either.
@@ -82,7 +83,7 @@ def plan(total: float, cash: float, parked: float,
     if delta > 0:
         delta = -min(parked, delta)
     else:
-        delta = min(-delta, max(0.0, max_share * total - parked))
+        delta = min(-delta, max(0.0, room))
     if abs(delta) < MIN_TRADE * total:
         return {**out, "reason": "BELOW_THRESHOLD"}
     pool = sorted((p for p in products if p[1]), key=lambda p: -p[1])

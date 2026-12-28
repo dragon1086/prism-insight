@@ -1393,8 +1393,19 @@ class APIRespError(APIResp):
 ########### API call wrapping : Common API call
 
 
-# Seconds; a side task that must not hold the env lock for long (prism_core/safe_sleeve_live.py) lowers it for itself.
-REQUEST_TIMEOUT = contextvars.ContextVar("kis_request_timeout", default=30)
+# time.monotonic() after which the calling context may not use the broker connection; None is no limit. A side task
+# (prism_core/safe_sleeve_live.py) sets it for its own thread so it can never hold the env lock past that moment.
+REQUEST_DEADLINE = contextvars.ContextVar("kis_request_deadline", default=None)
+
+
+def _request_timeout():
+    deadline = REQUEST_DEADLINE.get()
+    if deadline is None:
+        return 30
+    timeout = (deadline - time.monotonic()) / 2   # requests spends it twice: once to connect, once to read
+    if timeout < 1:
+        raise TimeoutError("request deadline reached; nothing was sent")
+    return timeout
 
 
 def _url_fetch(
@@ -1425,7 +1436,7 @@ def _url_fetch(
         print(f"<header>\n{headers}")
         print(f"<body>\n{params}")
 
-    timeout = REQUEST_TIMEOUT.get()
+    timeout = _request_timeout()
     started = time.monotonic()
     try:
         if postFlag:

@@ -522,15 +522,19 @@ class ExecutionService:
             method, *args, intent=intent, **kwargs
         )
 
+    async def _cover_and_buy(self, *args, **kwargs):
+        """The broker call of a buy, past the duplicate check: parked cash first if it is needed."""
+        await cover_shortage(self._active_trader, kwargs)
+        return await self._active_trader.async_buy_stock(*args, **kwargs)
+
     async def execute_buy(
         self,
         *args,
         intent: OrderIntent | None = None,
         **kwargs,
     ):
-        await cover_shortage(self._active_trader, kwargs)
         return await self._execute_order(
-            self._active_trader.async_buy_stock,
+            self._cover_and_buy,
             *args,
             intent=intent,
             **kwargs,
@@ -556,9 +560,8 @@ class ExecutionService:
         reservation: Any,
         **kwargs,
     ):
-        await cover_shortage(self._active_trader, kwargs)
         return await self._execute_pre_reserved_order(
-            self._active_trader.async_buy_stock,
+            self._cover_and_buy,
             *args,
             intent=intent,
             reservation=reservation,

@@ -439,16 +439,17 @@ def _decide_raised_stop_close(env: dict, crontab: str):
 # Registry: (id, korean label, decision function)
 def _decide_safe_sleeve(env: dict, crontab: str):
     """Safe-asset sleeve (prism_core/safe_sleeve.py): observe records only; live orders for the listed accounts."""
-    from prism_core.safe_sleeve import live_accounts
+    from prism_core.safe_sleeve import live_accounts, max_share
 
     raw = (env.get("SAFE_SLEEVE_MODE") or _cron_get_inline_env(crontab, "SAFE_SLEEVE_MODE") or "").strip().lower()
     evidence = f"SAFE_SLEEVE_MODE={raw or '(unset)'}"
     if raw == "live":
-        listed = env.get("SAFE_SLEEVE_LIVE_ACCOUNTS") or _cron_get_inline_env(crontab, "SAFE_SLEEVE_LIVE_ACCOUNTS") or ""
+        listed, cap = ((env.get(name) or _cron_get_inline_env(crontab, name) or "").strip()
+                       for name in ("SAFE_SLEEVE_LIVE_ACCOUNTS", "SAFE_SLEEVE_MAX_SHARE"))
         counts = {market: len(live_accounts(market, listed)) for market in ("KR", "US")}
-        evidence += f", 계좌 KR {counts['KR']}·US {counts['US']}, 상한={env.get('SAFE_SLEEVE_MAX_SHARE') or '없음'}"
-        if not any(counts.values()):
-            return "OFF", f"{evidence} (켤 계좌가 지정되지 않음)"
+        evidence += f", 계좌 KR {counts['KR']}·US {counts['US']}, 상한={cap or '(unset)'}"
+        if not any(counts.values()) or not max_share(cap):
+            return "OFF", f"{evidence} (계좌나 상한이 없어 사지 않음)"
         if not _cron_has_script(crontab, "safe_sleeve_rebalance.py"):
             return "미스케줄", f"{evidence}, safe_sleeve_rebalance.py cron=없음"
         return "LIVE", evidence

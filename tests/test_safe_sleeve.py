@@ -22,8 +22,8 @@ def test_band_edges():
     for cash in (50, 200, 400):
         assert plan(1000, cash, 500, big)["reason"] == "IN_BAND"
     assert plan(1000, 49, 0, big)["reason"] == "BELOW_THRESHOLD"       # nothing parked to sell
-    assert plan(1000, 1000, 0, big, max_share=0.05)["trade"] == 50
-    assert plan(1000, 900, 60, big, max_share=0.05)["trade"] == 0      # over the ceiling is held, not sold
+    assert plan(1000, 1000, 0, big, room=50)["trade"] == 50
+    assert plan(1000, 900, 60, big, room=-10)["trade"] == 0      # over the ceiling is held, not sold
 
 
 def test_unknown_or_low_yield_never_buys_but_still_sells():
@@ -44,7 +44,15 @@ def test_switch_defaults_off(monkeypatch):
     assert s.markets() == ("KR", "US")
     assert s.live_accounts("KR") == ()                                 # live without a named account buys nowhere
     monkeypatch.setenv("SAFE_SLEEVE_LIVE_ACCOUNTS", "KR:main account, US:, KR, *")
+    assert s.live_accounts("KR") == ()                                 # named, but the mode is not live
+    monkeypatch.setenv("SAFE_SLEEVE_MODE", "live")
     assert s.live_accounts("KR") == ("main account",) and s.live_accounts("US") == ()
+
+
+def test_a_missing_or_malformed_ceiling_buys_nothing(monkeypatch):
+    monkeypatch.delenv("SAFE_SLEEVE_MAX_SHARE", raising=False)
+    assert s.max_share() == 0.0
+    assert [s.max_share(raw) for raw in ("", " ", "5%", "5", "-1", "nan", "0.05", "1")] == [0, 0, 0, 0, 0, 0, 0.05, 1]
 
 
 def test_observe_tool_writes_one_row_and_no_order(tmp_path, monkeypatch):

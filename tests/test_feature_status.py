@@ -357,9 +357,10 @@ def test_empty_env_and_crontab_does_not_raise():
 def test_safe_sleeve_is_live_only_with_a_named_account_and_its_job():
     cron = "0 13 * * 1-5 cd /opt/prism && python tools/safe_sleeve_rebalance.py --market kr\n"
     state = lambda env, crontab=cron: fs._decide_safe_sleeve(env, crontab)[0]  # noqa: E731
-    live = {"SAFE_SLEEVE_MODE": "live", "SAFE_SLEEVE_LIVE_ACCOUNTS": "KR:secret name"}
+    live = {"SAFE_SLEEVE_MODE": "live", "SAFE_SLEEVE_LIVE_ACCOUNTS": "KR:secret name", "SAFE_SLEEVE_MAX_SHARE": "0.05"}
     assert state(live) == "LIVE" and "secret" not in fs._decide_safe_sleeve(live, cron)[1]
-    assert state(live, "") == "미스케줄" and state({"SAFE_SLEEVE_MODE": "live"}) == "OFF" and state({}) == "OFF"
+    assert state(live, "") == "미스케줄" and state({**live, "SAFE_SLEEVE_MAX_SHARE": ""}) == "OFF"
+    assert state({"SAFE_SLEEVE_MODE": "live"}) == "OFF" and state({}) == "OFF"
 
 
 def test_first_buy_pause_switches_default_live_and_empty_is_off():

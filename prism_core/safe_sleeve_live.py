@@ -30,8 +30,8 @@ LEDGER = Path(__file__).resolve().parents[1] / "runtime" / "safe_sleeve_live.sql
 TZ = {"KR": ZoneInfo("Asia/Seoul"), "US": ZoneInfo("America/New_York")}
 SLIP = 0.001            # limit distance from the last price; bill funds quote a tick or two wide
 BUY_FEE = 0.0025        # stock-buy cost kept on top of a US budget
-HOOK_SECONDS = 10.0     # longest a stock buy waits for the sleeve
-HOOK_HTTP_SECONDS = 5   # one broker call inside that wait
+HOOK_SECONDS = 8.0      # longest a stock buy waits for the sleeve
+HOOK_CALLS = {"KR": 6, "US": 10}   # broker calls one cover needs, the first cash question included
 FINAL = ("DONE", "REJECTED")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS sleeve_orders (
@@ -126,8 +126,9 @@ def _emit(event: str, market: str, severity: str = "INFO", **attributes) -> None
 
 # ── broker answers ───────────────────────────────────────────────────────────
 
-def _price(trader, code: str) -> Optional[float]:
-    quote = trader.get_current_price(code)
+def _price(trader, market: str, code: str) -> Optional[float]:
+    # strict: without it the US quote falls back to yesterday's close
+    quote = trader.get_current_price(code, strict=True) if market == "US" else trader.get_current_price(code)
     price = float((quote or {}).get("current_price") or 0)
     return price if price > 0 else None
 
@@ -169,16 +170,14 @@ def _account(trader, market: str, rows: List[dict]):
     return total, cash
 
 
-def _orderable(trader, market: str, code: str, price: float) -> Optional[Dict[str, float]]:
-    return trader.get_orderable_checked(code) if market == "KR" else trader.get_orderable_checked(code, price)
-
-
 # ── orders ───────────────────────────────────────────────────────────────────
 
 def _place(conn, trader, market: str, side: str, code: str, qty: int, price: float, reason: str) -> str:
-    """Write the order down, send it, store the answer. Returns the ledger status."""
-    from prism_core.execution_service import ExecutionService
+    """Write the order down, send it, store the answer. Returns the ledger status.
 
+    Only an order that never left is REJECTED here. A refusal, a 5xx or a blank answer is UNKNOWN until the
+    broker's execution list explains it (``refresh``).
+    """
     limit = _limit(market, side, price)
     day = dt.datetime.now(TZ[market]).date().isoformat()
     row = conn.execute(
@@ -194,14 +193,13 @@ def _place(conn, trader, market: str, side: str, code: str, qty: int, price: flo
             result = trader.sell_all_market_price(code, limit_price=limit, quantity=qty)
     except Exception as exc:  # noqa: BLE001 - the order may have left
         logger.warning("sleeve order raised %s", type(exc).__name__)
-        result = None
-    status = ExecutionService._classify_result(result)[0]
-    status = {"FAILED": "REJECTED", "SUBMITTED": "SUBMITTED"}.get(status, "UNKNOWN")
-    order_no = str((result or {}).get("order_no") or "").strip()
-    if status == "SUBMITTED" and not order_no:
-        status = "UNKNOWN"
-    if status == "SUBMITTED":
-        qty = int(result.get("quantity") or qty)   # a sell is clamped to what the broker still holds
+        result = {}
+    order_no = str(result.get("order_no") or "").strip()
+    if result.get("success") and order_no:
+        status = "SUBMITTED"
+    else:   # both traders answer quantity 0 when they stop before sending
+        status = "REJECTED" if result.get("quantity") == 0 else "UNKNOWN"
+    qty = int(result.get("quantity") or qty)   # a sell is clamped to what the broker still holds
     conn.execute("UPDATE sleeve_orders SET status=?, order_no=?, qty=? WHERE id=?", (status, order_no or None, qty, row))
     _emit("sleeve.order", market, "INFO" if status == "SUBMITTED" else "WARNING",
           ticker=code, side=side, quantity=qty, status=status, reason=reason)
@@ -238,7 +236,7 @@ def refresh(conn, trader, market: str) -> bool:
                 # only possible after an unanswered order. Compare order times if it ever happens.
                 match = [r for r in same if r["ordered_qty"] == order["qty"] and not r["orig_order_no"].strip("0")
                          and r["order_no"].lstrip("0") not in known]
-            if ok and not match and not number and time.time() - order["created_at"] >= 60:
+            if ok and not match and not number and day < today:   # the session is over and it is not there
                 conn.execute("UPDATE sleeve_orders SET status='REJECTED' WHERE id=?", (order["id"],))
                 continue
             if not ok or len(match) != 1 or match[0]["filled_qty"] is None:
@@ -276,7 +274,7 @@ def _sizes(trader, market: str, side: str, amount: float, pool, limits: Dict[str
     for code, value, _ in pool:
         if side == "sell" and not limits.get(code):
             continue
-        price = known_prices.get(code) or _price(trader, code)
+        price = known_prices.get(code) or _price(trader, market, code)
         if not price:
             continue
         cap = safe_sleeve.PARTICIPATION * value / price
@@ -326,6 +324,29 @@ def rebalance(trader, market: str, *, live: bool, products, dry_run: bool = Fals
         return {"reason": reason, "resolved": resolved, "orders": len(orders)}
 
 
+def _parked_rows(market: str, rows: List[dict]) -> Dict[str, dict]:
+    return {str(r.get("ticker") or r.get("stock_code")).upper(): r for r in safe_sleeve.split_rows(market, rows)[1]}
+
+
+def _shrink_to_broker(conn, market: str, account: str, owned: Dict[str, int], broker: Dict[str, dict]) -> None:
+    """Units sold by hand leave the ledger too, or it would later sell units the owner buys. Edits ``owned``."""
+    today = dt.datetime.now(TZ[market]).date().isoformat()
+    for code, qty in list(owned.items()):
+        gone = qty - int(broker.get(code, {}).get("quantity") or 0)
+        if gone <= 0:
+            continue
+        owned[code] = qty - gone
+        if not owned[code]:
+            del owned[code]
+        if conn.execute("SELECT 1 FROM sleeve_orders WHERE market=? AND account=? AND code=? AND (day=? OR status NOT IN "
+                        "('DONE','REJECTED'))", (market, account, code, today)).fetchone():
+            continue   # today's fills may not be in the balance yet: use the smaller number, keep the ledger
+        conn.execute("INSERT INTO sleeve_orders (market, account, day, side, code, qty, filled, status, reason, created_at) "
+                     "VALUES (?,?,?,'sell',?,?,?,'DONE','BROKER_HAS_LESS',?)",
+                     (market, account, today, code, gone, gone, time.time()))
+        _emit("sleeve.adjust", market, "WARNING", ticker=code, quantity=gone)
+
+
 def _decide(conn, trader, market: str, live: bool, products, resolved: bool):
     """(reason, side, [(code, qty, price)], shares for the event)."""
     owned = held(conn, market, account_ref(trader))
@@ -334,29 +355,34 @@ def _decide(conn, trader, market: str, live: bool, products, resolved: bool):
     rows = _portfolio(trader, market)
     if rows is None:
         return "PORTFOLIO_UNAVAILABLE", None, [], {}
-    broker = {str(r.get("ticker") or r.get("stock_code")).upper(): r for r in rows}
-    owned = {code: min(qty, int(broker[code]["quantity"])) for code, qty in owned.items() if code in broker}
-    prices = {code: broker[code]["current_price"] for code in owned if broker[code].get("current_price")}
+    broker = _parked_rows(market, rows)
+    _shrink_to_broker(conn, market, account_ref(trader), owned, broker)
+    prices = {code: row["current_price"] for code, row in broker.items() if row.get("current_price")}
     if not live:
+        if not owned:
+            return "NOTHING_PARKED", None, [], {}
         liquid = [p for p in products if p[1]]
         return ("WIND_DOWN" if liquid else "MISSING_LIQUIDITY"), "sell", _sizes(
             trader, market, "sell", 1e15, liquid, owned, prices), {}
-    if any(code not in prices for code in owned):
+    if len(prices) < len(broker):
         return "MISSING_PRICE", None, [], {}
     account = _account(trader, market, rows)
     if account is None:
         return "ACCOUNT_UNREADABLE", None, [], {}
     total, cash = account
     parked = sum(qty * prices[code] for code, qty in owned.items())
+    # The ceiling counts every unit of these funds in the account, so a lost ledger or order cannot exceed it.
+    ceiling = safe_sleeve.max_share() * total
+    everything = sum(int(row["quantity"]) * prices[code] for code, row in broker.items())
     plan = safe_sleeve.plan(total, cash, parked, products, min_yield=safe_sleeve.MIN_YIELD[market],
-                            max_share=safe_sleeve.max_share())
+                            room=ceiling - everything)
     shares = {"cash_share": cash / total, "parked_share": parked / total, "target_share": plan["target"] / total}
     if not plan["trade"]:
-        return plan["reason"], None, [], shares
+        return plan["reason"] if ceiling else "NO_CEILING", None, [], shares
     first = plan["pool"][0][0]
-    quote = prices.get(first) or _price(trader, first)
-    orderable = _orderable(trader, market, first, quote) if quote else None
-    if orderable is None:
+    quote = prices.get(first) or _price(trader, market, first)
+    orderable = trader.get_orderable_checked(first, quote) if quote else None
+    if orderable is None or not math.isfinite(orderable["amount"]):
         return "ORDERABLE_UNKNOWN", None, [], shares
     room = orderable["amount"] - safe_sleeve.BUFFER * total
     amount = plan["target"] - parked
@@ -380,9 +406,11 @@ async def cover_shortage(trader, order: dict) -> None:
     """Sell parked funds when the account cannot pay for this stock buy. Never raises, never blocks the buy."""
     try:
         market = "KR" if "stock_code" in order else "US" if "ticker" in order else None
-        if market is None or not LEDGER.exists() or not getattr(trader, "account_name", None):
+        if market is None or getattr(trader, "account_name", None) not in safe_sleeve.live_accounts(market):
+            return   # switched off: only the daily job sells
+        if not LEDGER.exists():
             return
-        deadline = time.monotonic() + HOOK_SECONDS - 1
+        deadline = time.monotonic() + HOOK_SECONDS
         await asyncio.wait_for(asyncio.to_thread(_cover, trader, market, dict(order), deadline), HOOK_SECONDS)
     except Exception as exc:  # noqa: BLE001 - the stock order goes ahead as if there were no sleeve
         logger.warning("[SLEEVE] cash cover skipped: %s", type(exc).__name__)
@@ -391,10 +419,10 @@ async def cover_shortage(trader, order: dict) -> None:
 def _shortage(trader, market: str, order: dict) -> Optional[float]:
     """Cash missing for the stock order; None when the broker's answer or the order size is unknown."""
     code = order["stock_code"] if market == "KR" else order["ticker"]
-    budget, limit = order.get("buy_amount") or trader.buy_amount, order.get("limit_price") or _price(trader, code)
+    budget, limit = order.get("buy_amount") or trader.buy_amount, order.get("limit_price") or _price(trader, market, code)
     if not budget or not limit:
         return None
-    orderable = _orderable(trader, market, code, limit)
+    orderable = trader.get_orderable_checked(code, limit)
     if orderable is None:
         return None
     if market == "US":
@@ -406,28 +434,39 @@ def _shortage(trader, market: str, order: dict) -> Optional[float]:
 
 def _cover(trader, market: str, order: dict, deadline: float) -> None:
     broker_auth = getattr(sys.modules.get(type(trader).__module__), "ka", None)
-    if hasattr(broker_auth, "REQUEST_TIMEOUT"):   # this thread's own context: other broker calls keep theirs
-        broker_auth.REQUEST_TIMEOUT.set(HOOK_HTTP_SECONDS)
+    if hasattr(broker_auth, "REQUEST_DEADLINE"):   # this thread's own context: no broker call of ours outlives it
+        broker_auth.REQUEST_DEADLINE.set(deadline)
     with ledger() as conn:
         account = account_ref(trader)
-        if not held(conn, market, account) or not tradable(market) or (_shortage(trader, market, order) or 0) <= 0:
+        if not held(conn, market, account) or not tradable(market):
+            return
+        asked = time.monotonic()
+        if (_shortage(trader, market, order) or 0) <= 0:
+            return
+        if asked + HOOK_CALLS[market] * (time.monotonic() - asked) > deadline:
+            logger.warning("[SLEEVE] broker too slow to raise cash in time")
             return
         with _lock(market, deadline) as locked:
             short = _shortage(trader, market, order) if locked else None   # another buy may have raised cash meanwhile
-            if not short or short <= 0:
+            rows = _portfolio(trader, market) if short and short > 0 else None
+            if not rows:
                 return
-            owned, sent = held(conn, market, account), 0
-            for code in safe_sleeve.PRODUCTS[market]:
-                price = _price(trader, code) if owned.get(code) and short > 0 else None
-                if price is None or time.monotonic() >= deadline:
+            broker, sent = _parked_rows(market, rows), 0
+            for code, owned in held(conn, market, account).items():
+                row = broker.get(code, {})
+                price = row.get("current_price")
+                # Fewer units than the ledger: some were sold by hand, so whose the rest are is for the daily pass.
+                if short <= 0 or not price or int(row["quantity"]) < owned or time.monotonic() >= deadline:
                     continue
-                qty = min(owned[code], math.ceil(short * 1.01 / (price * (1 - SLIP))))
-                if _place(conn, trader, market, "sell", code, qty, price, "STOCK_BUY") != "REJECTED":
+                qty = min(owned, math.ceil(short * 1.01 / (price * (1 - SLIP))))
+                status = _place(conn, trader, market, "sell", code, qty, price, "STOCK_BUY")
+                if status != "REJECTED":
                     short -= qty * price
-                    sent += 1
+                sent += status == "SUBMITTED"
         covered = False
         while sent and not covered and time.monotonic() < deadline:
-            time.sleep(0.5)
             left = _shortage(trader, market, order)
             covered = left is not None and left <= 0
+            if not covered:
+                time.sleep(0.5)
         _emit("sleeve.shortage", market, "INFO" if covered else "WARNING", orders=sent, covered=covered)

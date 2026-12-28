@@ -1,6 +1,9 @@
 """Order path of the safe-asset sleeve against a fake broker: no real order, no network."""
 import asyncio
 import datetime as dt
+import json
+import logging
+import sys
 import time
 from types import SimpleNamespace
 
@@ -39,14 +42,14 @@ class Broker:
         total = self.cash + self.stocks + sum(self.units.values()) * self.price
         return {"total_eval_amount": total, "total_cash": self.cash}
 
-    def get_orderable_checked(self, code):
+    def get_orderable_checked(self, code, price):
         amount = self.cash if self.orderable == "cash" else self.orderable
         return None if amount is None else {"amount": amount, "unit_price": self.price}
 
     def _order(self, side, code, qty):
         self.calls.append((side, code, qty))
         if self.answer == "reject":
-            return {"success": False, "message": "Buy order failed: X - refused"}
+            return {"success": False, "quantity": qty, "message": "Buy order failed: X - refused"}
         if self.answer != "lost":
             done = int(qty * self.fill)
             number = f"{len(self.calls):010d}"
@@ -56,7 +59,7 @@ class Broker:
             self.units[code] = self.units.get(code, 0) + sign * done
             self.cash -= sign * done * self.price
         if self.answer != "ok":
-            return {"success": False, "message": "Error during order: read timed out"}
+            return {"success": False, "quantity": qty, "message": self.answer}
         return {"success": True, "order_no": number, "quantity": qty}
 
     def buy_limit_price(self, code, limit, amount):
@@ -86,7 +89,8 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(live, "LEDGER", tmp_path / "sleeve.sqlite")
     monkeypatch.setattr(live, "tradable", lambda market, now=None: True)
     monkeypatch.setattr(live, "_emit", lambda *a, **k: None)
-    monkeypatch.delenv("SAFE_SLEEVE_MAX_SHARE", raising=False)
+    for name, value in (("MODE", "live"), ("LIVE_ACCOUNTS", "KR:acct,KR:other"), ("MAX_SHARE", "1")):
+        monkeypatch.setenv(f"SAFE_SLEEVE_{name}", value)
 
 
 def run(broker, on=True, **kw):
@@ -98,10 +102,11 @@ def owned(broker):
         return live.held(conn, "KR", live.account_ref(broker))
 
 
-def new_day(*, age=0.0):
+def new_day():
+    yesterday = (dt.datetime.now(live.TZ["KR"]).date() - dt.timedelta(days=1)).isoformat()
     with live.ledger() as conn:
         conn.execute("DELETE FROM sleeve_runs")
-        conn.execute("UPDATE sleeve_orders SET created_at = created_at - ?", (age,))
+        conn.execute("UPDATE sleeve_orders SET day = ?", (yesterday,))
 
 
 def test_buys_down_to_the_buffer_once_a_day():
@@ -125,6 +130,7 @@ def test_inside_the_band_or_dry_run_places_nothing():
     (lambda b: setattr(b, "get_account_summary", lambda: {}), "ACCOUNT_UNREADABLE"),
     (lambda b: setattr(b, "get_account_summary", lambda: {"total_eval_amount": 2e6, "total_cash": 2e6}), "ACCOUNT_UNREADABLE"),
     (lambda b: setattr(b, "orderable", None), "ORDERABLE_UNKNOWN"),
+    (lambda b: setattr(b, "orderable", float("nan")), "ORDERABLE_UNKNOWN"),
     (lambda b: setattr(b, "orderable", 0.0), "ORDERABLE_SHORT"),
 ])
 def test_a_failed_or_blank_broker_answer_means_no_order(break_it, reason):
@@ -140,24 +146,28 @@ def test_small_start_ceiling(monkeypatch):
     assert owned(broker) == {A: 49}
     new_day()
     assert run(broker)["reason"] == "BELOW_THRESHOLD"              # stays at the ceiling
-    monkeypatch.setenv("SAFE_SLEEVE_MAX_SHARE", "5%")
-    assert safe_sleeve.max_share() == 0.0
+    live.LEDGER.unlink()
+    assert run(broker)["reason"] == "BELOW_THRESHOLD"              # a lost ledger does not reopen it
+    monkeypatch.delenv("SAFE_SLEEVE_MAX_SHARE")
+    assert run(Broker())["reason"] == "NO_CEILING"
 
 
 def test_unanswered_buy_is_never_repeated_blind():
     broker = Broker()
-    broker.answer = "filled_but_timed_out"
+    broker.answer = "Buy order failed: 504 - <html>Gateway Time-out</html>"
     assert run(broker)["resolved"] is True                         # found by code, side and size in the execution list
     assert owned(broker) == {A: 799}
     lost = Broker()
     lost.account_name, lost.answer, lost.executions_ok = "other", "lost", False
     assert run(lost)["resolved"] is False
+    lost.answer, lost.executions_ok = "ok", True
+    with live.ledger() as conn:
+        assert live.refresh(conn, lost, "KR") is False             # absent today is not yet proof
     new_day()
-    lost.answer = "ok"
+    lost.executions_ok = False
     assert run(lost)["reason"] == "UNRESOLVED_ORDER" and len(lost.calls) == 1
     lost.executions_ok = True
-    new_day(age=120)
-    assert run(lost)["reason"] == "OK" and owned(lost) == {A: 799}  # confirmed absent, so buying resumes
+    assert run(lost)["reason"] == "OK" and owned(lost) == {A: 799}  # absent after the session, so buying resumes
 
 
 def test_unfilled_buy_is_cancelled_and_only_fills_count():
@@ -207,11 +217,11 @@ def test_stock_buy_goes_ahead_whatever_the_sleeve_does(trouble, monkeypatch):
     broker = Broker()
     run(broker)
     broker.cash = 0.0
-    monkeypatch.setattr(live, "HOOK_SECONDS", 1.2)
+    monkeypatch.setattr(live, "HOOK_SECONDS", 1.0)
     if trouble == "raises":
-        broker.get_orderable_checked = lambda code: 1 / 0
+        broker.get_orderable_checked = lambda code, price: 1 / 0
     elif trouble == "hangs":
-        broker.get_orderable_checked = lambda code: time.sleep(2)
+        broker.get_orderable_checked = lambda code, price: time.sleep(2)
     elif trouble == "refuses":
         broker.answer = "reject"
     else:
@@ -225,12 +235,12 @@ def test_stock_buy_goes_ahead_whatever_the_sleeve_does(trouble, monkeypatch):
         return await original(**kwargs)
 
     broker.async_buy_stock = stamped
-    assert buy_stock(broker, 100_000)["success"] and broker_call["after"] < 1.8
+    assert buy_stock(broker, 100_000)["success"] and broker_call["after"] < 1.6
 
 
 def test_accounts_that_hold_no_sleeve_make_no_extra_call():
     broker = Broker(cash=0)
-    broker.get_orderable_checked = lambda code: pytest.fail("no sleeve, no question")
+    broker.get_orderable_checked = lambda code, price: pytest.fail("no sleeve, no question")
     assert buy_stock(broker, 100_000)["success"] and not live.LEDGER.exists()
     run(Broker())                                                  # someone else's sleeve
     broker.account_name = "other"
@@ -253,11 +263,34 @@ def test_korean_window_skips_open_and_close(monkeypatch):
     assert [at(9, 4), at(9, 5), at(15, 14), at(15, 15)] == [False, True, True, False]
 
 
-def test_tool_is_silent_when_off_and_winds_down_leftovers(monkeypatch):
-    import sys
-    sys.path.insert(0, "tools")
-    import safe_sleeve_rebalance as tool
+def rebalance_tool():
+    if "tools" not in sys.path:
+        sys.path.insert(0, "tools")
+    import safe_sleeve_rebalance
 
+    return safe_sleeve_rebalance
+
+
+def test_tool_log_has_no_account_or_money(monkeypatch, capsys):
+    tool = rebalance_tool()
+
+    def make_trader(market, name):
+        logging.getLogger("trading.domestic_stock_trading").info("Account: %s (1111****), total 123,456,789 KRW", name)
+        logging.getLogger("trading.domestic_stock_trading").error("Max retries exceeded with url: /x?CANO=11112222")
+        return SimpleNamespace(name=name)
+
+    monkeypatch.setattr(logging.root, "handlers", [])
+    monkeypatch.setattr("dotenv.load_dotenv", lambda *a, **k: None)
+    monkeypatch.setattr(tool, "product_rows", lambda market, day: LIQUID)
+    monkeypatch.setattr(tool, "make_trader", make_trader)
+    monkeypatch.setattr(live, "rebalance", lambda *a, **k: {"reason": "IN_BAND", "resolved": True, "orders": 0})
+    assert tool.main(["--market", "kr"]) == 0
+    text = "".join(capsys.readouterr())
+    assert "reason=IN_BAND" in text and not any(word in text for word in ("acct", "1111", "123,456"))
+
+
+def test_tool_is_silent_when_off_and_winds_down_leftovers(monkeypatch):
+    tool = rebalance_tool()
     seen = []
     monkeypatch.setattr("dotenv.load_dotenv", lambda *a, **k: None)
     monkeypatch.setattr(tool, "product_rows", lambda market, day: LIQUID)
@@ -266,6 +299,7 @@ def test_tool_is_silent_when_off_and_winds_down_leftovers(monkeypatch):
         (trader.name, live)) or {"reason": "OK", "resolved": True, "orders": 0})
     monkeypatch.delenv("SAFE_SLEEVE_MODE", raising=False)
     monkeypatch.setenv("SAFE_SLEEVE_LIVE_ACCOUNTS", "KR:main")
+    monkeypatch.setattr("logging.basicConfig", lambda **k: None)
     assert tool.main(["--market", "kr"]) == 0 and seen == []       # off
     monkeypatch.setattr(live, "accounts", lambda market: ["real:old"])
     assert tool.main(["--market", "kr"]) == 0 and seen == [("old", False)]
@@ -286,15 +320,160 @@ def test_korean_trader_reads_orderable_cash_strictly():
         return SimpleNamespace(isOK=lambda: True, getBody=lambda: SimpleNamespace(output=answer))
 
     trader._request = request
-    assert trader.get_orderable_checked("000660") == {"amount": 5000.0, "unit_price": 1300.0}
-    assert seen["tr"] == "TTTC8908R" and seen["PDNO"] == "000660" and seen["ORD_DVSN"] == "01"
+    assert trader.get_orderable_checked("000660", 1000.0) == {"amount": 5000.0, "unit_price": 1300.0}
+    assert seen["tr"] == "TTTC8908R" and seen["PDNO"] == "000660" and (seen["ORD_DVSN"], seen["ORD_UNPR"]) == ("01", "1000")
     answer["nrcvb_buy_amt"] = ""
-    assert trader.get_orderable_checked("000660") is None          # blank is unknown, not zero
+    assert trader.get_orderable_checked("000660", 1000.0) is None          # blank is unknown, not zero
 
 
 def test_korean_market_buy_needs_cash_at_the_brokers_sizing_price():
     broker = Broker(cash=110_000)
-    broker.get_orderable_checked = lambda code: {"amount": 110_000.0, "unit_price": 1300.0}
+    broker.get_orderable_checked = lambda code, price: {"amount": 110_000.0, "unit_price": 1300.0}
     order = {"stock_code": "000660", "buy_amount": 100_000, "limit_price": 1000}
     assert live._shortage(broker, "KR", order) == pytest.approx(100 * 1300 * 1.001 - 110_000)
     assert live._shortage(broker, "KR", {**order, "strict_budget": True}) < 0
+
+
+# ── found by the independent review of 2026-12-29 ────────────────────────────
+
+def test_a_sell_accepted_behind_a_server_error_is_not_sold_again():
+    broker = Broker(**{A: 100})                                    # the owner's
+    run(broker)
+    broker.answer = "Sell order failed: 502 - Bad Gateway"
+    new_day()
+    assert run(broker, on=False)["resolved"] is True and owned(broker) == {}
+    new_day()
+    assert run(broker, on=False)["reason"] == "NOTHING_PARKED" and broker.units[A] == 100
+
+
+@pytest.mark.parametrize("env", [{"MODE": ""}, {"MODE": "observe"}, {"LIVE_ACCOUNTS": "KR:other,US:acct"}])
+def test_switched_off_a_stock_buy_never_sells(env, monkeypatch):
+    broker = Broker()
+    run(broker)
+    units, broker.cash = dict(broker.units), 0.0                   # as many as the ledger says: only the switch holds it back
+    broker.calls.clear()
+    for name, value in env.items():
+        monkeypatch.setenv(f"SAFE_SLEEVE_{name}", value)
+    buy_stock(broker, 100_000)
+    assert [c[0] for c in broker.calls] == ["STOCK"] and broker.units == units
+
+
+def test_units_sold_by_hand_leave_the_ledger():
+    broker = Broker()
+    run(broker)
+    broker.units, broker.cash = {A: 300}, 0.0                      # 499 of 799 sold by hand
+    broker.calls.clear()
+    buy_stock(broker, 100_000)
+    assert [c[0] for c in broker.calls] == ["STOCK"]               # still switched on, but whose are the 300?
+    new_day()
+    run(broker, dry_run=True)
+    assert owned(broker) == {A: 300}
+    broker.units = {}
+    new_day()
+    assert run(broker, on=False)["reason"] == "NOTHING_PARKED" and live.accounts("KR") == []
+    broker.units = {A: 50}                                         # bought by the owner afterwards
+    assert run(broker, on=False)["orders"] == 0 and broker.units == {A: 50}
+
+
+def test_the_ceiling_counts_units_the_ledger_does_not_know(monkeypatch):
+    monkeypatch.setenv("SAFE_SLEEVE_MAX_SHARE", "0.05")
+    broker = Broker(cash=970_000, **{B: 30})
+    run(broker)
+    assert broker.units == {B: 30, A: 19}                          # 5 % of the account in all, not 5 % more
+
+
+def test_a_blocked_duplicate_buy_sells_nothing(tmp_path):
+    from prism_core.order_intents import IntentStore, OrderIntent
+
+    broker, store = Broker(), IntentStore(str(tmp_path / "intents.sqlite"))
+    run(broker)
+    broker.cash = 0.0
+    broker.calls.clear()
+    intent = OrderIntent.create(market="KR", account_id="x", symbol="000660", side="buy", order_style="smart", source="s",
+                                source_decision_id="d", source_position_id="p", cash_amount=1e5, limit_price=1e3, reason="r")
+    assert store.reserve(intent)[0]
+
+    async def go():
+        async with ExecutionService(broker, intent_store=store) as service:
+            return await service.execute_buy(stock_code="000660", buy_amount=100_000, limit_price=1000, intent=intent)
+
+    assert not asyncio.run(go())["success"] and broker.calls == []
+
+
+class Transport:
+    """The Korean trader class over a fake KIS connection, so requests, the env lock and time limits are the real ones."""
+
+    def __init__(self, monkeypatch):
+        from trading import domestic_stock_trading as module
+
+        self.broker, self.delay, self.sent, self.bad_gateway = Broker(), {}, [], set()
+        ka = module.ka
+        monkeypatch.setattr(ka.requests, "get", self.request)
+        monkeypatch.setattr(ka.requests, "post", self.request)
+        monkeypatch.setattr(ka, "getTREnv", lambda: SimpleNamespace(my_url=""))
+        monkeypatch.setattr(ka, "_getBaseHeader", dict)
+        monkeypatch.setattr(ka, "isPaperTrading", lambda: False)
+        monkeypatch.setattr(ka, "_note_order_request", lambda *a, **k: None)
+        self.trader = trader = module.DomesticStockTrading.__new__(module.DomesticStockTrading)
+        trader.mode, trader.account_name, trader.auto_trading, trader.buy_amount = "real", "acct", True, 1000
+        trader.trenv = SimpleNamespace(my_acct="0", my_prod="01")
+        trader._activate_account = lambda: None
+
+    def request(self, url, headers, timeout, params=None, data=None):
+        name, p = url.rsplit("/", 1)[1], params or json.loads(data)
+        self.sent.append((time.monotonic(), name))
+        wait = self.delay.get(name, self.delay.get("*", 0))
+        time.sleep(min(wait, timeout))
+        if wait > timeout:
+            raise OSError("read timed out")
+        body = self.answer(name, headers["tr_id"], p)
+        if name in self.bad_gateway:
+            return SimpleNamespace(status_code=504, text="<html>Gateway Time-out</html>")
+        return SimpleNamespace(status_code=200, headers={"tr_cont": ""}, json=lambda: {"rt_cd": "0", "msg_cd": "", "msg1": "", **body})
+
+    def answer(self, name, tr_id, p):
+        broker = self.broker
+        if name == "inquire-balance":
+            rows, summary = broker._get_portfolio_checked()[1], broker.get_account_summary()
+            return {"output1": [{"pdno": r["stock_code"], "hldg_qty": str(r["quantity"]), "prpr": str(r["current_price"]),
+                                 "evlu_amt": str(r["eval_amount"])} for r in rows],
+                    "output2": [{"tot_evlu_amt": str(summary["total_eval_amount"]),
+                                 "scts_evlu_amt": str(summary["total_eval_amount"] - summary["total_cash"])}]}
+        if name == "inquire-price":
+            return {"output": {"stck_prpr": str(int(broker.price)), "acml_vol": "1"}}
+        if name == "inquire-psbl-order":
+            return {"output": {"nrcvb_buy_amt": str(broker.cash), "psbl_qty_calc_unpr": str(broker.price)}}
+        if name == "order-cash":
+            return {"output": {"ODNO": broker._order("buy" if tr_id == "TTTC0012U" else "sell", p["PDNO"], int(p["ORD_QTY"]))["order_no"]}}
+        assert name == "inquire-daily-ccld"
+        return {"output1": broker.rows}
+
+
+def test_a_buy_accepted_behind_a_server_error_is_not_bought_again(monkeypatch):
+    monkeypatch.setenv("SAFE_SLEEVE_MAX_SHARE", "0.05")
+    kis = Transport(monkeypatch)
+    kis.bad_gateway = {"order-cash"}
+    assert run(kis.trader)["resolved"] is True and owned(kis.trader) == {A: 49}
+    kis.bad_gateway = set()
+    new_day()
+    assert run(kis.trader)["orders"] == 0 and kis.broker.units == {A: 49}
+
+
+@pytest.mark.parametrize("delay", [{"*": 1.4}, {"inquire-balance": 60}, {"order-cash": 60}])
+def test_nothing_of_the_sleeve_starts_after_the_time_limit(delay, monkeypatch):
+    kis = Transport(monkeypatch)
+    run(kis.trader)
+    kis.broker.cash, kis.sent, kis.delay = 0.0, [], delay
+    monkeypatch.setattr(live, "HOOK_SECONDS", 3.0)
+
+    async def stock_order(**kwargs):   # the real one starts with a quote over the same connection
+        return await asyncio.to_thread(kis.trader._request, "/quote-for-the-stock-order", "X", {"PDNO": "000660"})
+
+    kis.answer = (lambda answer: lambda name, *a: {} if name.startswith("quote") else answer(name, *a))(kis.answer)
+    kis.trader.async_buy_stock = stock_order
+    started = time.monotonic()
+    buy_stock(kis.trader, 100_000)
+    time.sleep(1.5)                                                # an abandoned thread would show itself here
+    (stock,) = [at for at, name in kis.sent if name.startswith("quote")]
+    others = [at for at, name in kis.sent if not name.startswith("quote")]
+    assert others and stock - started < 3.3 and max(others) < stock
