@@ -114,13 +114,13 @@ def sessions_held(bars, market, buy_date):
 
 def average_entry(scenario):
     """(average entry, number of buys) for a micro-split holding with more than one leg, else None."""
-    from prism_core.micro_split_live import record as micro_record, weighted_entry
+    from prism_core.micro_split_live import average_entry as held_average, record as micro_record
     block = micro_record(R.load_scenario(scenario))
     legs = (block or {}).get("legs") or []
     if len(legs) < 2:
         return None
     try:
-        return float(weighted_entry(legs)), len(legs)
+        return float(held_average(block)), len(legs)
     except Exception:  # noqa: BLE001
         return None
 

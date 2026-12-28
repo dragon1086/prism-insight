@@ -599,12 +599,15 @@ export function TradingHistoryPage({ history: allHistory, summary, prismPerforma
                     <p className={`font-serif text-2xl leading-none tracking-tight tabular-nums mt-1 ${signTone(trade.profit_rate)}`}>
                       {formatPercent(trade.profit_rate)}
                     </p>
-                    {(trade.allocation ?? 1) < 1 || (trade.add_count || 0) > 0 ? (
+                    {(trade.allocation ?? 1) < 1 || (trade.add_count || 0) > 0 || (trade.partial_sale_count || 0) > 0 ? (
                       <p className="text-[11px] text-muted-foreground mt-1 tabular-nums">
                         {language === "ko"
                           ? `${trade.allocation_label || `비중 ${Math.round((trade.allocation ?? 1) * 100)}%`} · 슬롯 기준 ${formatPercent(trade.slot_profit_rate ?? trade.profit_rate * (trade.allocation ?? 1))}`
                           : `${(trade.allocation_label || `${Math.round((trade.allocation ?? 1) * 100)}%`).replace("비중", "Alloc")} · slot ${formatPercent(trade.slot_profit_rate ?? trade.profit_rate * (trade.allocation ?? 1))}`}
                         {(trade.add_count || 0) > 0 ? (language === "ko" ? " · 매수가는 평균" : " · avg entry") : ""}
+                        {(trade.partial_sale_count || 0) > 0
+                          ? (language === "ko" ? " · 수익률은 일부 매도분 포함" : ` · return includes ${trade.partial_sale_count} partial sale(s)`)
+                          : ""}
                       </p>
                     ) : null}
                   </div>

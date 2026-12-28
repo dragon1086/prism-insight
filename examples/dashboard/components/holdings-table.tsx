@@ -186,6 +186,13 @@ export function HoldingsTable({ holdings, onStockClick, title = "보유 종목",
                                   {language === "ko" ? "평균 " : "Avg "}{formatCurrency(holding.average_entry)}
                                 </span>
                               ) : null}
+                              {(holding.partial_sale_count || 0) > 0 ? (
+                                <span className="text-[10px]">
+                                  {language === "ko"
+                                    ? `일부 매도 ${holding.partial_sale_count}회 · 실현 ${formatPercent(holding.partial_sale_profit)}(슬롯 기준)`
+                                    : `${holding.partial_sale_count} partial sale(s) · realized ${formatPercent(holding.partial_sale_profit)} of a slot`}
+                                </span>
+                              ) : null}
                             </div>
                           ) : null}
                         </TableCell>

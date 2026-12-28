@@ -166,7 +166,8 @@ def review_block(block, *, market, language, valid_for, stop_loss=None, pulse=No
     lang, market = _lang(language), str(market).upper()
     allocation = round(float(block["allocation"]) * 100)
     legs = block["legs"]
-    average = P.weighted_entry(legs)
+    from prism_core.micro_split_live import average_entry  # what is held now (a part may have been sold)
+    average = average_entry(block)
     history = ", ".join(f"{leg['kind']} {round(float(leg['allocation']) * 100)}% @ "
                         f"{_money(leg['price'], market, lang)}" + (f" ({leg['scenario_id']})" if leg.get("scenario_id")
                                                                    else "") for leg in legs)

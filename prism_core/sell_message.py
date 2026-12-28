@@ -60,7 +60,22 @@ def return_line(profit_rate, scenario, *, label="수익률"):
     fraction = slot_fraction(scenario)
     if fraction != 1:  # a leader first buy can weigh more than one slot
         line += f" (실제 투입 비중 {round(fraction * 100)}% 반영 시 {rate * fraction:+.2f}%)"
-    return line
+    return line + _partial_sales_note(scenario)
+
+
+def _partial_sales_note(scenario):
+    """' · 앞서 일부 매도 2회 포함' when the closed position sold parts earlier, else ''."""
+    import json
+
+    from prism_core.micro_split_live import FOLDED, record
+
+    try:
+        block = record(json.loads(scenario or "{}") if isinstance(scenario, str) else scenario)
+    except (ValueError, TypeError):
+        return ""
+    if not block or not block.get(FOLDED):
+        return ""
+    return f" · 앞서 일부 매도 {len(block.get('sold') or [])}회 포함"
 
 
 def allocation_after_adds(scenario, *, profit_rate, market):

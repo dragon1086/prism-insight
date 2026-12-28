@@ -7,7 +7,8 @@ their returns must count by that fraction instead of as a full slot.
 Unknown or malformed metadata keeps the legacy full-slot weight. A leader first buy
 (prism_core.leader_first_buy) bought ``extra_allocation`` on top of its micro-split allocation,
 so that row can weigh more than one slot. A part sold while the row stays open
-(prism_core.partial_sale, the block's ``sold`` list) no longer occupies the slot.
+(prism_core.partial_sale, the block's ``sold`` list) no longer occupies the slot; once the row is closed
+(``sold_in_profit_rate``) the trade weighs everything it bought again, with the sold parts in its profit_rate.
 """
 from __future__ import annotations
 
@@ -57,7 +58,7 @@ def slot_fraction(scenario: Any) -> float:
     if isinstance(live, dict) and live.get("contract") == "micro-split-live-v1":
         allocation = _fraction(live.get("allocation"))
         if allocation is not None:
-            return allocation + _leader_extra(live) - _sold(live)
+            return allocation + _leader_extra(live) - (0.0 if live.get("sold_in_profit_rate") else _sold(live))
     owned = scenario.get("_oneil_execution")
     if isinstance(owned, dict):
         allocation = _fraction(owned.get("strategy_allocation"))

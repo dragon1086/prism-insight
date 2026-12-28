@@ -139,7 +139,8 @@ def rows_cost_weighted_entry(rows):
             scenario = json.loads(scenario or "{}")
         block = record(scenario)
         if block is not None:
-            weight, entry = _dec(block["allocation"]) + leg_extra(block["legs"][0]), weighted_entry(block["legs"])
+            # what the row holds now (without a partial sale: allocation + leader extra at the leg-weighted entry)
+            weight, entry = held(block)[0], average_entry(block)
         else:
             weight, entry = Decimal(str(slot_fraction(scenario))), _dec(buy_price)
         cost += weight
@@ -568,6 +569,34 @@ def held(block):
     return weight, units
 
 
+def average_entry(block):
+    """Cost-weighted entry of what the row holds now (``weighted_entry`` of the legs until an add follows a sale)."""
+    weight, units = held(block)
+    return weight / units
+
+
+def sold_profit(block):
+    """Realized return of the parts sold while the row stayed open, in percent of one slot (0 without a sale)."""
+    return float(sum((_dec(sale["allocation"]) * (_dec(sale["price"]) / _dec(sale["entry_price"]) - 1) * 100
+                      for sale in block.get("sold") or []), Decimal(0)))
+
+
+FOLDED = "sold_in_profit_rate"  # on a closed row: its profit_rate and weight are those of the whole position
+
+
+def position_profit_rate(profit_rate, scenario):
+    """Return of the whole position when its row closes: the parts sold earlier and the rest sold now, weighted
+    at cost (user decision 2026-12-28: one position counts once). ``profit_rate`` unchanged without a sale."""
+    try:
+        block = record(json.loads(scenario) if isinstance(scenario, str) else scenario)
+        if block is None or not block.get("sold"):
+            return profit_rate
+        weight = float(held(block)[0])
+        return (float(profit_rate) * weight + sold_profit(block)) / (weight + float(sold_weight(block)))
+    except Exception:  # noqa: BLE001 - never block an exit over its bookkeeping
+        return profit_rate
+
+
 def apply_add(scenario, *, delta, price, at, bar_end, intent_id=None, extra=None):
     """Return (new_scenario, new_buy_price) after an in-slot add; never above one slot.
 
@@ -597,6 +626,13 @@ def display(scenario):
     extra = float(leg_extra(block["legs"][0]))  # a leader first buy shows what it really holds
     current = round((float(block["allocation"]) + extra) * 100)
     first = round((float(block["legs"][0]["allocation"]) + extra) * 100)
+    sold = block.get("sold") or []
+    if sold and block.get(FOLDED):  # a closed row weighs everything it bought
+        path = f"{first}%→{current}%, " if current != first else ""
+        return f"비중 {current}% ({path}일부 매도 {len(sold)}회 포함)"
+    if sold:  # bought up to ``current``, part of it sold since
+        path = f"{first}%→{current}%, " if current != first else f"{current}%에서 "
+        return f"비중 {round(float(held(block)[0]) * 100)}% ({path}일부 매도 {len(sold)}회)"
     return f"비중 {current}%" if current == first else f"비중 {current}% ({first}%→{current}%)"
 
 
@@ -1287,7 +1323,7 @@ def allocation_line(scenario, *, profit_rate=None, current_price=None, market="K
     label = display(scenario) or f"비중 {round(fraction * 100)}%"
     parts = [label.replace("비중", "Allocation") + " of one slot" if us else label + " (1슬롯 기준)"]
     if block is not None and len(block["legs"]) > 1:
-        average = float(weighted_entry(block["legs"]))
+        average = float(average_entry(block))
         price = f"${average:,.2f}" if usd else f"{average:,.0f}원"
         parts.append(f"Average entry {price}" if us else f"평균 매수가 {price}")
         if current_price:
@@ -1295,6 +1331,10 @@ def allocation_line(scenario, *, profit_rate=None, current_price=None, market="K
     if profit_rate is not None:
         weighted = profit_rate * fraction
         parts.append(f"Slot-weighted P&L {weighted:+.2f}%" if us else f"슬롯 기준 손익 {weighted:+.2f}%")
+    if block is not None and block.get("sold") and not block.get(FOLDED):
+        realized = sold_profit(block)
+        parts.append(f"Realized on partial sales {realized:+.2f}% of one slot" if us
+                     else f"일부 매도 실현 손익 {realized:+.2f}%(슬롯 기준)")
     return indent + " / ".join(parts) + "\n"
 
 
@@ -1451,8 +1491,12 @@ def exit_basis(cursor, market, holding_ids, scenario):
     block = record(loaded)
     if block is None:
         return None
+    if block.get("sold"):  # the closed row stands for the whole position (position_profit_rate)
+        loaded = deepcopy(loaded)
+        record(loaded)[FOLDED] = True
+        return float(average_entry(block)), json.dumps(loaded, ensure_ascii=False)
     text = scenario if isinstance(scenario, str) else json.dumps(scenario, ensure_ascii=False)
-    return float(weighted_entry(block["legs"])), text
+    return float(average_entry(block)), text
 
 
 def dashboard_fields(scenario, *, buy_price=None, current_price=None):
@@ -1468,14 +1512,24 @@ def dashboard_fields(scenario, *, buy_price=None, current_price=None):
             scenario = {}
     fraction = slot_fraction(scenario)
     block = record(scenario)
-    entry = float(weighted_entry(block["legs"])) if block is not None else buy_price
+    entry = float(average_entry(block)) if block is not None else buy_price
     fields = {"allocation": fraction, "allocation_label": display(scenario) or (
         f"비중 {round(fraction * 100)}%" if fraction < 1 else None), "average_entry": entry,
         "add_count": max(len(block["legs"]) - 1, 0) if block is not None else 0}
     if block is not None and isinstance(block.get("pyramid_row"), dict):
         fields["pyramid_entry_no"] = block["pyramid_row"].get("entry_no")
+    sold = (block.get("sold") or []) if block is not None else []
     if current_price and entry:
-        fields["slot_profit_rate"] = (float(current_price) / float(entry) - 1) * 100 * fraction
+        # with partial sales: what is (or was last) held at this price plus what the sold parts realized
+        weight = float(held(block)[0]) if sold else fraction
+        fields["slot_profit_rate"] = (float(current_price) / float(entry) - 1) * 100 * weight + (
+            sold_profit(block) if sold else 0)
+    if sold:
+        fields["partial_sale_count"], fields["partial_sale_profit"] = len(sold), sold_profit(block)
+        fields["partial_sales"] = [
+            {"at": sale.get("at"), "reason": sale.get("reason"), "allocation": float(sale["allocation"]),
+             "price": float(sale["price"]),
+             "profit_rate": (float(sale["price"]) / float(sale["entry_price"]) - 1) * 100} for sale in sold]
     return fields
 
 
@@ -1661,7 +1715,7 @@ def journal_position_line(scenario, profit_rate=None):
             tilted += f" (leader first buy x{float(lead['factor']):g} of {float(lead['base']):.0%})"
         parts.append(f"initial {first:.0%}{tilted}, {adds} add(s)")
         if adds:
-            parts.append(f"cost-weighted entry {float(weighted_entry(legs)):,.2f}")
+            parts.append(f"cost-weighted entry {float(average_entry(block)):,.2f}")
     if profit_rate is not None:
         parts.append(f"slot-weighted return {profit_rate * fraction:+.2f}%")
     return "- Position Size (micro-split): " + "; ".join(parts) + "\n"

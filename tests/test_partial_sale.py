@@ -225,3 +225,37 @@ def test_a_secondary_account_sells_without_a_second_message_or_signal(sold):
     agent.conn.execute("UPDATE us_stock_holdings SET account_key='other' WHERE id=1")
     assert run()["status"] == "SOLD" and len(_Trading.calls) == 1 and _Trading.calls[0][1]["intent"].account_id == "other"
     assert agent.message_queue == [] and signals == [] and len(emitted) == 1
+
+
+def test_displays_say_what_is_held_and_what_the_sales_realized():
+    sold_row, _ = _sell(_row())                                         # 0.5 slot at 100, 0.2 of it sold at 200
+    assert live.display(sold_row) == "비중 30% (50%에서 일부 매도 1회)"
+    line = live.allocation_line(sold_row, profit_rate=50.0, market="US", language="ko")
+    assert "슬롯 기준 손익 +15.00%" in line and "일부 매도 실현 손익 +20.00%(슬롯 기준)" in line
+    fields = live.dashboard_fields(sold_row, buy_price=100, current_price=150)
+    assert fields["allocation"] == pytest.approx(0.3) and fields["average_entry"] == pytest.approx(100)
+    assert fields["partial_sale_count"] == 1 and fields["partial_sale_profit"] == pytest.approx(20.0)
+    assert fields["slot_profit_rate"] == pytest.approx(35.0)            # 15 still held + 20 realized
+    assert fields["partial_sales"][0]["profit_rate"] == pytest.approx(100.0)
+    assert "partial_sale_count" not in live.dashboard_fields(_row(), buy_price=100, current_price=150)
+    assert live.rows_cost_weighted_entry([(100, sold_row), (300, {})]) == pytest.approx(1.3 / (0.3 / 100 + 1 / 300))
+
+
+def test_a_closed_row_counts_once_with_the_sold_parts_in_its_return(tmp_path):
+    from prism_core.sell_message import return_line
+    from prism_core.slot_weight import weighted_profit_rate
+
+    sold_row, _ = _sell(_row())                                         # 0.2 slot sold at +100 %, 0.3 slot left
+    assert live.position_profit_rate(50.0, sold_row) == pytest.approx((50 * 0.3 + 100 * 0.2) / 0.5)   # 70 %
+    assert live.position_profit_rate(50.0, _row()) == 50.0 and live.position_profit_rate(50.0, "not json") == 50.0
+    conn = _db(sold_row)
+    entry, closed = live.exit_basis(conn.cursor(), "US", [1], "{}")
+    assert entry == pytest.approx(100) and json.loads(conn.execute(
+        "SELECT scenario FROM us_stock_holdings WHERE id=1").fetchone()[0]) == sold_row   # the open row is untouched
+    assert slot_fraction(closed) == 0.5                                 # the trade weighs all it bought again
+    assert weighted_profit_rate(70.0, closed) == pytest.approx(35.0)    # = 15 on the rest + 20 on the sold part
+    assert row_ledger_quantity(closed) == 3                             # the closing order still sells what is left
+    assert live.dashboard_fields(closed, buy_price=100, current_price=150)["slot_profit_rate"] == pytest.approx(35.0)
+    assert return_line(70.0, closed).endswith("· 앞서 일부 매도 1회 포함") and "일부 매도" not in return_line(70.0, _row())
+    assert "일부 매도 실현" not in live.allocation_line(closed, profit_rate=70.0, market="US", language="ko")
+    assert live.display(json.loads(closed)) == "비중 50% (일부 매도 1회 포함)"

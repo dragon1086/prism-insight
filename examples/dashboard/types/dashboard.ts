@@ -87,6 +87,10 @@ export interface Holding {
   average_entry?: number
   add_count?: number
   slot_profit_rate?: number
+  /** Parts sold while the position stayed open: count, realized return in percent of one slot, and each sale */
+  partial_sale_count?: number
+  partial_sale_profit?: number
+  partial_sales?: { at?: string; reason?: string; allocation: number; price: number; profit_rate: number }[]
   scenario?: {
     portfolio_analysis?: string
     valuation_analysis?: string
@@ -125,6 +129,10 @@ export interface Trade {
   average_entry?: number
   add_count?: number
   slot_profit_rate?: number
+  /** Parts sold while the position stayed open: count, realized return in percent of one slot, and each sale */
+  partial_sale_count?: number
+  partial_sale_profit?: number
+  partial_sales?: { at?: string; reason?: string; allocation: number; price: number; profit_rate: number }[]
   scenario?: {
     target_price?: number
     stop_loss?: number
