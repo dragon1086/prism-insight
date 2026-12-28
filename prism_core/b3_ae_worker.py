@@ -500,6 +500,7 @@ class B3AeWorker:
                 return dict(out, status="SKIP", reason="LATE_LEG_CLOSED")
             if stop and stop["session"] != today:  # signalled at an earlier close: sold in this close phase
                 if done in self._late_executed or self._sell_day_block(db, campaign["symbol"], today, current):
+                    self._late_done.add(done)  # one attempt a session; a sell day leaves it to the next one
                     return dict(out, status="WAIT", reason="STOP_PENDING")
                 self._late_executed.add(done)
                 result = self.providers["late_stop"](campaign, today, price, current)
