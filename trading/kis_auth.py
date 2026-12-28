@@ -1425,13 +1425,14 @@ def _url_fetch(
         print(f"<header>\n{headers}")
         print(f"<body>\n{params}")
 
+    timeout = REQUEST_TIMEOUT.get()
     started = time.monotonic()
     try:
         if postFlag:
             # if (hashFlag): set_order_hash_key(headers, params)
-            res = requests.post(url, headers=headers, data=json.dumps(params), timeout=REQUEST_TIMEOUT.get())
+            res = requests.post(url, headers=headers, data=json.dumps(params), timeout=timeout)
         else:
-            res = requests.get(url, headers=headers, params=params, timeout=REQUEST_TIMEOUT.get())
+            res = requests.get(url, headers=headers, params=params, timeout=timeout)
     except Exception as exc:
         if postFlag:
             _note_order_request(tr_id, params, error=exc, started=started)
