@@ -153,7 +153,8 @@ jobs:
             tests/test_stock_tracking_agent_process_reports.py tests/test_kr_pending_entry.py \
             tests/test_kr_order_budget.py -q
           # Safe-asset sleeve: parked bill funds stay out of the stock paths and displays.
-          python -m pytest tests/test_safe_sleeve.py tests/test_sleeve_coexist.py tests/test_holdings_reconcile.py -q
+          python -m pytest tests/test_safe_sleeve.py tests/test_safe_sleeve_live.py tests/test_sleeve_coexist.py \
+            tests/test_holdings_reconcile.py -q
           # First-buy pause gates (sideways-from-bull, narrow bull KR, extended bull US) and the KR breadth job.
           python -m pytest tests/test_deceptive_bull_gate.py tests/test_market_breadth.py \
             tests/test_sideways_from_bull_gate.py tests/test_research_engine_contract.py -q
@@ -165,7 +166,7 @@ jobs:
             prism-us/tests/test_us_parallel_trading_analysis.py \
             prism-us/tests/test_us_stock_tracking_agent_process_reports.py \
             prism-us/tests/test_trading_agents_prompt_rules.py \
-            prism-us/tests/test_us_order_budget.py -q
+            prism-us/tests/test_us_order_budget.py prism-us/tests/test_us_safe_sleeve_live.py -q
           python -m pytest prism-us/tests/test_us_extended_bull_gate.py \
             prism-us/tests/test_us_sideways_from_bull_labels.py -q
 

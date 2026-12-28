@@ -1878,6 +1878,28 @@ class DomesticStockTrading:
             logger.error(f"Error during account summary inquiry: {str(e)}")
             return {}
 
+    def get_orderable_checked(self, stock_code: str, price: float) -> Optional[Dict[str, float]]:
+        """Cash the broker accepts for a market buy (매수가능조회 TTTC8908R): {'amount', 'unit_price'}, or None.
+
+        ``amount`` is nrcvb_buy_amt (no margin credit); ``unit_price`` is the price KIS sizes a market
+        order with, above the current price. A blank or failed answer is None, never 0.
+        """
+        params = {
+            "CANO": self.trenv.my_acct, "ACNT_PRDT_CD": self.trenv.my_prod, "PDNO": stock_code,
+            "ORD_UNPR": str(int(price)), "ORD_DVSN": "01", "CMA_EVLU_AMT_ICLD_YN": "N", "OVRS_ICLD_YN": "N",
+        }
+        try:
+            res = self._request("/uapi/domestic-stock/v1/trading/inquire-psbl-order",
+                                "TTTC8908R" if self.mode == "real" else "VTTC8908R", params)
+            if not res.isOK():
+                logger.warning(f"Orderable-cash inquiry failed: {res.getErrorCode()} - {res.getErrorMessage()}")
+                return None
+            output = res.getBody().output
+            return {"amount": float(output["nrcvb_buy_amt"]), "unit_price": float(output["psbl_qty_calc_unpr"])}
+        except Exception as e:
+            logger.warning(f"Error during orderable-cash inquiry: {type(e).__name__}")
+            return None
+
     # ──────────────────────────────────────────────────────────────────────────
     # Fill-chaser (구 Loop C) prerequisites — order amend/cancel + unfilled inquiry TR wrappers.
     #

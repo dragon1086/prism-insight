@@ -33,7 +33,7 @@ CURRENCY = {"kr": "KRW", "us": "USD"}
 EXEC_LOOKBACK_DAYS = 7
 
 
-def make_trader(market: str):
+def make_trader(market: str, account_name: Optional[str] = None):
     import yaml
     # Same order as trading/portfolio_telegram_reporter.py: the root `trading` package must win.
     for i, sub in enumerate(("trading", "prism-us", "prism-us/trading"), start=1):
@@ -42,7 +42,7 @@ def make_trader(market: str):
     with open(PROJECT_ROOT / "trading" / "config" / "kis_devlp.yaml", encoding="UTF-8") as f:
         mode = yaml.safe_load(f)["default_mode"]
     svr = "vps" if mode == "demo" else "prod"
-    account = ka.resolve_account(svr=svr, product="01", market=market)
+    account = ka.resolve_account(svr=svr, product="01", market=market, account_name=account_name)
     if market == "kr":
         from trading.domestic_stock_trading import DomesticStockTrading
         return DomesticStockTrading(mode=mode, account_name=account["name"], product_code=account["product"])

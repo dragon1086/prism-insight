@@ -3,6 +3,7 @@
 # ====|  Includes common API call functions                                  |=====================
 
 import asyncio
+import contextvars
 import copy
 import json
 import logging
@@ -1392,6 +1393,21 @@ class APIRespError(APIResp):
 ########### API call wrapping : Common API call
 
 
+# time.monotonic() after which the calling context may not use the broker connection; None is no limit. A side task
+# (prism_core/safe_sleeve_live.py) sets it for its own thread so it can never hold the env lock past that moment.
+REQUEST_DEADLINE = contextvars.ContextVar("kis_request_deadline", default=None)
+
+
+def _request_timeout():
+    deadline = REQUEST_DEADLINE.get()
+    if deadline is None:
+        return 30
+    timeout = (deadline - time.monotonic()) / 2   # requests spends it twice: once to connect, once to read
+    if timeout < 1:
+        raise TimeoutError("request deadline reached; nothing was sent")
+    return timeout
+
+
 def _url_fetch(
         api_url, ptr_id, tr_cont, params, appendHeaders=None, postFlag=False, hashFlag=True
 ):
@@ -1420,13 +1436,14 @@ def _url_fetch(
         print(f"<header>\n{headers}")
         print(f"<body>\n{params}")
 
+    timeout = _request_timeout()
     started = time.monotonic()
     try:
         if postFlag:
             # if (hashFlag): set_order_hash_key(headers, params)
-            res = requests.post(url, headers=headers, data=json.dumps(params), timeout=30)
+            res = requests.post(url, headers=headers, data=json.dumps(params), timeout=timeout)
         else:
-            res = requests.get(url, headers=headers, params=params, timeout=30)
+            res = requests.get(url, headers=headers, params=params, timeout=timeout)
     except Exception as exc:
         if postFlag:
             _note_order_request(tr_id, params, error=exc, started=started)

@@ -3,37 +3,56 @@ from prism_core import safe_sleeve as s
 LIQ = [("A", 1000.0, 0.03), ("B", 400.0, 0.03)]
 
 
-def test_parks_cash_above_buffer_and_caps_by_traded_value():
-    p = s.plan(total=1000, cash=1000, parked=0, products=[("A", 1e6, 0.03)])
+def plan(total, cash, parked, products, **kw):
+    return s.plan(total, cash, parked, products, min_yield=0.01, **kw)
+
+
+def test_parks_cash_above_band_and_caps_by_traded_value():
+    p = plan(1000, 1000, 0, [("A", 1e6, 0.03)])
     assert p["target"] == 800 and p["trade"] == 800 and p["reason"] == "OK"
-    capped = s.plan(total=1000, cash=1000, parked=0, products=LIQ)
+    capped = plan(1000, 1000, 0, LIQ)
     assert [leg["amount"] for leg in capped["legs"]] == [50.0, 20.0]   # 5 % of each product's traded value
     assert capped["reason"] == "CAPPED" and capped["deferred"] == 730
 
 
-def test_sells_when_stocks_took_the_cash():
-    p = s.plan(total=1000, cash=50, parked=500, products=[("A", 1e6, 0.03)])
-    assert p["target"] == 350 and p["trade"] == -150
-
-
-def test_small_change_is_skipped():
-    assert s.plan(total=1000, cash=220, parked=0, products=LIQ)["reason"] == "BELOW_THRESHOLD"
+def test_band_edges():
+    big = [("A", 1e6, 0.03)]
+    assert plan(1000, 49, 500, big)["trade"] == -151                   # below 5 %: back to 20 %
+    assert plan(1000, 401, 0, big)["trade"] == 201                     # above 40 %: back to 20 %
+    for cash in (50, 200, 400):
+        assert plan(1000, cash, 500, big)["reason"] == "IN_BAND"
+    assert plan(1000, 49, 0, big)["reason"] == "BELOW_THRESHOLD"       # nothing parked to sell
+    assert plan(1000, 1000, 0, big, room=50)["trade"] == 50
+    assert plan(1000, 900, 60, big, room=-10)["trade"] == 0      # over the ceiling is held, not sold
 
 
 def test_unknown_or_low_yield_never_buys_but_still_sells():
-    assert s.plan(1000, 1000, 0, [("A", 1e6, None)])["reason"] == "MISSING_YIELD"
-    assert s.plan(1000, 1000, 0, [("A", 1e6, 0.002)])["reason"] == "YIELD_BELOW_MIN"
-    assert s.plan(1000, 1000, 0, [("A", None, 0.03)])["reason"] == "MISSING_LIQUIDITY"
-    assert s.plan(1000, 50, 500, [("A", 1e6, None)])["trade"] == -150
+    assert plan(1000, 1000, 0, [("A", 1e6, None)])["reason"] == "MISSING_YIELD"
+    assert plan(1000, 1000, 0, [("A", 1e6, 0.002)])["reason"] == "YIELD_BELOW_MIN"
+    assert plan(1000, 1000, 0, [("A", None, 0.03)])["reason"] == "MISSING_LIQUIDITY"
+    assert plan(1000, 40, 500, [("A", 1e6, None)])["trade"] == -160
+    assert s.MIN_YIELD == {"KR": 0.01, "US": 0.02}
 
 
 def test_switch_defaults_off(monkeypatch):
-    monkeypatch.delenv("SAFE_SLEEVE_MODE", raising=False)
+    for name in ("SAFE_SLEEVE_MODE", "SAFE_SLEEVE_LIVE_ACCOUNTS"):
+        monkeypatch.delenv(name, raising=False)
     assert s.mode() == "off"
-    monkeypatch.setenv("SAFE_SLEEVE_MODE", "live")      # live is not implemented: stays off
-    assert s.mode() == "off"
-    monkeypatch.setenv("SAFE_SLEEVE_MODE", "observe")
-    assert s.mode() == "observe" and s.markets() == ("KR", "US")
+    for raw, want in (("live", "live"), ("observe", "observe"), ("on", "off")):
+        monkeypatch.setenv("SAFE_SLEEVE_MODE", raw)
+        assert s.mode() == want
+    assert s.markets() == ("KR", "US")
+    assert s.live_accounts("KR") == ()                                 # live without a named account buys nowhere
+    monkeypatch.setenv("SAFE_SLEEVE_LIVE_ACCOUNTS", "KR:main account, US:, KR, *")
+    assert s.live_accounts("KR") == ()                                 # named, but the mode is not live
+    monkeypatch.setenv("SAFE_SLEEVE_MODE", "live")
+    assert s.live_accounts("KR") == ("main account",) and s.live_accounts("US") == ()
+
+
+def test_a_missing_or_malformed_ceiling_buys_nothing(monkeypatch):
+    monkeypatch.delenv("SAFE_SLEEVE_MAX_SHARE", raising=False)
+    assert s.max_share() == 0.0
+    assert [s.max_share(raw) for raw in ("", " ", "5%", "5", "-1", "nan", "0.05", "1")] == [0, 0, 0, 0, 0, 0, 0.05, 1]
 
 
 def test_observe_tool_writes_one_row_and_no_order(tmp_path, monkeypatch):
