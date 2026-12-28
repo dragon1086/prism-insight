@@ -1,6 +1,8 @@
-"""Partial sale of an open row in the strategy ledger (prism_core.partial_sale); nothing sells through it yet."""
+"""Partial sale of an open row (prism_core.partial_sale): ledger, order, message, signal; no rule calls it yet."""
+import asyncio
 import json
 import sqlite3
+from types import SimpleNamespace
 
 import pytest
 
@@ -40,8 +42,8 @@ def test_a_sale_leaves_the_row_open_with_less():
 def test_a_second_sale_takes_its_share_of_what_is_left():
     once, _ = _sell(_row())
     twice, sale = _sell(once, fraction="0.5", key="US:1:2026-12-29:WEIGHT_CAP_TRIM")
-    assert sale["allocation"] == "0.150000" and sale["shares"] == 1     # half of 0.3 slot, half of 3 shares
-    assert slot_fraction(twice) == pytest.approx(0.15) and row_ledger_quantity(twice) == 2
+    assert sale["allocation"] == "0.100000" and sale["shares"] == 1     # half of 3 shares is 1: a third of 0.3 slot
+    assert slot_fraction(twice) == pytest.approx(0.2) and row_ledger_quantity(twice) == 2
 
 
 def test_refused_sales():
@@ -52,6 +54,8 @@ def test_refused_sales():
         _sell(_row(), fraction="0.96")
     with pytest.raises(ValueError, match="not a micro-split"):
         _sell({})
+    with pytest.raises(ValueError, match="less than one share"):
+        _sell(_row(), fraction="0.19")                                  # 0.95 of 5 shares
 
 
 def test_an_add_after_a_sale_averages_what_is_held():
@@ -69,15 +73,17 @@ def test_the_weight_cap_decision_becomes_a_fraction_of_the_row():
     value = partial_sale.row_value(row, 400)                            # 4 slots of a 10-slot ledger
     row_id, slots = weight_cap.trim({7: value}, 10)
     sold_row, sale = _sell(row, fraction=slots / weight_cap.Decimal(str(value)), price=400)
-    assert row_id == 7 and sale["allocation"] == "0.125000"             # 0.5 slot of value = an eighth of the row
-    assert partial_sale.row_value(sold_row, 400) == pytest.approx(3.5)  # back at 35 % of the ledger
+    assert row_id == 7 and slots / weight_cap.Decimal(str(value)) == weight_cap.Decimal("0.125")
+    assert sale["shares"] == 1 and sale["allocation"] == "0.100000"     # an eighth of 10 shares, rounded down
+    assert partial_sale.row_value(sold_row, 400) == pytest.approx(3.6)  # within a share of 35 % of the ledger
 
 
 def _db(scenario):
     conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE TABLE us_stock_holdings (id INTEGER PRIMARY KEY, ticker TEXT, account_key TEXT, scenario TEXT)")
-    conn.execute("INSERT INTO us_stock_holdings VALUES (1, 'NVDA', 'acct', ?)", (json.dumps(scenario),))
-    conn.execute("INSERT INTO us_stock_holdings VALUES (2, 'AAPL', 'acct', '{}')")
+    conn.execute("CREATE TABLE us_stock_holdings (id INTEGER PRIMARY KEY, ticker TEXT, account_key TEXT, "
+                 "scenario TEXT, company_name TEXT)")
+    conn.execute("INSERT INTO us_stock_holdings VALUES (1, 'NVDA', 'acct', ?, 'Nvidia')", (json.dumps(scenario),))
+    conn.execute("INSERT INTO us_stock_holdings VALUES (2, 'AAPL', 'acct', '{}', 'Apple')")
     conn.commit()
     return conn
 
@@ -92,6 +98,7 @@ def test_record_sale_writes_the_row_and_the_table_once():
     assert partial_sale.record_sale(conn, row_id=1, **args) is None     # the same row, session and rule again
     assert partial_sale.record_sale(conn, row_id=2, **args) is None     # a row without a ledger record
     assert partial_sale.record_sale(conn, row_id=9, **args) is None     # a row that is gone
+    assert partial_sale.record_sale(conn, row_id=1, **dict(args, session="2026-12-29", fraction="0.3")) is None  # 0.9 share
     rows = conn.execute("SELECT ticker, account_key, allocation, entry_price, sell_price, profit_rate, shares "
                         "FROM partial_sales").fetchall()
     assert rows == [("NVDA", "acct", 0.2, 100.0, 200.0, 100.0, 2)]
@@ -103,3 +110,118 @@ def test_record_sale_rolls_back_a_sale_it_cannot_write():
         partial_sale.record_sale(conn, market="US", row_id=1, session="s", fraction="0.99", price=200, at="t1",
                                  reason=weight_cap.REASON)
     assert conn.execute("SELECT COUNT(*) FROM partial_sales").fetchone()[0] == 0 and not conn.in_transaction
+
+
+class _Trading:
+    open, result, calls = True, {"success": True, "status": "submitted", "quantity": 2, "intent_id": "i1"}, []
+
+    def __init__(self, **kwargs):
+        self.kwargs = kwargs
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    def is_market_open(self):
+        return _Trading.open
+
+    async def execute_sell(self, ticker, **kwargs):
+        _Trading.calls.append((ticker, kwargs))
+        return dict(_Trading.result)
+
+
+@pytest.fixture
+def sold(monkeypatch):
+    """(agent, emitted events, published signals, run) on a US row of 5 shares bought at 100."""
+    from observability import events
+    from prism_core import execution_service
+
+    conn = _db(_row())
+    agent = SimpleNamespace(conn=conn, db_path=":memory:", message_queue=[], _msg_types=[],
+                            account_configs=[{"account_key": "acct", "name": "primary"},
+                                             {"account_key": "other", "name": "second"}],
+                            _set_active_account=lambda account: None)
+    emitted, signals = [], []
+
+    async def publish(**kwargs):
+        signals.append(kwargs)
+
+    monkeypatch.setattr(events, "emit_event", lambda name, **kw: emitted.append((name, kw)))
+    monkeypatch.setattr(execution_service.ExecutionService, "us", _Trading, raising=False)
+    monkeypatch.setattr(partial_sale, "publish_signal", publish)
+    monkeypatch.setattr(_Trading, "open", True)
+    monkeypatch.setattr(_Trading, "result", {"success": True, "status": "submitted", "quantity": 2, "intent_id": "i1"})
+    _Trading.calls.clear()
+
+    def run(**kwargs):
+        args = dict(market="US", row_id=1, fraction="0.4", price=200, session="2026-12-28", now="t1",
+                    reason=weight_cap.REASON, why="한 종목 비중 상한 35% 초과분")
+        return asyncio.run(partial_sale.execute(agent, **dict(args, **kwargs)))
+
+    return agent, emitted, signals, run
+
+
+def _stored(agent, row_id=1):
+    return json.loads(agent.conn.execute("SELECT scenario FROM us_stock_holdings WHERE id=?", (row_id,)).fetchone()[0])
+
+
+def test_execute_records_the_ledger_then_orders_the_shares_and_reports(sold):
+    agent, emitted, signals, run = sold
+    result = run()
+    assert result["status"] == "SOLD" and result["ordered_shares"] == 2
+    (ticker, order), = _Trading.calls
+    intent = order["intent"]
+    assert ticker == "NVDA" and order["quantity"] == 2 and intent.side == "SELL" and intent.quantity == 2
+    assert intent.source == "partial_sale" and intent.source_position_id is None   # never the closing order's key
+    assert slot_fraction(_stored(agent)) == pytest.approx(0.3) and row_ledger_quantity(_stored(agent)) == 3
+    (text,) = agent.message_queue
+    assert "일부 매도" in text and "보유 주식의 40.0%" in text and "+100.0%" in text and "남은 비중: 30%" in text
+    assert "상한 35%" in text and "주문 접수" in text
+    (signal,) = signals
+    assert signal["fields"]["sell_fraction"] == 0.4 and signal["fields"]["position_id"] == "legacy:US:1"
+    assert signal["fields"]["signal_id"] == intent.source_decision_id
+    (name, event), = emitted
+    assert name == "exit.partial_executed" and event["position_id"] == "legacy:US:1"
+    assert event["attributes"]["shares"] == 2 and event["attributes"]["profit_rate"] == pytest.approx(100.0)
+    # The same row, session and rule again: nothing more is recorded, ordered or sent.
+    assert run()["status"] == "NOTHING_TO_SELL"
+    assert len(_Trading.calls) == len(agent.message_queue) == len(signals) == len(emitted) == 1
+
+
+def test_execute_skips_what_it_cannot_sell(sold):
+    agent, emitted, signals, run = sold
+    assert run(row_id=9)["status"] == "ROW_MISSING"
+    assert run(row_id=2)["status"] == "NOTHING_TO_SELL"                 # no ledger record
+    assert run(fraction="0.19")["status"] == "NOTHING_TO_SELL"          # under one share: judged again tomorrow
+    agent.conn.execute("UPDATE us_stock_holdings SET account_key='gone' WHERE id=1")
+    assert run()["status"] == "ACCOUNT_UNKNOWN"
+    assert _Trading.calls == [] and agent.message_queue == [] and signals == [] and emitted == []
+    assert agent.conn.execute("SELECT COUNT(*) FROM partial_sales").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("market_open,result,wording", [
+    (False, None, "정규장이 아니라"),
+    (True, {"success": False, "intent_status": "FAILED", "message": "rejected"}, "접수되지 않았습니다"),
+])
+def test_a_sale_without_an_order_stays_in_the_ledger_and_keeps_its_shares(sold, monkeypatch, market_open, result,
+                                                                          wording):
+    agent, emitted, signals, run = sold
+    monkeypatch.setattr(_Trading, "open", market_open)
+    monkeypatch.setattr(_Trading, "result", result)
+    assert run()["ordered_shares"] == 0
+    assert len(_Trading.calls) == (1 if market_open else 0)             # a closed US market never queues the order
+    stored = _stored(agent)
+    assert slot_fraction(stored) == pytest.approx(0.3)                  # the strategy ledger sold
+    assert row_ledger_quantity(stored) == 5                             # the account did not: they go with the exit
+    assert agent.conn.execute("SELECT shares FROM partial_sales").fetchone()[0] == 0
+    assert wording in agent.message_queue[0] and signals[0]["fields"]["trade_success"] is False
+    assert emitted[0][1]["attributes"]["ordered_shares"] == 0
+
+
+def test_a_secondary_account_sells_without_a_second_message_or_signal(sold):
+    agent, emitted, signals, run = sold
+    agent.conn.execute("UPDATE us_stock_holdings SET account_key='other' WHERE id=1")
+    assert run()["status"] == "SOLD" and len(_Trading.calls) == 1 and _Trading.calls[0][1]["intent"].account_id == "other"
+    assert agent.message_queue == [] and signals == [] and len(emitted) == 1

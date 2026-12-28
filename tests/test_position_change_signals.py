@@ -405,6 +405,30 @@ def test_invalid_or_missing_ticker_totals_fall_back_to_the_row(sub):
                                price=10, slot_rows=3) == (100, None)     # 3 slots - 2,900 held
 
 
+def test_trim_sells_the_fraction_once_and_never_everything(sub, tmp_path):
+    import logging
+    calls = []
+
+    async def sell(ticker, company_name, logger, **kwargs):
+        calls.append((ticker, kwargs))
+        return {"success": True}
+
+    def follow(signal, **kwargs):
+        return asyncio.run(sub.follow_trim_signal(signal, logging.getLogger("test-sub"), sell=sell,
+                                                  market_open=kwargs.pop("market_open", lambda market: True),
+                                                  ledger_path=tmp_path / "adds.jsonl", **kwargs))
+
+    trim = {"type": "TRIM", "market": "US", "ticker": "NVDA", "company_name": "NVIDIA", "price": 500.0,
+            "signal_id": "trim-1", "sell_fraction": 0.2}
+    for bad in (dict(trim, sell_fraction=None), dict(trim, sell_fraction=1.0), dict(trim, signal_id="")):
+        assert follow(bad)["skipped"] is True                       # no usable fraction or id: never a full sell
+    assert follow(trim, market_open=lambda market: False)["skipped"] is True
+    assert follow(trim, dry_run=True)["skipped"] is True and calls == []
+    assert follow(trim) == {"success": True}
+    assert calls == [("NVDA", {"sell_denominator": 2, "limit_price": 500.0, "sell_fraction": 0.2})]
+    assert follow(trim)["message"] == "duplicate signal" and len(calls) == 1
+
+
 def test_partial_sell_uses_the_exact_fraction_when_sent(sub):
     assert sub.partial_sell_quantity(10, 2, 0.6) == 6       # PRISM sold 6 of 10: we sell 60%, not 1/2
     assert sub.partial_sell_quantity(10, 2, None) == 5      # older signal: denominator
