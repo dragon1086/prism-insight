@@ -67,8 +67,9 @@ def weight_cap_provider(market):
     command = [sys.executable, str(ROOT / "tools/run_weight_cap.py"), "--market", argv]
 
     def weight_cap(session, now):
-        done = subprocess.run(  # nosec B603  # nosemgrep - static interpreter/script argv, no user data
-            command + ["--session", session], capture_output=True, text=True, timeout=300, cwd=str(ROOT), check=False)
+        done = subprocess.run(  # nosec B603  # nosemgrep - static interpreter/script argv, data via stdin
+            command, input=json.dumps({"session": str(session)}), capture_output=True, text=True, timeout=300,
+            cwd=str(ROOT), check=False)
         lines = [line for line in done.stdout.splitlines() if line.startswith("{")]
         result = json.loads(lines[-1]) if lines else {"status": "ERROR", "error": done.stderr[-300:]}
         failed = [(sale.get("ticker", "?"), sale.get("order_status")) for sale in result.get("sales", [])

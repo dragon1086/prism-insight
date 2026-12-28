@@ -125,7 +125,7 @@ async def run(market, session, dry_run):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--market", choices=["kr", "us"], required=True)
-    parser.add_argument("--session", required=True, help="session date, YYYY-MM-DD")
+    parser.add_argument("--session", help="session date, YYYY-MM-DD; without it, read from stdin as {\"session\": ...}")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     market = args.market.upper()
@@ -140,7 +140,8 @@ def main():
     if not args.dry_run and not weight_cap.enabled(market):
         print(json.dumps({"status": "OFF"}))
         return 0
-    result = asyncio.run(run(market, args.session, args.dry_run))
+    session = date.fromisoformat(args.session or json.loads(sys.stdin.read())["session"]).isoformat()
+    result = asyncio.run(run(market, session, args.dry_run))
     print(json.dumps(result, default=str, ensure_ascii=False), flush=True)
     return 0
 
