@@ -266,6 +266,7 @@ export function Season3Dashboard({ data, market, onStockClick }: {
   const ko = useKo()
   const s3 = data.season3 as Season3Block
   const start = s3.start.replaceAll("-", ".")
+  const parked = data.summary.real_trading.parked_amount || 0
   return (
     <div className="space-y-5">
       <p className="text-sm text-muted-foreground">
@@ -275,6 +276,12 @@ export function Season3Dashboard({ data, market, onStockClick }: {
       </p>
 
       <AccountCard s3={s3} market={market} />
+      {parked > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {ko ? "대기 자금(단기채)" : "Parked in T-bill funds"}{" "}
+          <span className="font-mono tabular-nums text-foreground">{formatCurrency(parked, market, ko ? "ko" : "en")}</span>
+        </p>
+      )}
       {data.real_portfolio?.length > 0 && (
         <HoldingsTable
           holdings={data.real_portfolio}

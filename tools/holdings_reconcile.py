@@ -255,7 +255,9 @@ async def broker_view(market, account, *, with_quotes, service_factory=_service)
                 rows = await asyncio.to_thread(service.get_portfolio, True)
                 ok = True
             key = "stock_code" if market == "KR" else "ticker"
-            lane = inverse_lane_products(market)
+            from prism_core.safe_sleeve import PRODUCTS as SLEEVE_PRODUCTS
+            # both keep their own books: the inverse lane and the safe-asset sleeve
+            lane = inverse_lane_products(market) | set(SLEEVE_PRODUCTS[market])
             portfolio = {str(r[key]).upper(): r for r in rows if _num(r.get("quantity")) and float(r["quantity"]) > 0
                          and str(r[key]).upper() not in lane}
             quotes = {}

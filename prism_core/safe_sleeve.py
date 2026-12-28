@@ -28,6 +28,23 @@ def markets() -> Tuple[str, ...]:
     return tuple(m.strip().upper() for m in raw.split(",") if m.strip())
 
 
+def split_rows(market: str, rows: Sequence[dict]) -> Tuple[list, list]:
+    """(stock rows, sleeve rows) of a broker portfolio, KR or US row shape. The sleeve is waiting money, not stocks."""
+    stocks, parked = [], []
+    for row in rows or ():
+        code = str(row.get("ticker") or row.get("stock_code") or "").upper()
+        (parked if code in PRODUCTS[market.upper()] else stocks).append(row)
+    return stocks, parked
+
+
+def value_and_profit(rows: Sequence[dict]) -> Tuple[float, float, float]:
+    """(value, profit, profit % of cost) of broker rows or dashboard rows."""
+    value = sum(r.get("eval_amount", r.get("value", 0)) or 0 for r in rows)
+    profit = sum(r.get("profit_amount", r.get("profit", 0)) or 0 for r in rows)
+    cost = value - profit
+    return value, profit, profit / cost * 100 if cost > 0 else 0.0
+
+
 def plan(total: float, cash: float, parked: float,
          products: Sequence[Tuple[str, Optional[float], Optional[float]]]) -> dict:
     """Target and today's trade. ``cash`` excludes the sleeve; ``products`` = (code, traded value, yield).

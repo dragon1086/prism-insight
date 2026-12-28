@@ -1466,3 +1466,12 @@ def test_us_portfolio_message_separates_money_slots_from_the_holding_limit(monke
     agent._stamp_scenario_market_regime = lambda scenario: {"_deterministic_market_regime": None}
     text = asyncio.run(agent.generate_report_summary())
     assert "달라집니다. 현재 최대 10종목입니다(강세장에는 16종목)." in text
+
+
+def test_us_agent_refuses_a_report_about_a_sleeve_fund():
+    async def info(path):
+        return "SGOV", "iShares 0-3 Month Treasury"
+
+    agent = types.SimpleNamespace(_extract_ticker_info=info)
+    result = asyncio.run(USStockTrackingAgent._analyze_report_core(agent, "SGOV_x.pdf"))
+    assert result["success"] is False and "Safe-asset sleeve" in result["error"]

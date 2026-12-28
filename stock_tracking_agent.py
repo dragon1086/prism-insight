@@ -1587,6 +1587,9 @@ class StockTrackingAgent:
             if not ticker or not company_name:
                 logger.error(f"Failed to extract ticker info: {pdf_report_path}")
                 return {"success": False, "error": "Failed to extract ticker info"}
+            from prism_core.safe_sleeve import PRODUCTS as SLEEVE_PRODUCTS
+            if ticker.upper() in SLEEVE_PRODUCTS["KR"]:
+                return {"success": False, "error": "Safe-asset sleeve fund, not a stock candidate"}
 
             # Shared-sqlite read: serialize against concurrent pre-pass tasks.
             async with db_lock:

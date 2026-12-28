@@ -51,6 +51,7 @@ export interface RealTradingSummary {
   deposit: number
   total_cash: number  // D+2 포함 총 현금
   available_amount: number
+  parked_amount?: number  // short-term bill funds holding idle cash; absent without such a holding
   total_assets?: number  // US: trade-date total incl. sells still settling
   season_return_pct?: number | null  // real account, deposits/withdrawals taken out; null = unknown flow
   season_net_flow?: number | null

@@ -46,6 +46,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from prism_core.micro_split_live import dashboard_capacity, dashboard_fields, used_slots  # noqa: E402
 from prism_core.slot_weight import account_profit_rate  # noqa: E402
 from prism_core import season as season3  # noqa: E402
+from prism_core.safe_sleeve import split_rows, value_and_profit  # noqa: E402
 
 # KIS US Stock Trading import.
 # Loaded via importlib.util from an explicit path so prism-us/trading/__init__.py
@@ -175,6 +176,9 @@ class USDashboardDataGenerator:
                 }
                 formatted_portfolio.append(formatted_stock)
 
+            # Parked bill funds are waiting money: out of the stock table, count and weights
+            formatted_portfolio, parked = split_rows("US", formatted_portfolio)
+
             # Calculate portfolio weights
             total_value = sum(s["value"] for s in formatted_portfolio)
             if total_value > 0:
@@ -183,6 +187,7 @@ class USDashboardDataGenerator:
 
             return {
                 "portfolio": formatted_portfolio,
+                "parked": parked,
                 "account_summary": account_summary
             }
 
@@ -190,9 +195,10 @@ class USDashboardDataGenerator:
             logger.error(f"Error fetching KIS US trading data: {str(e)}")
             return {"portfolio": [], "account_summary": {}}
 
-    def calculate_real_trading_summary(self, real_portfolio: List[Dict], account_summary: Dict) -> Dict:
+    def calculate_real_trading_summary(self, real_portfolio: List[Dict], account_summary: Dict,
+                                       parked: List[Dict] = ()) -> Dict:
         """Calculate real trading summary statistics"""
-        if not real_portfolio and not account_summary:
+        if not real_portfolio and not account_summary and not parked:
             return {
                 'total_stocks': 0,
                 'total_eval_amount': 0,
@@ -218,6 +224,7 @@ class USDashboardDataGenerator:
             'available_amount': account_summary.get('available_amount', 0),
             # Trade-date total assets from the broker module (stock + cash + net unsettled)
             'total_assets': account_summary.get('total_asset_usd', 0),
+            **({'parked_amount': value_and_profit(parked)[0]} if parked else {}),
         }
 
     def connect_db(self):
@@ -1381,6 +1388,7 @@ class USDashboardDataGenerator:
             # Get KIS US real trading data
             kis_data = self.get_kis_us_trading_data()
             real_portfolio = kis_data.get("portfolio", [])
+            parked = kis_data.get("parked", [])
             account_summary = kis_data.get("account_summary", {})
 
             # Calculate summary statistics
@@ -1388,7 +1396,7 @@ class USDashboardDataGenerator:
             trading_summary = self.calculate_trading_summary(trading_history)
 
             # Calculate real trading summary
-            real_trading_summary = self.calculate_real_trading_summary(real_portfolio, account_summary)
+            real_trading_summary = self.calculate_real_trading_summary(real_portfolio, account_summary, parked)
 
             # Calculate Prism US simulator cumulative profit by date
             prism_performance = self.calculate_cumulative_realized_profit(
@@ -1407,7 +1415,7 @@ class USDashboardDataGenerator:
                 prism_performance = []
             else:
                 real_trading_summary.update(
-                    season3.season2_dashboard_fields(conn, "us", real_portfolio, account_summary or {}))
+                    season3.season2_dashboard_fields(conn, "us", real_portfolio + parked, account_summary or {}))
 
             # Operating costs (shared across markets)
             operating_costs = {

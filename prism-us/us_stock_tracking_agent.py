@@ -1870,6 +1870,9 @@ class USStockTrackingAgent:
             if not ticker or not company_name:
                 logger.error(f"Failed to extract ticker info: {pdf_report_path}")
                 return {"success": False, "error": "Failed to extract ticker info"}
+            from prism_core.safe_sleeve import PRODUCTS as SLEEVE_PRODUCTS
+            if ticker.upper() in SLEEVE_PRODUCTS["US"]:
+                return {"success": False, "error": "Safe-asset sleeve fund, not a stock candidate"}
 
             db_lock = self._get_db_lock()
             async with db_lock:
