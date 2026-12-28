@@ -72,7 +72,10 @@ export function MetricsCards({
 
   // Season 시작 금액
   const seasonStartAmount = seasonInfo.startAmount
-  const totalAssetsReturn = totalAssets > 0 ? ((totalAssets - seasonStartAmount) / seasonStartAmount) * 100 : 0
+  // Total assets minus the start amount would count deposits as profit, so only the generator's figure is shown
+  const seasonReturn = summary.real_trading.season_return_pct
+  const netFlow = summary.real_trading.season_net_flow || 0
+  const netFlowText = `${netFlow >= 0 ? "+" : "-"}${formatCurrency(Math.abs(netFlow))}`
 
   const isUSMarket = market === "US"
   const toneOf = (v: number): Tone => (v > 0 ? "gain" : v < 0 ? "loss" : "neutral")
@@ -97,13 +100,15 @@ export function MetricsCards({
     {
       label: t("metrics.realTotalAssets"),
       value: formatCurrency(totalAssets),
-      change: `${t("metrics.startAmount")} ${formatCurrency(seasonStartAmount)} (${formatPercent(totalAssetsReturn)})`,
+      change: `${t("metrics.startAmount")} ${formatCurrency(seasonStartAmount)}${seasonReturn == null ? "" : ` (${formatPercent(seasonReturn)})`}`,
       // KR balance API never fills available_amount (ord_psbl_cash), so use total cash
       changeValue: totalCash > 0
         ? `${t("metrics.deposit")} ${formatCurrency(totalCash)} | ${summary.real_trading.total_stocks || 0}${t("metrics.stocks")}`
         : `${t("metrics.fullyInvested")} | ${summary.real_trading.total_stocks || 0}${t("metrics.stocks")}`,
-      description: t("metrics.assetsDesc"),
-      tone: toneOf(totalAssetsReturn),
+      description: netFlow
+        ? `${t("metrics.assetsDesc")} · ${language === "ko" ? `수익률에서 입출금 ${netFlowText} 제외` : `return excludes net deposits of ${netFlowText}`}`
+        : t("metrics.assetsDesc"),
+      tone: toneOf(seasonReturn ?? 0),
     },
     {
       label: t("metrics.realHoldingsProfit"),
