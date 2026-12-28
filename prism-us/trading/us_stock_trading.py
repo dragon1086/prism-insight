@@ -1746,6 +1746,7 @@ class USStockTrading:
 
         strict: raise PortfolioQueryError when no exchange query succeeded, instead of returning an empty
         list that reads as "holds nothing" (QCOM subscriber stop-loss skipped as "not found", 2026-10-30).
+        strict="all": raise when any exchange query failed (the caller needs the whole account).
 
         Returns:
             [{
@@ -1828,7 +1829,7 @@ class USStockTrading:
                 logger.error(f"Error getting portfolio for {exchange}: {str(e)}")
                 continue
 
-        if strict and len(failures) == 3:
+        if strict and (len(failures) == 3 or (strict == "all" and failures)):
             raise PortfolioQueryError("US portfolio query failed: " + "; ".join(failures))
 
         # Deduplicate by ticker (KIS API may return same stock from multiple exchanges)
@@ -1938,6 +1939,27 @@ class USStockTrading:
 
         except Exception as e:
             logger.error(f"Error getting account summary: {str(e)}")
+            return None
+
+    def get_orderable_checked(self, ticker: str, price: float, exchange: str = None) -> Optional[Dict[str, float]]:
+        """USD the broker accepts for a buy (해외주식 매수가능금액조회 TTTS3007R): {'amount'}, or None.
+
+        A blank or failed answer is None, never 0.
+        """
+        params = {
+            "CANO": self.trenv.my_acct, "ACNT_PRDT_CD": self.trenv.my_prod,
+            "OVRS_EXCG_CD": exchange or self._resolve_exchange(ticker),
+            "OVRS_ORD_UNPR": f"{price:.2f}", "ITEM_CD": ticker.upper(),
+        }
+        try:
+            res = self._request("/uapi/overseas-stock/v1/trading/inquire-psamount",
+                                "TTTS3007R" if self.mode == "real" else "VTTS3007R", params)
+            if not res.isOK():
+                logger.warning(f"Orderable-cash inquiry failed: {res.getErrorCode()} - {res.getErrorMessage()}")
+                return None
+            return {"amount": float(res.getBody().output["ovrs_ord_psbl_amt"])}
+        except Exception as e:
+            logger.warning(f"Error during orderable-cash inquiry: {type(e).__name__}")
             return None
 
     # ──────────────────────────────────────────────────────────────────────────

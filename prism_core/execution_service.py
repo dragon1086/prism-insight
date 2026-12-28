@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from prism_core.order_intents import IntentStore, OrderIntent
+from prism_core.safe_sleeve_live import cover_shortage
 
 
 logger = logging.getLogger(__name__)
@@ -527,6 +528,7 @@ class ExecutionService:
         intent: OrderIntent | None = None,
         **kwargs,
     ):
+        await cover_shortage(self._active_trader, kwargs)
         return await self._execute_order(
             self._active_trader.async_buy_stock,
             *args,
@@ -554,6 +556,7 @@ class ExecutionService:
         reservation: Any,
         **kwargs,
     ):
+        await cover_shortage(self._active_trader, kwargs)
         return await self._execute_pre_reserved_order(
             self._active_trader.async_buy_stock,
             *args,

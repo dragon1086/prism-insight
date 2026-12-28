@@ -1,7 +1,7 @@
 """Safe-asset sleeve: idle cash above a cash buffer parked in listed short-term bill funds.
 
-Stage 1 is observe-only: this module plans what would be parked or sold; nothing here places an order.
-Stock buys always come first (the buffer, then the sleeve); the sleeve is not a stock slot.
+This module only plans; tools/safe_sleeve_observe.py records the plan and prism_core/safe_sleeve_live.py
+is the order path. Stock buys always come first; the sleeve is not a stock slot.
 """
 
 from __future__ import annotations
@@ -9,9 +9,10 @@ from __future__ import annotations
 import os
 from typing import Dict, Optional, Sequence, Tuple
 
-BUFFER = 0.20          # cash kept as cash, share of account value
-SKIP = 0.03            # smaller target changes (share of account value) are not traded
-MIN_YIELD = 0.01       # annualised product yield below which nothing new is bought
+# Cash band, share of account value: nothing is traded between LOW and HIGH, outside it cash goes back to BUFFER.
+LOW, BUFFER, HIGH = 0.05, 0.20, 0.40
+MIN_TRADE = 0.01       # smaller trades (share of account value) are not worth an order
+MIN_YIELD = {"KR": 0.01, "US": 0.02}   # annualised yield below which nothing new is bought; US round trips cost more
 PARTICIPATION = 0.05   # a day's trade in one product, share of its 20-session median traded value
 
 # Allow-list per market; KRW accounts hold KRW funds, USD accounts USD funds.
@@ -19,8 +20,26 @@ PRODUCTS: Dict[str, Tuple[str, ...]] = {"KR": ("459580", "357870", "423160"), "U
 
 
 def mode() -> str:
-    """``observe`` or ``off``. Live orders are not implemented, so any other value is off."""
-    return "observe" if os.environ.get("SAFE_SLEEVE_MODE", "").strip().lower() == "observe" else "off"
+    """``live``, ``observe`` or ``off``; anything unrecognised is off."""
+    raw = os.environ.get("SAFE_SLEEVE_MODE", "").strip().lower()
+    return raw if raw in ("live", "observe") else "off"
+
+
+def live_accounts(market: str, raw: Optional[str] = None) -> Tuple[str, ...]:
+    """Account names allowed to buy, from ``SAFE_SLEEVE_LIVE_ACCOUNTS=KR:name,US:name``. No wildcard: unset is none."""
+    raw = os.environ.get("SAFE_SLEEVE_LIVE_ACCOUNTS", "") if raw is None else raw
+    pairs = (item.partition(":") for item in raw.split(","))
+    return tuple(name.strip() for m, _, name in pairs if m.strip().upper() == market.upper() and name.strip())
+
+
+def max_share() -> float:
+    """Ceiling on the sleeve as a share of account value (``SAFE_SLEEVE_MAX_SHARE``); unset 1.0, malformed 0 (no buys)."""
+    raw = os.environ.get("SAFE_SLEEVE_MAX_SHARE", "").strip()
+    try:
+        value = float(raw) if raw else 1.0
+    except ValueError:
+        return 0.0
+    return value if 0 < value <= 1 else 0.0
 
 
 def markets() -> Tuple[str, ...]:
@@ -46,25 +65,32 @@ def value_and_profit(rows: Sequence[dict]) -> Tuple[float, float, float]:
 
 
 def plan(total: float, cash: float, parked: float,
-         products: Sequence[Tuple[str, Optional[float], Optional[float]]]) -> dict:
+         products: Sequence[Tuple[str, Optional[float], Optional[float]]],
+         *, min_yield: float, max_share: float = 1.0) -> dict:
     """Target and today's trade. ``cash`` excludes the sleeve; ``products`` = (code, traded value, yield).
 
     Unknown traded value or yield stays unknown: such a product is never bought, and one without a
     known traded value is not sold through either.
     """
-    out = {"buffer": BUFFER * total, "target": parked, "trade": 0.0, "deferred": 0.0, "legs": [], "reason": "OK"}
+    out = {"buffer": BUFFER * total, "target": parked, "trade": 0.0, "deferred": 0.0, "legs": [], "pool": [],
+           "reason": "OK"}
     if total <= 0:
         return {**out, "reason": "NO_ACCOUNT_VALUE"}
-    liquid = sorted((p for p in products if p[1]), key=lambda p: -p[1])
-    buyable = [p for p in liquid if p[2] is not None and p[2] >= MIN_YIELD]
-    want = max(0.0, cash + parked - BUFFER * total)
-    target = want if buyable else min(want, parked)   # without a buyable product: hold or shrink, never add
-    delta = target - parked
-    out["target"] = target
-    if abs(delta) < SKIP * total:
-        blocked = not buyable and want - parked >= SKIP * total
-        return {**out, "reason": _no_buy_reason(products) if blocked else "BELOW_THRESHOLD"}
-    pool = buyable if delta > 0 else liquid
+    if LOW * total <= cash <= HIGH * total:
+        return {**out, "reason": "IN_BAND"}
+    delta = BUFFER * total - cash
+    if delta > 0:
+        delta = -min(parked, delta)
+    else:
+        delta = min(-delta, max(0.0, max_share * total - parked))
+    if abs(delta) < MIN_TRADE * total:
+        return {**out, "reason": "BELOW_THRESHOLD"}
+    pool = sorted((p for p in products if p[1]), key=lambda p: -p[1])
+    if delta > 0:
+        pool = [p for p in pool if p[2] is not None and p[2] >= min_yield]
+        if not pool:
+            return {**out, "reason": _no_buy_reason(products)}
+    out["target"] = parked + delta
     if not pool:
         return {**out, "deferred": delta, "reason": "MISSING_LIQUIDITY"}
     left, legs = abs(delta), []
@@ -74,7 +100,8 @@ def plan(total: float, cash: float, parked: float,
             legs.append({"code": code, "amount": amount if delta > 0 else -amount})
             left -= amount
     trade = sum(leg["amount"] for leg in legs)
-    return {**out, "trade": trade, "deferred": delta - trade, "legs": legs, "reason": "CAPPED" if left > 1e-9 else "OK"}
+    return {**out, "trade": trade, "deferred": delta - trade, "legs": legs, "pool": pool,
+            "reason": "CAPPED" if left > 1e-9 else "OK"}
 
 
 def _no_buy_reason(products) -> str:

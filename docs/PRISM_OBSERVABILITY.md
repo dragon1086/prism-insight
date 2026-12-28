@@ -133,13 +133,29 @@ decision, order, channel message or feature flag is involved. Tests: `tests/test
   `3-59/10 9-15 * * 1-5 … tools/record_orderbook_snapshot.py --market kr` and
   `3-59/10 22-23 * * 1-5` + `3-59/10 0-6 * * 2-6 … --market us` (the tool drops runs outside the session).
 
-## Safe-asset sleeve observation (hypothetical, no orders)
+## Safe-asset sleeve
 
-`tools/safe_sleeve_observe.py --market kr|us` (off unless `SAFE_SLEEVE_MODE=observe`) writes one row per market
+**Observation (hypothetical, no orders).** `tools/safe_sleeve_observe.py --market kr|us` (off unless
+`SAFE_SLEEVE_MODE=observe`, or `live` for a market with no live account) writes one row per market
 and day to `runtime/safe_sleeve.sqlite` and one `sleeve.observe` event (service `prism-sleeve`: date, reason,
 target / trade / deferred as shares of account value, leg count). Every figure is hypothetical: no order is
-placed and the virtual sleeve is not marked to price. Reasons: `OK`, `CAPPED` (traded-value limit),
-`BELOW_THRESHOLD`, `MISSING_LIQUIDITY`, `MISSING_YIELD`, `YIELD_BELOW_MIN`, `NO_ACCOUNT_VALUE`; unknown inputs stay unknown.
+placed and the virtual sleeve is not marked to price. Reasons: `OK`, `CAPPED` (traded-value limit), `IN_BAND`,
+`BELOW_THRESHOLD`, `MISSING_LIQUIDITY`, `MISSING_YIELD`, `YIELD_BELOW_MIN`, `NO_ACCOUNT_VALUE`; unknown inputs stay
+unknown. Rows written before the cash band (5 % / 20 % / 40 %) followed the older rule: everything above 20 % parked.
+
+**Orders (off by default).** `prism_core/safe_sleeve_live.py` keeps its own ledger, `runtime/safe_sleeve_live.sqlite`,
+and emits, with units, shares and reasons but never money or an account name:
+
+| Event | When |
+|---|---|
+| `sleeve.rebalance` | each daily pass: `reason`, `live`, `dry_run`, `side`, `orders`, `resolved`, cash / parked / target shares |
+| `sleeve.order` | an order was sent: `side`, `quantity`, `status` (`SUBMITTED`, `REJECTED`, `UNKNOWN`), `reason` (`BAND`, `WIND_DOWN`, `STOCK_BUY`) |
+| `sleeve.fill` | its final filled quantity, read back from the broker's execution list |
+| `sleeve.cancel` | the unfilled rest of a buy was cancelled |
+| `sleeve.shortage` | a stock buy lacked cash: sleeve orders sent, and whether the broker then showed enough cash (`covered`) |
+
+`UNKNOWN` or `resolved=false` means the broker's answer is missing, never "not filled". Reasons and the on / off
+procedure: `docs/SAFE_SLEEVE_LIVE_ko.md`.
 
 ## Virtual capacity ledger (simulated, not scheduled)
 

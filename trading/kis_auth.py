@@ -3,6 +3,7 @@
 # ====|  Includes common API call functions                                  |=====================
 
 import asyncio
+import contextvars
 import copy
 import json
 import logging
@@ -1392,6 +1393,10 @@ class APIRespError(APIResp):
 ########### API call wrapping : Common API call
 
 
+# Seconds; a side task that must not hold the env lock for long (prism_core/safe_sleeve_live.py) lowers it for itself.
+REQUEST_TIMEOUT = contextvars.ContextVar("kis_request_timeout", default=30)
+
+
 def _url_fetch(
         api_url, ptr_id, tr_cont, params, appendHeaders=None, postFlag=False, hashFlag=True
 ):
@@ -1424,9 +1429,9 @@ def _url_fetch(
     try:
         if postFlag:
             # if (hashFlag): set_order_hash_key(headers, params)
-            res = requests.post(url, headers=headers, data=json.dumps(params), timeout=30)
+            res = requests.post(url, headers=headers, data=json.dumps(params), timeout=REQUEST_TIMEOUT.get())
         else:
-            res = requests.get(url, headers=headers, params=params, timeout=30)
+            res = requests.get(url, headers=headers, params=params, timeout=REQUEST_TIMEOUT.get())
     except Exception as exc:
         if postFlag:
             _note_order_request(tr_id, params, error=exc, started=started)

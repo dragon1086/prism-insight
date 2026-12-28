@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Safe-asset sleeve, stage 1: record what would be parked in short-term bill funds. Places no order.
+"""Safe-asset sleeve: record what would be parked in short-term bill funds. Places no order.
 
 Reads the latest daily account snapshot (tools/account_nav_snapshot.py), the allow-listed funds' daily
 bars, and yesterday's virtual sleeve; writes one row to runtime/safe_sleeve.sqlite and one
-``sleeve.observe`` event. Off unless SAFE_SLEEVE_MODE=observe.
+``sleeve.observe`` event. Off unless SAFE_SLEEVE_MODE=observe (or =live, for a market with no live account).
 
     python tools/safe_sleeve_observe.py --market kr [--dry-run]
 """
@@ -14,7 +14,6 @@ import argparse
 import datetime as dt
 import json
 import logging
-import os
 import sqlite3
 import statistics
 import sys
@@ -44,6 +43,7 @@ def stats(bars: List[Tuple[float, Optional[float]]]) -> Tuple[Optional[float], O
 
 
 def fetch_bars(market: str, code: str, day: dt.date) -> List[Tuple[float, Optional[float]]]:
+    """Dividend-adjusted closes: bill funds pay their yield out, so raw closes would read near zero."""
     start = day - dt.timedelta(days=130)
     if market == "KR":
         from prism_inverse.adapters.kis_data import KisKrData
@@ -52,7 +52,7 @@ def fetch_bars(market: str, code: str, day: dt.date) -> List[Tuple[float, Option
         return [(b.close, b.volume) for b in KisKrData().daily_bars(Instrument("KR", code, "etf"), start, day)]
     from prism_core import us_market_data
 
-    frame = us_market_data.daily_history(code, start, day)
+    frame = us_market_data.daily_history(code, start, day, adjusted=True)
     return [(float(c), float(v)) for c, v in zip(frame["Close"], frame["Volume"])]
 
 
@@ -64,11 +64,6 @@ def product_rows(market: str, day: dt.date):
         except Exception as exc:  # an unavailable quote stays unknown, never a guess
             logger.warning("bars unavailable for %s: %s", code, type(exc).__name__)
             value, yld = None, None
-        if market == "US":
-            # shortcut: US bill funds pay the yield as monthly distributions and the bars are not
-            # dividend-adjusted, so the operator states the yield; replace with a total-return series before live.
-            raw = os.environ.get("SAFE_SLEEVE_YIELD_US", "").strip()
-            yld = float(raw) if raw else None
         rows.append((code, value, yld))
     return rows
 
@@ -82,7 +77,8 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     market = args.market.upper()
-    if safe_sleeve.mode() != "observe" or market not in safe_sleeve.markets():
+    if safe_sleeve.mode() == "off" or market not in safe_sleeve.markets() or (
+            safe_sleeve.mode() == "live" and safe_sleeve.live_accounts(market)):
         logger.info("safe sleeve is off for %s", market)
         return 0
     with sqlite3.connect(f"file:{args.nav_db}?mode=ro", uri=True) as nav:
@@ -99,7 +95,7 @@ def main(argv=None) -> int:
                          (market, date)).fetchone()
     parked = float(prev[0]) if prev else 0.0   # shortcut: the virtual sleeve is not marked to price; fine while observing
     products = product_rows(market, dt.date.fromisoformat(date))
-    plan = safe_sleeve.plan(total, cash - parked, parked, products)
+    plan = safe_sleeve.plan(total, cash - parked, parked, products, min_yield=safe_sleeve.MIN_YIELD[market])
     detail = {"legs": plan["legs"], "products": [{"code": c, "value_20d": v, "yield": y} for c, v, y in products],
               "buffer": plan["buffer"]}
     logger.info("%s %s reason=%s legs=%d", market, date, plan["reason"], len(plan["legs"]))
