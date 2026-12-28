@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from prism_core import rail_add
+from prism_core import rail_add, weight_cap
 from prism_core.oneil_adaptive_policy import _hash, _time
 
 TABLES = {"KR": ("stock_holdings", "trading_history"), "US": ("us_stock_holdings", "us_trading_history")}
@@ -105,6 +105,7 @@ class B3AeWorker:
         self.providers, self.clock, self.max_slots = providers, clock, max_slots
         self._close_done, self._announced = set(), set()
         self._rail_done, self._rail_executed = set(), set()  # (campaign, session) of the bull add rail
+        self._cap_done = set()  # sessions whose weight cap pass (prism_core/weight_cap.py) finished
         self._day_tally = {}   # (campaign, plan_hash, session) -> per-scenario wait reasons, emitted at the close
 
     def _reader(self):
@@ -344,6 +345,8 @@ class B3AeWorker:
         plans_on = self._plans_on()
         close_day = self.providers["close_ready"](moment) if plans_on and "close_ready" in self.providers else None
         rail_on = plans_on and "previous_regime" in self.providers and rail_add.enabled(self.market)
+        cap_day = (self.providers["close_ready"](moment) if weight_cap.enabled(self.market)
+                   and {"close_ready", "weight_cap"} <= self.providers.keys() else None)
         db = self._reader()
         try:
             for campaign in self.store.active(self.market):
@@ -376,7 +379,15 @@ class B3AeWorker:
                     result["rows"].append(row_result)
         finally:
             db.close()
-        result["status"] = "COMPLETED" if session_open or close_day else result["status"]
+        if cap_day and cap_day not in self._cap_done:  # after every add of the close window, like the engine
+            try:
+                result["weight_cap"] = self.providers["weight_cap"](cap_day, now)
+            except Exception as error:  # noqa: BLE001 - the cap never stops the worker
+                result["weight_cap"] = dict(status="ERROR", error_type=type(error).__name__, detail=str(error)[:120])
+            if result["weight_cap"].get("status") not in ("WAIT", "ERROR"):  # those retry on the next tick
+                self._cap_done.add(cap_day)
+            result["orders_submitted"] += int(result["weight_cap"].get("orders", 0))
+        result["status"] = "COMPLETED" if session_open or close_day or cap_day else result["status"]
         result["completed_at"] = self.clock()
         return result
 

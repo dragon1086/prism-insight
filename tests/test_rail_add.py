@@ -218,3 +218,27 @@ def test_step_size_and_trigger_level():
 def test_previous_session(monkeypatch, day, previous):
     monkeypatch.setattr(P, "USE_EXCHANGE_CALENDAR", False)
     assert R.previous_session("US", date.fromisoformat(day)).isoformat() == previous
+
+
+def test_the_weight_cap_pass_runs_once_per_session_only_when_switched_on(tmp_path, monkeypatch):
+    from prism_core import weight_cap
+
+    env = _setup(tmp_path, monkeypatch)
+    passes, answer = [], {"status": "WAIT", "reason": "QUOTE_STALE_OR_FUTURE"}
+
+    def cap(session, now):
+        passes.append(session)
+        return dict(answer)
+
+    env.worker.providers["weight_cap"] = cap
+    env.session = "2026-10-05"
+    monkeypatch.delenv(weight_cap.SWITCH, raising=False)
+    assert "weight_cap" not in env.worker.once() and passes == []      # off by default
+    monkeypatch.setenv(weight_cap.SWITCH, "US")
+    assert env.worker.once()["weight_cap"]["status"] == "WAIT"
+    answer.update(status="DONE", orders=1)
+    done = env.worker.once()                                            # a waiting pass is retried on the next tick
+    assert done["weight_cap"]["status"] == "DONE" and done["orders_submitted"] == 1
+    assert "weight_cap" not in env.worker.once() and passes == ["2026-10-05"] * 2      # once it is done, no more
+    env.session = None
+    assert "weight_cap" not in env.worker.once()                        # outside the close window

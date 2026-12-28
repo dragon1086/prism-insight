@@ -470,6 +470,8 @@ FEATURES = [
      _decide_first_buy_pause("LEADER_FIRST_BUY_MARKETS", "KR")),
     ("long_bear_first_buy", "내려가는 200일선 아래 정규 첫 매수 절반 (US, S&P500 지수)",
      _decide_first_buy_pause("LONG_BEAR_FIRST_BUY_HALF_MARKETS", "US")),
+    ("weight_cap", "한 종목 비중 상한: 넘은 만큼만 일부 매도 (US, 전략 원장 기준)",
+     _decide_first_buy_pause("WEIGHT_CAP_MARKETS", "")),
     ("reentry_nh52", "손절 종목 52주 신고가 재진입 (KR, 강세 다음 날만)",
      _decide_reentry_switch("REENTRY_V3_NH52_LIVE_MARKETS", "KR")),
     ("reentry_nh52_add", "손절 종목 52주 신고가 재진입 추가 (US, 20일선 회복과 함께, 강세 다음 날만)",

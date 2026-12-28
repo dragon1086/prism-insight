@@ -59,6 +59,28 @@ def live_add_provider(market):
     return live_add
 
 
+def weight_cap_provider(market):
+    """The session's weight cap pass runs in tools/run_weight_cap.py (own market path isolation, like an add)."""
+    import subprocess  # nosec B404 - fixed argv below, no shell
+
+    argv = {"KR": "kr", "US": "us"}[market]  # only two fixed values reach the child argv
+    command = [sys.executable, str(ROOT / "tools/run_weight_cap.py"), "--market", argv]
+
+    def weight_cap(session, now):
+        done = subprocess.run(  # nosec B603  # nosemgrep - static interpreter/script argv, no user data
+            command + ["--session", session], capture_output=True, text=True, timeout=300, cwd=str(ROOT), check=False)
+        lines = [line for line in done.stdout.splitlines() if line.startswith("{")]
+        result = json.loads(lines[-1]) if lines else {"status": "ERROR", "error": done.stderr[-300:]}
+        failed = [(sale.get("ticker", "?"), sale.get("order_status")) for sale in result.get("sales", [])
+                  if sale.get("status") == "SOLD" and not sale.get("order_success")]
+        if failed or result.get("status") == "ERROR":
+            from prism_core.ops_alert import alert_order_errors
+            alert_order_errors("일부 매도", market, failed or [("-", result.get("error"))],
+                               f"journalctl -u prism-b3-ae-shadow@{argv}")
+        return result
+    return weight_cap
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--market", choices=["kr", "us"], required=True)
@@ -85,6 +107,7 @@ def main():
                     path.parent.mkdir(parents=True, exist_ok=True)
                     providers = kr_providers() if market == "KR" else us_providers()
                     providers["live_add"] = live_add_provider(market)
+                    providers["weight_cap"] = weight_cap_provider(market)
                     worker = B3AeWorker(market, store=B3AeShadowStore(path),
                                         holdings_db=os.getenv("STOCK_TRACKING_DB") or ROOT / "stock_tracking_db.sqlite",
                                         providers=providers)
