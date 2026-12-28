@@ -152,6 +152,18 @@ def test_season2_report_without_flow_or_with_an_unknown_one(tmp_path, monkeypatc
     assert "입출금 확인 중" in text and "+50." not in text
 
 
+def test_dashboard_card_return_takes_the_deposit_out(tmp_path):
+    conn = _nav_conn(tmp_path, [BASE, DEPOSIT])
+    account = {"total_eval_amount": 15_021_999.0, "total_cash": 15_021_999.0}
+    fields = season.season2_dashboard_fields(conn, "kr", [], account)
+    assert fields["season_return_pct"] == pytest.approx(20.283, abs=0.001)
+    assert fields["season_net_flow"] == pytest.approx(3_029_992.0)
+    assert season.season2_dashboard_fields(conn, "kr", [], {}) == {}
+    us = season.season2_dashboard_fields(conn, "us", [{"ticker": "AAA", "quantity": 1}],
+                                         {"total_asset_usd": 10_300.0, "usd_cash": 8_000.0, "net_unsettled_usd": 100.0})
+    assert us["season_return_pct"] == pytest.approx(3.0) and us["season_net_flow"] == 0.0
+
+
 def _nav_conn(tmp_path, rows):
     from prism_core import account_nav as nav
     conn = sqlite3.connect(tmp_path / "nav.sqlite")

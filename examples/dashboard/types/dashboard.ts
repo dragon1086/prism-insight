@@ -52,6 +52,8 @@ export interface RealTradingSummary {
   total_cash: number  // D+2 포함 총 현금
   available_amount: number
   total_assets?: number  // US: trade-date total incl. sells still settling
+  season_return_pct?: number | null  // real account, deposits/withdrawals taken out; null = unknown flow
+  season_net_flow?: number | null
 }
 
 export interface Summary {
