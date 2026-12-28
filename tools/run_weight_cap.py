@@ -40,8 +40,10 @@ def start_price(symbol, start):
     from tools.collect_trend_replay_data import fetch
 
     first = date.fromisoformat(start)
-    response = fetch(dict(market="US", ticker=symbol, interval="1d", start=(first - timedelta(days=10)).isoformat(),
-                          end=first.isoformat()))
+    # the fetcher only takes timezone-aware stamps
+    response = fetch(dict(market="US", ticker=symbol, interval="1d",
+                          start=f"{(first - timedelta(days=10)).isoformat()}T00:00:00Z",
+                          end=f"{first.isoformat()}T00:00:00Z"))
     closes = [row["close"] for row in response.get("raw_rows") or []
               if row.get("close") and str(row["provider_timestamp"])[:10] < start]
     if response.get("status") != "received" or not closes:

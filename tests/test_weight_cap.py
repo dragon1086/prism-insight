@@ -175,3 +175,21 @@ def test_the_pass_waits_for_a_price_and_never_trims_an_unknown_ledger(monkeypatc
     unknown = asyncio.run(tool.cap_pass(agent, "US", "2027-03-05", price=lambda t: 900.0,
                                         season_price=lambda t, start: 300.0, now="t1"))
     assert unknown["accounts"] == [{"account": 0, "status": "LEDGER_UNKNOWN"}] and unknown["sales"] == []
+
+
+def test_the_season_start_price_asks_the_fetcher_in_the_form_it_takes(monkeypatch):
+    from tools import collect_trend_replay_data as source
+    from tools import run_weight_cap as tool
+
+    def fetch(request):  # the real fetcher parses both ends with stamp(), which refuses a bare date
+        assert source.stamp(request["start"]) < source.stamp(request["end"])
+        return {"status": "received", "raw_rows": [
+            {"provider_timestamp": "2026-12-30T00:00:00-05:00", "close": 90.0},
+            {"provider_timestamp": "2026-12-31T00:00:00-05:00", "close": 100.0},
+            {"provider_timestamp": "2027-01-04T00:00:00-05:00", "close": 110.0}]}
+
+    monkeypatch.setattr(source, "fetch", fetch)
+    assert tool.start_price("NVDA", "2027-01-01") == 100.0
+    monkeypatch.setattr(source, "fetch", lambda request: {"status": "provider_error", "raw_rows": []})
+    with pytest.raises(ValueError, match="SEASON_START_PRICE_UNAVAILABLE"):
+        tool.start_price("NVDA", "2027-01-01")
