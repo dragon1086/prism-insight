@@ -66,6 +66,7 @@ SCRIPT_DIR = Path(__file__).parent.absolute()  # trading/
 PROJECT_ROOT = SCRIPT_DIR.parent              # project_root/
 ENV_FILE = PROJECT_ROOT / ".env"
 load_dotenv(dotenv_path=str(ENV_FILE))
+NAV_DB = PROJECT_ROOT / "stock_tracking_db.sqlite"  # account_nav_daily
 
 def _index_closes(market: str, code: str, start: str, end: str) -> Dict[str, float]:
     """Daily index closes {YYYY-MM-DD: close} from start to end (same sources as the dashboard)."""
@@ -167,6 +168,27 @@ class PortfolioTelegramReporter:
         except ValueError:
             return None
 
+    def _season2_profit_line(self, market: str, start_amount: float, total_assets: float,
+                             cash: float, quantities: Dict[str, float], currency: str) -> str:
+        """Season 2 profit line with recorded deposits/withdrawals taken out."""
+        try:
+            conn = sqlite3.connect(f"file:{NAV_DB}?mode=ro", uri=True)
+            try:
+                result = season3.season2_result(conn, market, start_amount, total_assets, cash, quantities)
+            finally:
+                conn.close()
+        except sqlite3.Error as e:
+            logger.error(f"Season 2 flows unavailable for {market}: {e}")
+            result = {"known": False}
+        if not result["known"]:
+            return "📈 시즌 수익: 입출금 확인 중이라 이번에는 표시하지 않습니다\n"
+        emoji = "📈" if result["profit"] >= 0 else "📉"
+        line = (f"{emoji} 시즌 수익: `{self.format_currency_with_sign(result['profit'], currency)}` "
+                f"({self.format_percentage(result['return_pct'])})\n")
+        if result["net_flow"]:
+            line += f"🏦 입출금: `{self.format_currency_with_sign(result['net_flow'], currency)}` (수익에서 제외)\n"
+        return line
+
     def create_portfolio_message(
         self,
         kr_portfolio: List[Dict[str, Any]],
@@ -219,23 +241,17 @@ class PortfolioTelegramReporter:
 
             total_assets = total_eval
 
-            # Calculate season 2 profit rate (from start amount)
-            season_profit = total_assets - self.SEASON2_START_AMOUNT
-            season_profit_rate = (season_profit / self.SEASON2_START_AMOUNT) * 100 if self.SEASON2_START_AMOUNT > 0 else 0
-
             # Calculate cash ratio
             cash_ratio = (total_cash / total_assets * 100) if total_assets > 0 else 0
-
-            # Total assets and season profit
-            season_profit_emoji = "📈" if season_profit >= 0 else "📉"
 
             message += "🇰🇷 *한국주식 계좌*\n"
             message += f"💰 총 자산: `{self.format_currency(total_assets)}`\n"
             if s3:
                 message += season3.account_performance_block(season3_perf.get("kr"), self.format_currency)
             else:
-                message += f"{season_profit_emoji} 시즌 수익: `{self.format_currency_with_sign(season_profit)}` "
-                message += f"({self.format_percentage(season_profit_rate)})\n"
+                message += self._season2_profit_line(
+                    "kr", self.SEASON2_START_AMOUNT, total_assets, total_cash,
+                    {s.get('stock_code'): float(s.get('quantity') or 0) for s in kr_portfolio}, "KRW")
             message += f"📊 평가손익: `{self.format_currency_with_sign(total_profit)}` "
             message += f"({self.format_percentage(total_profit_rate)})\n"
             message += f"💳 현금: `{self.format_currency(total_cash)}` ({cash_ratio:.1f}%)\n"
@@ -266,18 +282,14 @@ class PortfolioTelegramReporter:
                 us_total_asset_usd = us_account_summary.get('total_asset_usd', 0) or 0
                 us_total_assets = us_total_asset_usd if us_total_asset_usd > 0 else (us_total_eval + us_cash)
 
-                # Season profit measured from the US start amount
-                us_season_profit = us_total_assets - self.US_START_AMOUNT
-                us_season_rate = (us_season_profit / self.US_START_AMOUNT) * 100 if self.US_START_AMOUNT > 0 else 0
-                season_emoji = "📈" if us_season_profit >= 0 else "📉"
-
                 message += f"💰 총 자산: `{self.format_currency(us_total_assets, 'USD')}`\n"
                 if s3:
                     message += season3.account_performance_block(
                         season3_perf.get("us"), lambda v: self.format_currency(v, 'USD'))
                 else:
-                    message += f"{season_emoji} 시즌 수익: `{self.format_currency_with_sign(us_season_profit, 'USD')}` "
-                    message += f"({self.format_percentage(us_season_rate)})\n"
+                    message += self._season2_profit_line(
+                        "us", self.US_START_AMOUNT, us_total_assets, us_cash + us_net_unsettled,
+                        {s.get('ticker'): float(s.get('quantity') or 0) for s in us_portfolio}, "USD")
 
                 # Show stock evaluation if any holdings
                 if us_total_eval > 0:
@@ -375,7 +387,7 @@ class PortfolioTelegramReporter:
         if not season3.season3_active():
             return None
         out: Dict[str, Any] = {}
-        conn = sqlite3.connect(PARENT_DIR / "stock_tracking_db.sqlite")
+        conn = sqlite3.connect(NAV_DB)
         try:
             for market, names in (("kr", {"KOSPI": "1001", "KOSDAQ": "2001"}),
                                   ("us", {"S&P 500": "^GSPC", "NASDAQ": "^IXIC"})):

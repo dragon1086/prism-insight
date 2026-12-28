@@ -115,6 +115,35 @@ def account_performance_block(perf: Optional[Dict[str, Any]], money) -> str:
     return lines
 
 
+def season2_result(conn, market: str, start_amount: float, total_now: float, cash_now: float,
+                   quantities: Dict[str, float]) -> Dict[str, Any]:
+    """Season 2 profit without deposits/withdrawals, up to the live total assets.
+    A cash change since the latest daily row counts as a flow only while holdings are unchanged.
+    shortcut: with trades since that row a new flow stays in the profit until the next snapshot;
+    Season 2 ends 2026-12-31 and Season 3 reads the daily rows only."""
+    import json
+    import sqlite3
+    try:
+        rows = nav.load_rows(conn, market)
+    except sqlite3.OperationalError:
+        rows = []
+    live_flow = 0.0
+    if rows:
+        last = rows[-1]
+        held = {code: h["quantity"] for code, h in json.loads(last["holdings_json"]).items()}
+        if held == quantities:
+            live_flow = nav.classify_flow(cash_now - last["cash"], last["total_assets"])
+    # the start amount leads the chain, the live total closes it
+    chain = [{"date": "", "total_assets": start_amount}, *rows,
+             {"date": "", "total_assets": total_now, "external_flow": live_flow}]
+    curve = nav.twr_curve(chain)
+    if len(curve) < len(chain):  # a day with an unknown flow
+        return {"known": False}
+    flow = sum(p["external_flow"] for p in curve)
+    return {"known": True, "net_flow": flow, "profit": total_now - start_amount - flow,
+            "return_pct": curve[-1]["twr_pct"]}
+
+
 def season_rows(conn, market: str) -> List[Dict[str, Any]]:
     """The base row (last valuation before the season) plus every row of the season."""
     import sqlite3

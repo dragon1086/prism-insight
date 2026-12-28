@@ -92,8 +92,11 @@ def test_kr_simulator_message_season3(monkeypatch):
     assert "금융투자업자가 아니고" in text
 
 
-def test_account_report_season3_layout():
+def test_account_report_season3_layout(tmp_path, monkeypatch):
+    from trading import portfolio_telegram_reporter as mod
     from trading.portfolio_telegram_reporter import PortfolioTelegramReporter
+    _nav_conn(tmp_path, []).commit()
+    monkeypatch.setattr(mod, "NAV_DB", tmp_path / "nav.sqlite")
     reporter = PortfolioTelegramReporter.__new__(PortfolioTelegramReporter)
     reporter.trading_mode = "real"
     perf = season.account_performance(_rows(), {"KOSPI": {"2026-12-30": 100.0, "2027-01-05": 99.0}})
@@ -108,12 +111,53 @@ def test_account_report_season3_layout():
     assert "*시즌2*" in old and "시즌 수익" in old
 
 
+def _season2_text(tmp_path, monkeypatch, rows, total, cash=None, portfolio=()):
+    from trading import portfolio_telegram_reporter as mod
+    _nav_conn(tmp_path, rows).commit()
+    monkeypatch.setattr(mod, "NAV_DB", tmp_path / "nav.sqlite")
+    reporter = mod.PortfolioTelegramReporter.__new__(mod.PortfolioTelegramReporter)
+    reporter.trading_mode = "real"
+    cash = total if cash is None else cash
+    summary = {"total_eval_amount": total, "total_profit_amount": 0, "total_profit_rate": 0,
+               "deposit": cash, "total_cash": cash}
+    return reporter.create_portfolio_message(list(portfolio), summary, [], {})
+
+
+BASE = {"date": "2026-12-25", "total_assets": 11_986_052.0, "external_flow": 0.0}
+DEPOSIT = {"date": "2026-12-28", "total_assets": 15_021_999.0, "external_flow": 3_029_992.0}
+
+
+def test_season2_report_takes_the_deposit_out(tmp_path, monkeypatch):
+    text = _season2_text(tmp_path, monkeypatch, [BASE, DEPOSIT], 15_021_999)
+    assert "시즌 수익: `+2,022,206원` (+20.28%)" in text
+    assert "입출금: `+3,029,992원` (수익에서 제외)" in text
+    # +1% on the larger balance is +1% on the season return, not +1.5%
+    later = _season2_text(tmp_path, monkeypatch, [], 15_021_999 * 1.01, cash=15_021_999)
+    assert "(+21.49%)" in later
+
+
+def test_season2_report_catches_a_deposit_before_the_next_snapshot(tmp_path, monkeypatch):
+    text = _season2_text(tmp_path, monkeypatch, [BASE], 14_986_052)
+    assert "시즌 수익: `+2,016,251원` (+20.22%)" in text and "입출금: `+3,000,000원`" in text
+    # cash spent on a new holding is not a withdrawal
+    bought = _season2_text(tmp_path, monkeypatch, [], 11_986_052, cash=10_986_052,
+                           portfolio=[{"stock_code": "005930", "quantity": 10}])
+    assert "(+20.22%)" in bought and "입출금" not in bought
+
+
+def test_season2_report_without_flow_or_with_an_unknown_one(tmp_path, monkeypatch):
+    text = _season2_text(tmp_path, monkeypatch, [BASE], 11_986_052)
+    assert "시즌 수익: `+2,016,251원` (+20.22%)" in text and "입출금" not in text
+    text = _season2_text(tmp_path, monkeypatch, [{**DEPOSIT, "external_flow": None}], 15_021_999)
+    assert "입출금 확인 중" in text and "+50." not in text
+
+
 def _nav_conn(tmp_path, rows):
     from prism_core import account_nav as nav
     conn = sqlite3.connect(tmp_path / "nav.sqlite")
     nav.ensure_schema(conn)
     for r in rows:
-        conn.execute(nav.UPSERT_SQL, ["kr", r["date"], "KRW", r["total_assets"], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+        conn.execute(nav.UPSERT_SQL, ["kr", r["date"], "KRW", r["total_assets"], r["total_assets"], 0.0, 0.0, 0.0, 0.0, 0.0,
                                       r["external_flow"], "x", "{}", None, "t"])
     return conn
 
