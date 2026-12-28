@@ -22,6 +22,8 @@ import zipfile
 import pandas as pd
 import requests
 
+from prism_core.safe_sleeve import PRODUCTS as SLEEVE_PRODUCTS
+
 logger = logging.getLogger(__name__)
 
 
@@ -534,7 +536,9 @@ def build_kis_snapshot_bundle(
     # IPOs without a previous session cannot participate in existing two-day
     # triggers. Exclusion is supported by the official listing date, not a
     # catch-all tolerance for failed data requests.
-    codes = sorted(code for code in master.names if master.listed_dates.get(code, "") != trade_date)
+    # Safe-asset sleeve funds hold waiting money and are never stock candidates.
+    codes = sorted(code for code in master.names
+                   if master.listed_dates.get(code, "") != trade_date and code not in SLEEVE_PRODUCTS["KR"])
     cap = master.cap_df.reindex(codes).copy()
     if cap["시가총액"].isna().any() or (cap["시가총액"] < 0).any():
         raise KisSnapshotError("KIS master previous-cap coverage incomplete")

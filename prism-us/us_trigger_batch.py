@@ -1669,6 +1669,7 @@ def _load_screening_inputs(trade_date):
     import time
     from collections import Counter
     import yfinance as yf
+    from prism_core.safe_sleeve import PRODUCTS as SLEEVE_PRODUCTS
     from prism_core.us_stock_universe import fetch_universe, eligibility_reason
 
     try:
@@ -1679,7 +1680,9 @@ def _load_screening_inputs(trade_date):
     if not math.isfinite(minimum) or minimum <= 0:
         raise ValueError('Invalid expanded-universe market-cap threshold')
     universe = fetch_universe()
-    tickers = _prioritized_universe(record.symbol for record in universe.records)
+    # Safe-asset sleeve funds hold waiting money and are never stock candidates.
+    tickers = _prioritized_universe(record.symbol for record in universe.records
+                                    if record.symbol not in SLEEVE_PRODUCTS["US"])
     unverified_names = {record.symbol for record in universe.records if not record.name_verified}
     shortlist, screen, screen_diagnostic = _kis_price_shortlist(tickers, minimum)
     if shortlist is not None:

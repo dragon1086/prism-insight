@@ -389,7 +389,9 @@ async def _inquire_open_orders(trader, market: str) -> List[Dict[str, Any]]:
     except Exception as e:
         logger.warning("[%s] open-order inquiry failed: %s -> no-op", market, e)
         return []
-    return out
+    # Safe-asset sleeve orders are waited for and cancelled by their own tool.
+    from prism_core.safe_sleeve import split_rows
+    return split_rows(market, out)[0]
 
 
 def _compute_chase_price(side: str, order_price: float, market_price: float) -> float:

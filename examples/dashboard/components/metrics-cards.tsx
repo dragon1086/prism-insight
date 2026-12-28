@@ -18,6 +18,7 @@ interface Metric {
   value: string
   change: string
   changeValue?: string
+  extra?: string
   description?: string
   tone: Tone
 }
@@ -83,7 +84,10 @@ export function MetricsCards({
   // 현금 비율 계산 (total_cash 사용: D+2 포함 총 현금, fallback으로 deposit)
   const totalCash = summary.real_trading.total_cash || summary.real_trading.deposit || 0
   const cashRatio = totalAssets > 0 ? (totalCash / totalAssets) * 100 : 0
-  const investmentRatio = 100 - cashRatio
+  // 단기채에 둔 대기 자금: 현금도 주식도 아니므로 투자 비중에서 뺀다
+  const parked = summary.real_trading.parked_amount || 0
+  const parkedRatio = totalAssets > 0 ? (parked / totalAssets) * 100 : 0
+  const investmentRatio = 100 - cashRatio - parkedRatio
 
   const rt = summary.real_trading
   const accountMissing = !(rt.total_eval_amount || rt.available_amount || rt.total_cash || rt.deposit || rt.total_stocks)
@@ -123,6 +127,9 @@ export function MetricsCards({
       value: formatCurrency(totalCash),
       change: `${t("metrics.cashRatio")} ${cashRatio.toFixed(1)}%`,
       changeValue: `${t("metrics.investmentRatio")} ${investmentRatio.toFixed(1)}% | ${summary.real_trading.total_stocks || 0}${t("metrics.stocks")}`,
+      extra: parked > 0
+        ? `${language === "ko" ? "대기 자금(단기채)" : "Parked in T-bill funds"} ${formatCurrency(parked)} (${parkedRatio.toFixed(1)}%)`
+        : undefined,
       description: t("metrics.cashStabilityDesc"),
       tone: "neutral" as Tone,
     },
@@ -219,6 +226,7 @@ export function MetricsCards({
               <div className="flex flex-col gap-0.5 text-xs tabular-nums">
                 <span className="text-foreground/80">{metric.change}</span>
                 {metric.changeValue && <span className="text-muted-foreground">{metric.changeValue}</span>}
+                {metric.extra && <span className="text-muted-foreground">{metric.extra}</span>}
               </div>
             </CardContent>
           </Card>

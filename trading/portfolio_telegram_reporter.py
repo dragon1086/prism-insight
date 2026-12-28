@@ -41,6 +41,7 @@ from trading import kis_auth as ka
 from telegram_bot_agent import TelegramBotAgent
 from prism_core.log_redaction import install as _install_log_redaction  # noqa: E402
 from prism_core import season as season3  # noqa: E402
+from prism_core.safe_sleeve import split_rows, value_and_profit  # noqa: E402
 _install_log_redaction()
 
 # Import US trading module (optional - may not be available)
@@ -189,6 +190,15 @@ class PortfolioTelegramReporter:
             line += f"🏦 입출금: `{self.format_currency_with_sign(result['net_flow'], currency)}` (수익에서 제외)\n"
         return line
 
+    def _parked_line(self, parked: List[Dict[str, Any]], total_assets: float, currency: str,
+                     label: str = "🅿️ 대기 자금(단기채)") -> str:
+        """One line for money parked in short-term bill funds; empty without such a holding."""
+        if not parked:
+            return ""
+        value = value_and_profit(parked)[0]
+        share = f" ({value / total_assets * 100:.1f}%)" if total_assets > 0 else ""
+        return f"{label}: `{self.format_currency(value, currency)}`{share}\n"
+
     def create_portfolio_message(
         self,
         kr_portfolio: List[Dict[str, Any]],
@@ -213,6 +223,10 @@ class PortfolioTelegramReporter:
         """
         us_portfolio = us_portfolio or []
         us_account_summary = us_account_summary or {}
+        # Parked short-term bill funds are waiting money: own line, out of the stock list, count and P&L.
+        # The season return below still gets the full portfolio, as the daily valuation does.
+        kr_stocks, kr_parked = split_rows("KR", kr_portfolio)
+        us_stocks, us_parked = split_rows("US", us_portfolio)
 
         current_time = datetime.datetime.now().strftime("%m/%d %H:%M")
         mode_emoji = "🧪" if self.trading_mode == "demo" else "💰"
@@ -238,6 +252,8 @@ class PortfolioTelegramReporter:
             total_profit_rate = kr_account_summary.get('total_profit_rate', 0)
             deposit = kr_account_summary.get('deposit', 0)
             total_cash = kr_account_summary.get('total_cash', deposit)
+            if kr_parked:
+                _, total_profit, total_profit_rate = value_and_profit(kr_stocks)
 
             total_assets = total_eval
 
@@ -255,6 +271,7 @@ class PortfolioTelegramReporter:
             message += f"📊 평가손익: `{self.format_currency_with_sign(total_profit)}` "
             message += f"({self.format_percentage(total_profit_rate)})\n"
             message += f"💳 현금: `{self.format_currency(total_cash)}` ({cash_ratio:.1f}%)\n"
+            message += self._parked_line(kr_parked, total_assets, "KRW")
         else:
             message += "🇰🇷 *한국주식 계좌*\n"
             message += "❌ 계좌 정보를 가져올 수 없습니다\n"
@@ -271,6 +288,10 @@ class PortfolioTelegramReporter:
                 us_total_eval = us_account_summary.get('total_eval_amount', 0)
                 us_total_profit = us_account_summary.get('total_profit_amount', 0)
                 us_total_profit_rate = us_account_summary.get('total_profit_rate', 0)
+                if us_parked:
+                    us_stock_eval, us_total_profit, us_total_profit_rate = value_and_profit(us_stocks)
+                else:
+                    us_stock_eval = us_total_eval
                 us_cash = us_account_summary.get('usd_cash', 0)
                 exchange_rate = us_account_summary.get('exchange_rate', 0)
                 us_net_unsettled = us_account_summary.get('net_unsettled_usd', 0)
@@ -292,9 +313,9 @@ class PortfolioTelegramReporter:
                         {s.get('ticker'): float(s.get('quantity') or 0) for s in us_portfolio}, "USD")
 
                 # Show stock evaluation if any holdings
-                if us_total_eval > 0:
+                if us_stock_eval > 0:
                     profit_emoji = "📈" if us_total_profit >= 0 else "📉"
-                    message += f"📊 보유주식: `{self.format_currency(us_total_eval, 'USD')}`\n"
+                    message += f"📊 보유주식: `{self.format_currency(us_stock_eval, 'USD')}`\n"
                     message += f"{profit_emoji} 평가손익: `{self.format_currency_with_sign(us_total_profit, 'USD')}` "
                     message += f"({self.format_percentage(us_total_profit_rate)})\n"
 
@@ -307,6 +328,8 @@ class PortfolioTelegramReporter:
                 else:
                     message += "\n"
 
+                message += self._parked_line(us_parked, us_total_assets, "USD")
+
                 # In-transit settlement so 총자산 reconciles with 보유주식 + USD현금
                 if abs(us_net_unsettled) >= 0.01:
                     message += f"🔄 정산중(미결제): `{self.format_currency_with_sign(us_net_unsettled, 'USD')}`\n"
@@ -318,10 +341,10 @@ class PortfolioTelegramReporter:
         # ========== KR Holdings ==========
         message += "━" * 20 + "\n"
 
-        if kr_portfolio:
-            message += f"🇰🇷 *한국 보유종목* ({len(kr_portfolio)}개)\n"
+        if kr_stocks:
+            message += f"🇰🇷 *한국 보유종목* ({len(kr_stocks)}개)\n"
 
-            for i, stock in enumerate(kr_portfolio, 1):
+            for i, stock in enumerate(kr_stocks, 1):
                 stock_name = stock.get('stock_name', 'Unknown')
                 stock_code = stock.get('stock_code', '')
                 quantity = stock.get('quantity', 0)
@@ -348,11 +371,11 @@ class PortfolioTelegramReporter:
             message += "🇰🇷 *한국 보유종목*: 없음\n"
 
         # ========== US Holdings ==========
-        if us_portfolio:
+        if us_stocks:
             message += "\n" + "━" * 20 + "\n"
-            message += f"🇺🇸 *미국 보유종목* ({len(us_portfolio)}개)\n"
+            message += f"🇺🇸 *미국 보유종목* ({len(us_stocks)}개)\n"
 
-            for i, stock in enumerate(us_portfolio, 1):
+            for i, stock in enumerate(us_stocks, 1):
                 ticker = stock.get('ticker', '???')
                 stock_name = stock.get('stock_name', 'Unknown')
                 quantity = stock.get('quantity', 0)
@@ -586,7 +609,9 @@ class PortfolioTelegramReporter:
             title = status_messages.get(status_type, "📊 **Status Check**")
 
             # Fetch account summaries (KR + US)
-            _, kr_account_summary, _, us_account_summary = await self.get_trading_data()
+            kr_portfolio, kr_account_summary, us_portfolio, us_account_summary = await self.get_trading_data()
+            kr_stocks, kr_parked = split_rows("KR", kr_portfolio)
+            us_stocks, us_parked = split_rows("US", us_portfolio)
 
             message = f"{title} {mode_emoji}\n"
             message += f"📅 {current_time}\n\n"
@@ -596,12 +621,15 @@ class PortfolioTelegramReporter:
                 total_eval = kr_account_summary.get('total_eval_amount', 0)
                 total_profit = kr_account_summary.get('total_profit_amount', 0)
                 total_profit_rate = kr_account_summary.get('total_profit_rate', 0)
+                if kr_parked:
+                    _, total_profit, total_profit_rate = value_and_profit(kr_stocks)
 
                 profit_emoji = "📈" if total_profit >= 0 else "📉"
 
                 message += "🇰🇷 *Korea*\n"
                 message += f"💼 Total Value: {self.format_currency(total_eval)}\n"
                 message += f"{profit_emoji} P/L: {self.format_currency_with_sign(total_profit)} ({self.format_percentage(total_profit_rate)})\n"
+                message += self._parked_line(kr_parked, total_eval, "KRW", "🅿️ Parked (T-bill funds)")
             else:
                 message += "🇰🇷 ❌ Failed to retrieve account info\n"
 
@@ -610,6 +638,8 @@ class PortfolioTelegramReporter:
                 us_total_eval = us_account_summary.get('total_eval_amount', 0)
                 us_total_profit = us_account_summary.get('total_profit_amount', 0)
                 us_total_profit_rate = us_account_summary.get('total_profit_rate', 0)
+                if us_parked:
+                    us_total_eval, us_total_profit, us_total_profit_rate = value_and_profit(us_stocks)
                 us_cash = us_account_summary.get('usd_cash', 0)
 
                 message += "\n🇺🇸 *USA*\n"
@@ -618,6 +648,8 @@ class PortfolioTelegramReporter:
                     message += f"📊 Holdings: {self.format_currency(us_total_eval, 'USD')}\n"
                     message += f"{us_profit_emoji} P/L: {self.format_currency_with_sign(us_total_profit, 'USD')} ({self.format_percentage(us_total_profit_rate)})\n"
                 message += f"💵 USD Cash: {self.format_currency(us_cash, 'USD')}\n"
+                message += self._parked_line(us_parked, us_account_summary.get('total_asset_usd') or 0, "USD",
+                                             "🅿️ Parked (T-bill funds)")
 
             message += "\n🤖 Automated Status Check"
 

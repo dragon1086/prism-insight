@@ -65,6 +65,7 @@ with patch.object(socket.socket, "connect", forbidden), patch("dotenv.load_doten
         return SimpleNamespace(info=info,fast_info={"marketCap":info.get("marketCap",0)})
     records = [universe.UniverseRecord(s,s+(" Inc." if s in name_only else " Common Stock"),"NASDAQ",
                                        s not in name_only) for s in symbols]
+    records.append(universe.UniverseRecord("SGOV", "Mislabelled Common Stock", "NYSE Arca", True))  # sleeve fund
     with patch.object(universe,"fetch_universe",return_value=universe.UniverseResult(records,{"fixture":7})), \
          patch.object(provider.yf,"download",side_effect=download), \
          patch.object(provider.yf,"Ticker",side_effect=ticker), \
@@ -92,7 +93,7 @@ with patch.object(socket.socket, "connect", forbidden), patch("dotenv.load_doten
         else:
             assert not selected
             assert payload["metadata"]["snapshot_coverage"]["comparable_count"] == 0
-        assert isinstance(calls[0],list)
+        assert isinstance(calls[0],list) and "SGOV" not in calls[0]
 '''
 
 

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
+from prism_core.safe_sleeve import split_rows
 from prism_inverse.ports import Unavailable
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -62,7 +63,8 @@ class KrBroker:
         if not ok:
             raise Unavailable("KR balance query was not authoritative")
         try:
-            return sum(float(r["quantity"]) * float(r["avg_price"]) for r in rows) / self.slot_amount
+            stocks, _ = split_rows("KR", rows)   # parked bill funds take no stock slot
+            return sum(float(r["quantity"]) * float(r["avg_price"]) for r in stocks) / self.slot_amount
         except (KeyError, TypeError, ValueError) as exc:   # a row without cost: usage is unknown, not zero
             raise Unavailable(f"KR holding cost missing: {type(exc).__name__}") from exc
 
@@ -96,8 +98,8 @@ class UsBroker:
     def used_slots(self) -> float:
         from us_stock_trading import PortfolioQueryError
         try:
-            rows = self.t.get_portfolio(strict=True)
-            return sum(float(r["quantity"]) * float(r["avg_price"]) for r in rows) / self.slot_amount
+            stocks, _ = split_rows("US", self.t.get_portfolio(strict=True))   # parked bill funds take no stock slot
+            return sum(float(r["quantity"]) * float(r["avg_price"]) for r in stocks) / self.slot_amount
         except PortfolioQueryError as exc:
             raise Unavailable(str(exc)) from exc
         except (KeyError, TypeError, ValueError) as exc:   # a row without cost: usage is unknown, not zero

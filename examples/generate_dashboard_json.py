@@ -39,6 +39,7 @@ sys.path.insert(0, str(TRADING_DIR))
 
 from prism_core.account_slots import DEFAULT as DEFAULT_SLOTS, kr_slots  # noqa: E402
 from prism_core import season as season3  # noqa: E402
+from prism_core.safe_sleeve import split_rows, value_and_profit  # noqa: E402
 from prism_core.micro_split_live import dashboard_capacity, dashboard_fields, used_slots  # noqa: E402
 from prism_core.slot_weight import account_profit_rate  # noqa: E402
 
@@ -148,6 +149,9 @@ class DashboardDataGenerator:
                 }
                 formatted_portfolio.append(formatted_stock)
             
+            # 단기채(대기 자금)는 주식 표·종목 수·비중에서 빼고 따로 전달
+            formatted_portfolio, parked = split_rows("KR", formatted_portfolio)
+
             # 포트폴리오 비중 계산
             total_value = sum(s["value"] for s in formatted_portfolio)
             if total_value > 0:
@@ -156,6 +160,7 @@ class DashboardDataGenerator:
             
             return {
                 "portfolio": formatted_portfolio,
+                "parked": parked,
                 "account_summary": account_summary
             }
             
@@ -523,9 +528,10 @@ class DashboardDataGenerator:
             'avg_confidence': avg_confidence
         }
     
-    def calculate_real_trading_summary(self, real_portfolio: List[Dict], account_summary: Dict) -> Dict:
+    def calculate_real_trading_summary(self, real_portfolio: List[Dict], account_summary: Dict,
+                                       parked: List[Dict] = ()) -> Dict:
         """실전투자 요약 통계 계산 (현금 정보 포함)"""
-        if not real_portfolio and not account_summary:
+        if not real_portfolio and not account_summary and not parked:
             return {
                 'total_stocks': 0,
                 'total_eval_amount': 0,
@@ -539,7 +545,7 @@ class DashboardDataGenerator:
         # total_cash (D+2 포함)를 사용하고, 없으면 deposit으로 fallback
         total_cash = account_summary.get('total_cash', account_summary.get('deposit', 0))
 
-        return {
+        summary = {
             'total_stocks': len(real_portfolio),
             'total_eval_amount': account_summary.get('total_eval_amount', 0),
             'total_profit_amount': account_summary.get('total_profit_amount', 0),
@@ -548,6 +554,10 @@ class DashboardDataGenerator:
             'total_cash': total_cash,  # 총 현금 (D+2 포함)
             'available_amount': account_summary.get('available_amount', 0)
         }
+        if parked:  # 계좌 손익에는 단기채 손익이 섞여 있어 주식만 다시 합산
+            _, profit, rate = value_and_profit(real_portfolio)
+            summary.update(total_profit_amount=profit, total_profit_rate=rate, parked_amount=value_and_profit(parked)[0])
+        return summary
 
     def calculate_cumulative_realized_profit(self, trading_history: List[Dict], market_data: List[Dict]) -> List[Dict]:
         """
@@ -1283,6 +1293,7 @@ class DashboardDataGenerator:
             # 한국투자증권 실전투자 데이터 수집
             kis_data = self.get_kis_trading_data()
             real_portfolio = kis_data.get("portfolio", [])
+            parked = kis_data.get("parked", [])
             account_summary = kis_data.get("account_summary", {})
             
             # 매매 인사이트 데이터 수집
@@ -1302,7 +1313,7 @@ class DashboardDataGenerator:
             ai_decision_summary = self.get_ai_decision_summary(holding_decisions)
             
             # 실전투자 요약 계산
-            real_trading_summary = self.calculate_real_trading_summary(real_portfolio, account_summary)
+            real_trading_summary = self.calculate_real_trading_summary(real_portfolio, account_summary, parked)
 
             # 날짜별 프리즘 시뮬레이터 누적 수익률 계산
             prism_performance = self.calculate_cumulative_realized_profit(
@@ -1321,7 +1332,7 @@ class DashboardDataGenerator:
                 prism_performance = []
             else:
                 real_trading_summary.update(
-                    season3.season2_dashboard_fields(conn, "kr", real_portfolio, account_summary or {}))
+                    season3.season2_dashboard_fields(conn, "kr", real_portfolio + parked, account_summary or {}))
 
             # 전체 데이터 구성
             dashboard_data = {
