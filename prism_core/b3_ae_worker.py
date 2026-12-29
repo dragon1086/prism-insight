@@ -253,8 +253,7 @@ class B3AeWorker:
             self._record_rail_blocks(cid, campaign, symbol, current, decision, state, attributes,
                                      price=(evidence or {}).get("price"))
             return out
-        meta = {k: decision[k] for k in ("scenario_id", "scenario_type", "lens", "plan_hash", "trigger_price",
-                                         "rationale")}
+        meta = {k: decision[k] for k in ("scenario_id", "scenario_type", "lens", "plan_hash", "trigger_price")}
         meta["session"] = decision["session_date"]
         if decision.get("rail"):
             meta.update(rail=decision["rail"], acceleration=decision.get("acceleration"))

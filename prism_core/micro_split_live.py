@@ -1047,9 +1047,23 @@ def add_order_status(result, market):
     return "주문이 접수되지 않았습니다(전략 비중에는 반영)"
 
 
+def _checked_at(market, now):
+    """'12/29 09:55' (Korea) or '12/29 10:05 뉴욕 시각': when the add's price was checked; '' when unreadable."""
+    from prism_core.add_plan import SESSIONS, _time
+
+    try:
+        local = _time(now).astimezone(SESSIONS[market][0])
+    except (TypeError, ValueError):  # the order is already out: never lose its message over a clock string
+        return ""
+    return f"{local:%m/%d %H:%M}" + (" 뉴욕 시각" if market == "US" else "")
+
+
 def add_message(*, market, company_name, ticker, before, after, price, average, order_status, scenario=None,
-                stop_loss=None):
-    """Telegram text for an executed in-slot add, in Korean for both markets (the US channel is Korean too)."""
+                stop_loss=None, now=None):
+    """Telegram text for an executed in-slot add, in Korean for both markets (the US channel is Korean too).
+
+    The reason shows only what the code checked for this add (level, price, time). The plan's own free text
+    was written the session before, so it is never shown as a fact of today."""
     from prism_core.add_plan import TYPE_LABELS
 
     old, new = round(before * 100), round(after * 100)
@@ -1061,24 +1075,27 @@ def add_message(*, market, company_name, ticker, before, after, price, average, 
     why = ""
     if scenario:
         name = TYPE_LABELS.get(scenario.get("scenario_type"), ("", ""))[0]
-        rationale = (scenario.get("rationale") or "")[:80]
+        at, level = _checked_at("US" if us else "KR", now), scenario.get("trigger_price")
+        checked = f"확인 가격 {money(price)}" + (f"({at})" if at else "") + "\n"
         if name:
-            why = f"근거: {name} 조건 확인" + (f" — {rationale}" if rationale else "") + "\n"
+            # the repeated add of an acceleration session re-checks gain and volume, not the condition itself
+            earlier = "오늘 앞서 " if scenario.get("repeat") else ""
+            why = f"근거: {earlier}{name} 조건 확인 — " + (f"기준 가격 {money(level)}, " if level else "") + checked
         if scenario.get("rail") == "ACCELERATION":
             accel = scenario.get("acceleration") or {}
             gain, pace = accel.get("gain_pct"), accel.get("volume_pace")
             facts = (f" (최초 매수가 대비 +{gain:.1f}%, 거래량 평소의 {pace:.1f}배)"
                      if gain is not None and pace else "")
             why += f"가속 구간: 오늘 두 번째 추가 매수{facts}\n"
-        if scenario.get("rail") == "RAIL_ADD":
-            gain = scenario.get("gain_pct")
+        if scenario.get("rail") in ("RAIL_ADD", "LATE_ADD"):  # the level was met by the previous session's close
+            gain, close = scenario.get("gain_pct"), scenario.get("trigger_close")
             facts = f"최초 매수가 대비 +{gain:.1f}% 마감, " if gain is not None else ""
-            why += f"근거: 직전 거래일 {facts}그 전날 강세장 → 상승 단계 추가 매수 {scenario.get('rail_step')}단계\n"
-        if scenario.get("rail") == "LATE_ADD":
-            gain = scenario.get("gain_pct")
-            facts = f"최초 매수가 대비 +{gain:.1f}% 마감, " if gain is not None else ""
-            why += (f"근거: 직전 거래일 {facts}그 전날 강세장 → 크게 오른 종목 추가 매수(1슬롯을 넘는 몫)\n"
-                    "이 몫은 매수가보다 5% 내려 마감하면 다음 거래일에 이 몫만 매도합니다.\n")
+            late = scenario["rail"] == "LATE_ADD"
+            kind = "크게 오른 종목 추가 매수(1슬롯을 넘는 몫)" if late else f"상승 단계 추가 매수 {scenario.get('rail_step')}단계"
+            why += f"근거: 직전 거래일 {facts}그 전날 강세장 → {kind}\n"
+            why += (f"기준 가격 {money(level)}(직전 거래일 종가 {money(close)}), 오늘 " if level and close else "") + checked
+            if late:
+                why += "이 몫은 매수가보다 5% 내려 마감하면 다음 거래일에 이 몫만 매도합니다.\n"
     stop = f"손절가: {money(float(stop_loss))} (손절 시 전량 매도)\n" if stop_loss else ""
     return (f"📈 추가 매수(비중 확대): {company_name}({ticker})\n"
             f"비중: {old}% → {new}% (1슬롯 기준)\n추가 매수가: {money(price)}\n"
@@ -1297,7 +1314,8 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
             market=market, company_name=row.get("company_name") or campaign["symbol"], ticker=campaign["symbol"],
             before=before + float(extra), after=after + float(extra) + lifted, price=price, average=average,
             order_status=add_order_status(result, market),
-            scenario=meta, stop_loss=row.get("stop_loss")))
+            scenario=dict(meta, repeat=str(decision["bar_end"]).endswith(":acceleration")),
+            stop_loss=row.get("stop_loss"), now=now))
         agent._msg_types.append("analysis")
         if chat_id:
             await agent.send_telegram_message(chat_id, await_broadcast=True)
