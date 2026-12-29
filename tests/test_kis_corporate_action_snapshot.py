@@ -212,3 +212,53 @@ def test_one_unverifiable_action_is_excluded_not_whole_session(case):
     assert list(result.cap_df.index) == ["005930"]
     assert result.snapshot.attrs["corporate_action_unverified_excluded"] == ["475460"]
     assert result.prev_snapshot.attrs["corporate_action_adjusted_codes"] == []
+
+
+def _ex_dividend_options(case, flags, volumes):
+    """Every dated bar has volume 1000; `volumes` is what the master publishes."""
+    master, _, options = case
+    codes = list(volumes)
+    bar = dict(RAW, Volume=1000, Amount=8290000)
+    options["master_fetcher"] = lambda: replace(
+        master, names=dict.fromkeys(codes, "x"), listed_dates={}, previous_volumes=volumes,
+        cap_df=pd.DataFrame({"시가총액": 1e12}, index=codes), action_flags=flags)
+    options["history_fetcher"] = lambda c, date: pd.DataFrame([bar] * len(c), index=list(c))
+    options["snapshot_fetcher"] = lambda c: pd.DataFrame([bar] * len(c), index=list(c))
+    return options
+
+
+def test_only_flagged_ex_dividend_mismatch_is_excluded(case, caplog):
+    # 000003 is flagged but agrees, so it stays; 475460 is an unverifiable rights issue.
+    options = _ex_dividend_options(
+        case,
+        {"000001": ("02", "00", "00"), "000002": ("04", "00", "02"), "000003": ("02", "00", "00"),
+         "475460": ("01", "00", "02")},
+        {"000001": 953, "000002": 953, "000003": 1000, "005930": 1000, "475460": 953})
+    result = m.build_kis_snapshot_bundle("20260916", **options)
+    for frame in (result.snapshot, result.prev_snapshot, result.cap_df):
+        assert list(frame.index) == ["000003", "005930"]
+    assert result.snapshot.attrs["ex_dividend_volume_excluded"] == ["000001", "000002"]
+    assert result.snapshot.attrs["corporate_action_unverified_excluded"] == ["475460"]
+    assert "000001" in caplog.text and "000002" in caplog.text
+
+
+@pytest.mark.parametrize("flag", [None, ("00", "00", "00"), ("99", "00", "00")])
+def test_one_unflagged_mismatch_still_stops_beside_ex_dividend(case, flag):
+    flags = {"000001": ("02", "00", "00")}
+    if flag:
+        flags["000002"] = flag
+    options = _ex_dividend_options(case, flags, {"000001": 953, "000002": 953, "005930": 1000})
+    with pytest.raises(m.KisSnapshotError, match="volume/session mismatch; cap date"):
+        m.build_kis_snapshot_bundle("20260916", **options)
+
+
+@pytest.mark.parametrize("count", [30, 31])
+def test_ex_dividend_exclusion_limit(case, count):
+    odd = [f"{i:06d}" for i in range(1, count + 1)]
+    options = _ex_dividend_options(case, dict.fromkeys(odd, ("02", "00", "00")),
+                                   {**dict.fromkeys(odd, 953), "005930": 1000})
+    if count > 30:
+        with pytest.raises(m.KisSnapshotError, match="31 ex-dividend issues"):
+            m.build_kis_snapshot_bundle("20260916", **options)
+    else:
+        assert list(m.build_kis_snapshot_bundle("20260916", **options).snapshot.index) == ["005930"]
