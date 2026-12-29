@@ -1777,9 +1777,11 @@ def journal_position_line(scenario, profit_rate=None):
     return "- Position Size (micro-split): " + "; ".join(parts) + "\n"
 
 
-def journal_stock_data(stock_data, *, buy_price, scenario):
-    """stock_data for the journal with the recorded (cost-weighted) entry and fresh scenario."""
+def journal_stock_data(stock_data, *, buy_price, scenario, stop_changes=None):
+    """stock_data for the journal with the recorded (cost-weighted) entry, fresh scenario and the trade's
+    stop history (prism_core.journal_facts.stop_changes)."""
     data = dict(stock_data or {})
     data["buy_price"] = buy_price
     data["scenario"] = scenario
+    data["stop_changes"] = stop_changes
     return data

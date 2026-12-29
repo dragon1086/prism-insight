@@ -50,7 +50,7 @@ jobs:
         run: |
           python -m pytest tests/test_weekly_insight_report.py tests/test_intuition_deduplication.py \
             tests/test_trading_memory_policy.py tests/test_journal_application_context.py \
-            tests/test_journal_intuition_noise.py tests/test_journal_influence_capture.py \
+            tests/test_journal_intuition_noise.py tests/test_journal_influence_capture.py tests/test_journal_facts.py \
             tests/test_journal_recent_loss_penalty.py -q
           python -m pytest prism-us/tests/test_journal_recent_loss_penalty.py -q
           python -m pytest tests/test_us_stock_universe.py tests/test_us_batched_snapshots.py tests/test_us_expanded_universe_integration.py tests/test_us_universe_priority.py -q

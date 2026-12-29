@@ -2402,6 +2402,10 @@ class StockTrackingAgent:
                     live["buy_price"] = buy_price
             except Exception as micro_error:  # noqa: BLE001 - never block a protective exit
                 logger.warning("[MICRO_SPLIT][KR] pending exit basis unavailable: %s", micro_error)
+            from prism_core.journal_facts import stop_changes
+            _stop_changes = stop_changes(  # read while the holding row and its log exist
+                self.cursor, market="KR", holding_ids=[legacy_holding_id], scenario=live.get("scenario"),
+                account_key=account_id, ticker=symbol, buy_date=live.get("buy_date"))
             if buy_price <= 0 or sell_price <= 0:
                 raise ValueError("buy_price and current_price must be positive")
             buy_date = str(live.get("buy_date") or "")
@@ -2470,6 +2474,7 @@ class StockTrackingAgent:
             )
             journal_stock_data = dict(live)
             journal_stock_data["current_price"] = sell_price
+            journal_stock_data["stop_changes"] = _stop_changes
             self.conn.commit()
         except BaseException:
             if self.conn.in_transaction:
@@ -3502,6 +3507,10 @@ class StockTrackingAgent:
                     buy_price, scenario_json = _micro
             except Exception as micro_error:  # noqa: BLE001 - never block a protective exit
                 logger.warning("[MICRO_SPLIT][KR] exit basis unavailable; recording row price: %s", micro_error)
+            from prism_core.journal_facts import stop_changes
+            _stop_changes = stop_changes(  # read while the holding row and its log exist
+                self.cursor, market="KR", holding_ids=legacy_holding_ids, scenario=scenario_json,
+                account_key=account_key, ticker=ticker, buy_date=buy_date)
 
             # Calculate profit rate
             profit_rate = ((current_price - buy_price) / buy_price) * 100
@@ -3648,7 +3657,8 @@ class StockTrackingAgent:
                 from prism_core.micro_split_live import journal_stock_data
                 await self._create_journal_entry(
                     # Recorded (cost-weighted) entry and fresh scenario, same as trading_history.
-                    stock_data=journal_stock_data(stock_data, buy_price=buy_price, scenario=scenario_json),
+                    stock_data=journal_stock_data(stock_data, buy_price=buy_price, scenario=scenario_json,
+                                                  stop_changes=_stop_changes),
                     sell_price=current_price,
                     profit_rate=profit_rate,
                     holding_days=holding_days,
