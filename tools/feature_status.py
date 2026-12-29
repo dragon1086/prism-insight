@@ -447,8 +447,9 @@ def _decide_safe_sleeve(env: dict, crontab: str):
         listed, cap = ((env.get(name) or _cron_get_inline_env(crontab, name) or "").strip()
                        for name in ("SAFE_SLEEVE_LIVE_ACCOUNTS", "SAFE_SLEEVE_MAX_SHARE"))
         counts = {market: len(live_accounts(market, listed)) for market in ("KR", "US")}
+        buying = [market for market in counts if counts[market] and max_share(market, cap)]
         evidence += f", 계좌 KR {counts['KR']}·US {counts['US']}, 상한={cap or '(unset)'}"
-        if not any(counts.values()) or not max_share(cap):
+        if not buying:
             return "OFF", f"{evidence} (계좌나 상한이 없어 사지 않음)"
         if not _cron_has_script(crontab, "safe_sleeve_rebalance.py"):
             return "미스케줄", f"{evidence}, safe_sleeve_rebalance.py cron=없음"
