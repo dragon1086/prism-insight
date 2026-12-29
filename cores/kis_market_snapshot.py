@@ -61,6 +61,10 @@ _URL = "/uapi/domestic-stock/v1/quotations/intstock-multprice"
 _TR_ID = "FHKST11300006"
 _CHUNK_SIZE = 30
 _UNKNOWN_CAP_LIMIT = 3
+# KIS header 락구분 (flng_cls_code): 02 배당락, 04 권배락.
+_EX_DIVIDEND_FLAGS = frozenset({"02", "04"})
+# Year-end ex-dividend day 2026-12-29 had 10; 3x that (~1% of the universe) means a broken master.
+_EX_DIVIDEND_MISMATCH_LIMIT = 30
 _KOSPI_WIDTHS = [
     2, 1, 4, 4, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 9, 5, 5, 1, 1,
@@ -604,14 +608,25 @@ def build_kis_snapshot_bundle(
             raise KisSnapshotError("KIS corporate-action validation deadline after response")
         previous.loc[code, list(_COLUMNS.values())] = [row[column] for column in _COLUMNS.values()]
         volume_matches[code] = f"{action_types[code]}_official_adjusted_observed"
-    if action_unverified:
-        codes = [code for code in codes if code not in action_unverified]
+    # The master volume of some ex-dividend issues disagrees with the dated bar (2026-12-29).
+    # Their cap date is unverified, so drop only those; an unflagged mismatch still stops the batch.
+    ex_dividend_mismatch = [code for code in codes if volume_matches[code] is None
+                            and master.action_flags.get(code, ("",))[0] in _EX_DIVIDEND_FLAGS]
+    excluded = {*action_unverified, *ex_dividend_mismatch}
+    if ex_dividend_mismatch:
+        if len(ex_dividend_mismatch) > _EX_DIVIDEND_MISMATCH_LIMIT or len(excluded) == len(codes):
+            raise KisSnapshotError(
+                f"KIS master previous-volume/session mismatch on {len(ex_dividend_mismatch)} ex-dividend issues; cap date unverified")
+        logger.warning("Excluding %d ex-dividend issues from KIS snapshot (master/daily volume mismatch): %s",
+                       len(ex_dividend_mismatch), ex_dividend_mismatch)
+    if excluded:
+        codes = [code for code in codes if code not in excluded]
         cap = cap.loc[codes].copy()
         previous_attrs = dict(previous.attrs)
         previous = previous.loc[codes].copy()
         previous.attrs.update(previous_attrs)
         action_codes = [code for code in action_codes if code not in action_unverified]
-        for code in action_unverified:
+        for code in excluded:
             volume_matches.pop(code, None)
     if any(kind is None for kind in volume_matches.values()):
         raise KisSnapshotError("KIS master previous-volume/session mismatch; cap date unverified")
@@ -653,5 +668,6 @@ def build_kis_snapshot_bundle(
         nontrading_zero_cap_excluded=zero_cap,
         unknown_cap_excluded=unknown_cap,
         corporate_action_unverified_excluded=action_unverified,
+        ex_dividend_volume_excluded=ex_dividend_mismatch,
     )
     return MarketSnapshotBundle(snapshot, previous, cap, prev_date, "kis")
