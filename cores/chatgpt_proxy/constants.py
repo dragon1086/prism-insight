@@ -14,6 +14,7 @@ OAUTH_REDIRECT_URI = f"http://localhost:{OAUTH_CALLBACK_PORT}/auth/callback"
 # ChatGPT API
 CHATGPT_API_BASE = "https://chatgpt.com/backend-api/codex"
 CHATGPT_RESPONSES_URL = f"{CHATGPT_API_BASE}/responses"
+CHATGPT_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"  # quota only, takes no model
 
 # Token storage
 AUTH_DIR = Path.home() / ".config" / "prism-insight"

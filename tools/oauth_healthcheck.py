@@ -13,15 +13,12 @@ API key:
 
 It can ALSO report proactive subscription quota usage (--quota mode):
 
-  3. QUOTA  — the ChatGPT/Codex backend returns the same rate-limit telemetry
-     Codex CLI displays ("주간 한도 X% 사용") as `x-codex-*` response headers on
-     every successful call. We fire ONE cheap probe and read every *available*
-     primary/secondary window. The backend may change which slot carries a
-     window (for example, current telemetry exposes a 7-day primary window and
-     no secondary window), so labels are derived from `*-window-minutes`, never
-     from the primary/secondary slot name. We also read x-codex-plan-type /
-     x-codex-active-limit. This lets us detect quota exhaustion (429) BEFORE
-     the batch hits it.
+  3. QUOTA  — the ChatGPT backend's usage endpoint returns the same rate-limit
+     telemetry Codex CLI displays ("주간 한도 X% 사용"). It takes no model and
+     spends no quota. The backend may change which slot carries a window (for
+     example, current telemetry exposes a 7-day primary window and no secondary
+     window), so labels are derived from the window length, never from the
+     primary/secondary slot name.
 
 On a problem it sends a Telegram alert (to OAUTH_ALERT_CHAT_ID, falling back to
 TELEGRAM_CHANNEL_ID) using TELEGRAM_BOT_TOKEN. A small state file suppresses
@@ -71,9 +68,6 @@ ALERT_CHAT_ID = os.getenv("OAUTH_ALERT_CHAT_ID") or os.getenv("TELEGRAM_CHANNEL_
 BOT_TOKEN = os.getenv("OAUTH_ALERT_BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN")
 
 # --- Quota config ----------------------------------------------------------
-# Use a verified ChatGPT OAuth-compatible model with a tiny input/output.
-# Generic API model availability does not imply ChatGPT backend support.
-QUOTA_PROBE_MODEL = os.getenv("OAUTH_QUOTA_PROBE_MODEL", "gpt-5.6-sol")
 # "Remaining < this %" on EITHER window triggers the ⚠️ warning highlight.
 QUOTA_WARN_REMAINING_PCT = int(os.getenv("OAUTH_QUOTA_WARN_REMAINING_PCT", "20"))
 
@@ -268,7 +262,7 @@ def _available_quota_windows(q: dict) -> list[dict]:
     """Normalize only quota windows the backend explicitly made available.
 
     `primary` and `secondary` are transport slot names, not stable 5-hour or
-    weekly semantics. A zero/missing `*-window-minutes` means that slot must
+    weekly semantics. A zero/missing window length means that slot must
     not appear in reports or influence low-quota warnings.
     """
     windows: list[dict] = []
@@ -289,30 +283,45 @@ def _available_quota_windows(q: dict) -> list[dict]:
     return windows
 
 
-def _quota_http_failure(status: int, body: bytes) -> str | None:
-    """Classify rejected probes without exposing the backend response body."""
-    if 200 <= status < 300 or status == 429:
+def _quota_http_failure(status: int) -> str | None:
+    """Describe a rejected usage request without exposing the response body."""
+    if 200 <= status < 300:
         return None
-    if status == 400:
-        text = body[:8192].decode("utf-8", errors="replace").lower()
-        if "model" in text and ("not supported" in text or "unsupported" in text):
-            return "조회 모델 미지원 (status=400). 쿼터 잔량은 확인되지 않았습니다."
-        return "쿼터 조회 요청 거절 (status=400). 쿼터 잔량은 확인되지 않았습니다."
     if status in (401, 403):
-        return f"쿼터 조회 인증/권한 오류 (status={status})."
+        return f"쿼터 조회 인증/권한 오류 (status={status}). 쿼터 잔량은 확인되지 않았습니다."
     return f"쿼터 조회 백엔드 오류 (status={status}). 쿼터 잔량은 확인되지 않았습니다."
 
 
+def _quota_from_usage(payload: dict) -> dict | None:
+    """Map the usage payload to report fields; None when it carries no usable limit."""
+    limits = payload.get("rate_limit") or {}
+    credit = payload.get("credits") or {}
+    quota = {
+        "exhausted": bool(limits.get("limit_reached")) or limits.get("allowed") is False,
+        "plan_type": payload.get("plan_type") or "?",
+        "credits_has": credit.get("has_credits", "?"),
+        "credits_balance": credit.get("balance") or "-",
+        "credits_unlimited": credit.get("unlimited", "?"),
+    }
+    for slot in ("primary", "secondary"):
+        window = limits.get(f"{slot}_window") or {}
+        if window.get("used_percent") is None:
+            continue  # unknown usage must not be reported as 0%
+        quota[f"{slot}_used_pct"] = int(window["used_percent"])
+        quota[f"{slot}_window_min"] = (int(window.get("limit_window_seconds") or 0) + 59) // 60
+        quota[f"{slot}_reset_at"] = int(window.get("reset_at") or 0)
+        quota[f"{slot}_reset_after_s"] = int(window.get("reset_after_seconds") or 0)
+    return quota if quota["exhausted"] or _available_quota_windows(quota) else None
+
+
 async def _probe_quota() -> tuple[dict | None, str]:
-    """Fire ONE cheap Codex call and read x-codex-* rate-limit headers.
+    """Read the account's quota windows from the usage endpoint.
 
     Returns (quota_dict, detail). quota_dict is None on failure (detail says why).
-    On HTTP 429 we still return the parsed headers/body so the caller can report
-    "exhausted + reset time".
     """
     import aiohttp
 
-    from cores.chatgpt_proxy.constants import CHATGPT_RESPONSES_URL
+    from cores.chatgpt_proxy.constants import CHATGPT_USAGE_URL
     from cores.chatgpt_proxy.token_manager import TokenManager
 
     tm = TokenManager()
@@ -322,80 +331,33 @@ async def _probe_quota() -> tuple[dict | None, str]:
     except Exception as e:  # noqa: BLE001
         return None, f"토큰 획득 실패: {e!r}"
 
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json",
-        "OpenAI-Beta": "responses=experimental",
-        "accept": "text/event-stream",
-        "originator": "codex_cli_rs",
-    }
+    headers = {"Authorization": f"Bearer {token}", "originator": "codex_cli_rs"}
     if account_id:
         headers["chatgpt-account-id"] = account_id
 
-    body = {
-        "model": QUOTA_PROBE_MODEL,
-        "instructions": "quota probe",
-        "input": [{"type": "message", "role": "user",
-                   "content": [{"type": "input_text", "text": "ok"}]}],
-        "stream": True,
-        "store": False,
-        "reasoning": {"effort": "low"},
-    }
-
-    def _int(h: dict, key: str) -> int:
-        try:
-            return int(h.get(key, "") or 0)
-        except (TypeError, ValueError):
-            return 0
-
     try:
         async with aiohttp.ClientSession() as session:
-            async with session.post(
-                CHATGPT_RESPONSES_URL, json=body, headers=headers,
-                timeout=aiohttp.ClientTimeout(total=120),
+            async with session.get(
+                CHATGPT_USAGE_URL, headers=headers,
+                timeout=aiohttp.ClientTimeout(total=30),
             ) as resp:
-                h = resp.headers
-                status = resp.status
-                # Drain the stream so the connection closes cleanly (cheap call).
-                response_body = b""
-                try:
-                    response_body = await resp.read()
-                except Exception:  # noqa: BLE001
-                    pass
+                failure = _quota_http_failure(resp.status)
+                if failure:
+                    return None, failure
+                quota = _quota_from_usage(await resp.json())
     except Exception as e:  # noqa: BLE001
-        return None, f"프록시/백엔드 호출 실패: {e!r}"
+        return None, f"쿼터 조회 호출/응답 처리 실패: {type(e).__name__}. 쿼터 잔량은 확인되지 않았습니다."
 
-    failure = _quota_http_failure(status, response_body)
-    if failure:
-        return None, failure
-
-    if not any(k.lower().startswith("x-codex-") for k in h):
-        return None, f"쿼터 헤더 없음 (status={status}). 백엔드 응답에 x-codex-* 미포함."
-
-    quota = {
-        "status": status,
-        "plan_type": h.get("x-codex-plan-type", "?"),
-        "active_limit": h.get("x-codex-active-limit", "?"),
-        "primary_used_pct": _int(h, "x-codex-primary-used-percent"),
-        "primary_window_min": _int(h, "x-codex-primary-window-minutes"),
-        "primary_reset_at": _int(h, "x-codex-primary-reset-at"),
-        "primary_reset_after_s": _int(h, "x-codex-primary-reset-after-seconds"),
-        "secondary_used_pct": _int(h, "x-codex-secondary-used-percent"),
-        "secondary_window_min": _int(h, "x-codex-secondary-window-minutes"),
-        "secondary_reset_at": _int(h, "x-codex-secondary-reset-at"),
-        "secondary_reset_after_s": _int(h, "x-codex-secondary-reset-after-seconds"),
-        "credits_has": h.get("x-codex-credits-has-credits", "?"),
-        "credits_balance": h.get("x-codex-credits-balance", "") or "-",
-        "credits_unlimited": h.get("x-codex-credits-unlimited", "?"),
-    }
-    return quota, f"status={status} plan={quota['plan_type']}"
+    if quota is None:
+        return None, "쿼터 조회 응답에 한도 정보가 없습니다. 쿼터 잔량은 확인되지 않았습니다."
+    return quota, f"plan={quota['plan_type']}"
 
 
 def _format_quota_report(q: dict) -> tuple[str, bool]:
     """Build the Korean Telegram body. Returns (text, danger)."""
     windows = _available_quota_windows(q)
-    is_429 = q["status"] == 429
-    danger = is_429 or any(
+    exhausted = q["exhausted"]
+    danger = exhausted or any(
         window["remaining_pct"] < QUOTA_WARN_REMAINING_PCT
         for window in windows
     )
@@ -404,19 +366,19 @@ def _format_quota_report(q: dict) -> tuple[str, bool]:
 
     lines = [
         head,
-        f"플랜: {q['plan_type']} (active={q['active_limit']})",
+        f"플랜: {q['plan_type']}",
         "",
     ]
     for window in windows:
         low_window = window["remaining_pct"] < QUOTA_WARN_REMAINING_PCT
-        mark = " ⚠️" if (is_429 or low_window) else ""
+        mark = " ⚠️" if (exhausted or low_window) else ""
         lines.extend([
             f"{window['icon']} {window['label']}: 사용 {window['used_pct']}% · "
             f"잔량 {window['remaining_pct']}%{mark}",
             f"   리셋: {_fmt_reset(window['reset_at'], window['reset_after_s'])}",
         ])
-    if is_429:
-        lines.insert(1, "🚨 429 — 쿼터 소진됨. 표시된 리셋시각까지 대기 필요.")
+    if exhausted:
+        lines.insert(1, "🚨 쿼터 소진됨. 표시된 리셋시각까지 대기 필요.")
     if str(q.get("credits_unlimited")).lower() == "true":
         lines.append("크레딧: 무제한")
     elif str(q.get("credits_has")).lower() == "true":

@@ -21,34 +21,11 @@ oauth_healthcheck = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(oauth_healthcheck)
 
 
-@pytest.mark.parametrize("status", [400, 401, 403, 500])
-def test_failed_probe_never_exposes_raw_backend_message(status):
-    detail = oauth_healthcheck._quota_http_failure(
-        status, b'{"detail":"model not supported secret-token account-id"}',
-    )
-    assert str(status) in detail
-    assert "secret-token" not in detail
-    assert "account-id" not in detail
-    if status == 400:
-        assert "모델 미지원" in detail
-        assert "잔량은 확인되지 않았습니다" in detail
-
-
-def test_valid_and_rate_limited_responses_keep_quota_parsing():
-    assert oauth_healthcheck._quota_http_failure(200, b"") is None
-    assert oauth_healthcheck._quota_http_failure(429, b"") is None
-    assert "요청 거절" in oauth_healthcheck._quota_http_failure(400, b"invalid input")
-
-
-@pytest.mark.parametrize("status", [200, 400, 429])
-def test_probe_supported_model_and_http_status_handling(monkeypatch, status):
+def _probe(monkeypatch, status=200, payload=None):
+    """Run the probe against a fake backend; the fake session only supports GET."""
     from cores.chatgpt_proxy import token_manager
     import aiohttp
 
-    monkeypatch.delenv("OAUTH_QUOTA_PROBE_MODEL", raising=False)
-    module = importlib.util.module_from_spec(_SPEC)
-    monkeypatch.setattr("dotenv.load_dotenv", lambda *a, **kw: None)
-    _SPEC.loader.exec_module(module)
     monkeypatch.setattr(token_manager, "TokenManager", lambda: SimpleNamespace(
         get_token=AsyncMock(return_value="fake-token"),
         get_account_id=AsyncMock(return_value="fake-account"),
@@ -56,41 +33,81 @@ def test_probe_supported_model_and_http_status_handling(monkeypatch, status):
     sent = {}
 
     class Response:
-        headers = {"x-codex-primary-window-minutes": "10080"}
         async def __aenter__(self):
             self.status = status
             return self
         async def __aexit__(self, *args):
             pass
-        async def read(self):
-            return b'{"detail":"model not supported secret-token"}'
+        async def json(self):
+            return payload
 
     class Session:
         async def __aenter__(self):
             return self
         async def __aexit__(self, *args):
             pass
-        def post(self, url, **kwargs):
-            sent.update(kwargs)
+        def get(self, url, **kwargs):
+            sent.update(kwargs, url=url)
             return Response()
 
     monkeypatch.setattr(aiohttp, "ClientSession", Session)
-    quota, detail = asyncio.run(module._probe_quota())
-    assert sent["json"]["model"] == "gpt-5.6-sol"
+    return asyncio.run(oauth_healthcheck._probe_quota()), sent
+
+
+def _usage(**rate_limit) -> dict:
+    return {
+        "plan_type": "prolite",
+        "rate_limit": {
+            "allowed": True, "limit_reached": False, "secondary_window": None,
+            "primary_window": {"used_percent": 13, "limit_window_seconds": 604_800,
+                               "reset_after_seconds": 86_400, "reset_at": 1_800_000_000},
+            **rate_limit,
+        },
+        "credits": {"has_credits": False, "unlimited": False, "balance": None},
+    }
+
+
+def test_probe_needs_no_model_so_a_retired_model_cannot_break_it(monkeypatch):
+    # 2026-12-29 06:00: the probe's pinned model left the account catalog and
+    # every quota report became a 400 failure while the quota itself was fine.
+    (quota, _), sent = _probe(monkeypatch, payload=_usage())
+    assert sent["url"] == "https://chatgpt.com/backend-api/wham/usage"
+    assert "json" not in sent and "data" not in sent
+    text, danger = oauth_healthcheck._format_quota_report(quota)
+    assert danger is False
+    assert "🗓 주간(7일): 사용 13% · 잔량 87%" in text
+    assert text.count("리셋:") == 1
+
+
+@pytest.mark.parametrize("extra", [{}, {"primary_window": None}])
+def test_reached_limit_is_reported_as_exhausted(monkeypatch, extra):
+    (quota, _), _ = _probe(monkeypatch, payload=_usage(allowed=False, limit_reached=True, **extra))
+    text, danger = oauth_healthcheck._format_quota_report(quota)
+    assert danger is True
+    assert "🚨 쿼터 소진됨" in text
+
+
+@pytest.mark.parametrize("payload", [
+    {}, _usage(primary_window=None), _usage(primary_window={"limit_window_seconds": 604_800}), ["unexpected"],
+])
+def test_missing_usage_is_unknown_not_zero(monkeypatch, payload):
+    (quota, detail), _ = _probe(monkeypatch, payload=payload)
+    assert quota is None
+    assert "잔량은 확인되지 않았습니다" in detail
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 429, 500])
+def test_failed_probe_reports_status_only(monkeypatch, status):
+    (quota, detail), _ = _probe(monkeypatch, status, {"detail": "secret-token"})
+    assert quota is None
+    assert str(status) in detail and "잔량은 확인되지 않았습니다" in detail
     assert "secret-token" not in detail
-    if status == 400:
-        assert quota is None  # reject even if incidental quota headers exist
-        assert "모델 미지원" in detail
-    else:
-        assert quota["status"] == status
-        assert quota["primary_window_min"] == 10080
 
 
 def _quota(**overrides: int | str) -> dict:
     quota = {
-        "status": 200,
+        "exhausted": False,
         "plan_type": "prolite",
-        "active_limit": "premium",
         "primary_used_pct": 10,
         "primary_window_min": 300,
         "primary_reset_at": 0,
@@ -142,19 +159,19 @@ def test_unavailable_window_does_not_trigger_low_quota_warning():
     assert "⚠️" not in text
 
 
-def test_available_low_quota_and_429_remain_dangerous():
+def test_available_low_quota_and_exhaustion_remain_dangerous():
     low_text, low_danger = oauth_healthcheck._format_quota_report(_quota(
         primary_used_pct=81,
     ))
     exhausted_text, exhausted_danger = oauth_healthcheck._format_quota_report(_quota(
-        status=429,
+        exhausted=True,
         secondary_window_min=0,
     ))
 
     assert low_danger is True
     assert "⏱ 5시간: 사용 81% · 잔량 19% ⚠️" in low_text
     assert exhausted_danger is True
-    assert "🚨 429 — 쿼터 소진됨" in exhausted_text
+    assert "🚨 쿼터 소진됨" in exhausted_text
 
 
 # ---------------------------------------------------------------- log window

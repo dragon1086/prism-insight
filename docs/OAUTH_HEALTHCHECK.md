@@ -18,6 +18,8 @@
 
 ## 쿼터 창 해석
 
-`x-codex-primary-*`와 `x-codex-secondary-*`는 고정된 “5시간”·“주간” 한도가 아닙니다. 보고서는 각 슬롯의 `x-codex-*-window-minutes`가 양수일 때만 해당 창을 표시하고, 그 길이로 라벨을 만듭니다. 따라서 백엔드가 7일 창을 `primary`에만 제공하고 `secondary`를 `0`으로 제공하면, 보고서는 단일 `주간(7일)` 창만 표시합니다.
+잔량은 공식 Codex CLI와 같은 `GET /backend-api/wham/usage`에서 읽습니다. 모델을 호출하지 않으므로 특정 모델이 중단돼도 조회가 계속됩니다.
 
-제공된 창 중 하나라도 잔량이 `OAUTH_QUOTA_WARN_REMAINING_PCT`(기본 20%) 미만이거나 HTTP 429가 발생하면 경보 상태가 유지됩니다. 제공되지 않은 창은 경보 판단에 포함하지 않습니다.
+응답의 `primary_window`와 `secondary_window`는 고정된 “5시간”·“주간” 한도가 아닙니다. 보고서는 각 슬롯의 `limit_window_seconds`가 양수이고 사용률이 있을 때만 해당 창을 표시하고, 그 길이로 라벨을 만듭니다. 따라서 백엔드가 7일 창을 `primary`에만 제공하고 `secondary`를 비워 두면, 보고서는 단일 `주간(7일)` 창만 표시합니다.
+
+제공된 창 중 하나라도 잔량이 `OAUTH_QUOTA_WARN_REMAINING_PCT`(기본 20%) 미만이거나 한도 소진으로 표시되면 경보 상태가 유지됩니다. 제공되지 않은 창은 경보 판단에 포함하지 않습니다.
