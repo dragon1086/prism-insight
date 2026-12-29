@@ -119,6 +119,11 @@ def test_buys_down_to_the_buffer_once_a_day():
     assert len(broker.calls) == 1
 
 
+def test_korean_limit_is_a_valid_price_when_the_last_trade_is_not():
+    assert live._limit("KR", "buy", 110_672) == 110_780            # last seen between 110,670 and 110,675
+    assert live._limit("KR", "buy", 58_435) == 58_490 and live._limit("KR", "buy", 1000.0) == 1001
+
+
 def test_inside_the_band_or_dry_run_places_nothing():
     broker = Broker(cash=300_000, stocks=700_000)
     assert run(broker)["reason"] == "IN_BAND"

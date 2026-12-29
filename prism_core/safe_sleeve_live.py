@@ -141,7 +141,8 @@ def _limit(market: str, side: str, price: float) -> float:
     tick = etf_tick(market, price)
     steps = max(1, math.floor(price * SLIP / tick))
     limit = price + tick * steps * (1 if side == "buy" else -1)
-    return int(limit) if market == "KR" else round(limit, 2)
+    # A Korean last price can lie between ticks (midpoint trades); an order there is refused.
+    return int(limit // tick * tick) if market == "KR" else round(limit, 2)
 
 
 def _portfolio(trader, market: str) -> Optional[List[dict]]:
