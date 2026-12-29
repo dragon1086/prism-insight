@@ -21,24 +21,55 @@ SUB_MOD = "examples.messaging.gcp_pubsub_subscriber_example"
 # ---------------------------------------------------------------- Telegram add message
 
 def test_add_message_is_plain_and_complete_kr_and_us():
-    meta = {"scenario_id": "breakout_1", "scenario_type": "breakout", "rationale": "prior high reclaimed",
-            "rail": "ACCELERATION", "acceleration": {"gain_pct": 8.5, "volume_pace": 2.4}}
+    meta = {"scenario_id": "breakout_1", "scenario_type": "breakout", "rationale": "직전 확정 종가 75,000원",
+            "trigger_price": 10150, "rail": "ACCELERATION", "acceleration": {"gain_pct": 8.5, "volume_pace": 2.4}}
     ko = live.add_message(market="KR", company_name="삼성전자", ticker="005930", before=0.5, after=0.8, price=10200,
-                          average=10050.5, order_status="주문 접수(체결은 별도 확인)", scenario=meta, stop_loss=9300)
+                          average=10050.5, order_status="주문 접수(체결은 별도 확인)", scenario=meta, stop_loss=9300,
+                          now="2026-12-29T00:55:07+00:00")
     assert ko == ("📈 추가 매수(비중 확대): 삼성전자(005930)\n비중: 50% → 80% (1슬롯 기준)\n추가 매수가: 10,200원\n"
-                  "평균 매수가: 10,050원\n손절가: 9,300원 (손절 시 전량 매도)\n근거: 돌파 조건 확인 — prior high reclaimed\n"
+                  "평균 매수가: 10,050원\n손절가: 9,300원 (손절 시 전량 매도)\n"
+                  "근거: 돌파 조건 확인 — 기준 가격 10,150원, 확인 가격 10,200원(12/29 09:55)\n"
                   "가속 구간: 오늘 두 번째 추가 매수 (최초 매수가 대비 +8.5%, 거래량 평소의 2.4배)\n"
                   "주문: 주문 접수(체결은 별도 확인)\n")
     en = live.add_message(market="US", company_name="Nvidia", ticker="NVDA", before=0.35, after=0.6, price=181.2,
-                          average=178.4, order_status="주문 접수(체결은 별도 확인)", scenario=meta,
-                          stop_loss=170)
+                          average=178.4, order_status="주문 접수(체결은 별도 확인)",
+                          scenario=dict(meta, trigger_price=180), stop_loss=170, now="2026-12-29T15:05:00+00:00")
     # US is Korean too (the US channel is Korean); only the currency differs.
     assert en == ("📈 추가 매수(비중 확대): Nvidia(NVDA)\n비중: 35% → 60% (1슬롯 기준)\n추가 매수가: $181.20\n"
-                  "평균 매수가: $178.40\n손절가: $170.00 (손절 시 전량 매도)\n근거: 돌파 조건 확인 — prior high reclaimed\n"
+                  "평균 매수가: $178.40\n손절가: $170.00 (손절 시 전량 매도)\n"
+                  "근거: 돌파 조건 확인 — 기준 가격 $180.00, 확인 가격 $181.20(12/29 10:05 뉴욕 시각)\n"
                   "가속 구간: 오늘 두 번째 추가 매수 (최초 매수가 대비 +8.5%, 거래량 평소의 2.4배)\n"
                   "주문: 주문 접수(체결은 별도 확인)\n")
     for text in (ko, en):
         assert "breakout_1" not in text and "초분할" not in text and "Micro-split" not in text
+        assert "75,000" not in text  # the plan's text of the session before is never shown
+
+
+def _why(meta, price=106.0, now="2026-10-06T19:50:00+00:00"):
+    text = live.add_message(market="US", company_name="Apple", ticker="AAPL", before=0.4, after=0.65, price=price,
+                            average=102.0, order_status="x", scenario=meta, now=now)
+    return text.split("평균 매수가: $102.00\n")[1].removesuffix("주문: x\n")
+
+
+@pytest.mark.parametrize("kind, label", [("breakout", "돌파"), ("pullback_reclaim", "눌림 회복"),
+                                         ("new_closing_high", "종가 신고가"), ("acceleration", "가속")])
+def test_add_message_shows_the_checked_level_price_and_time_for_every_plan_kind(kind, label):
+    meta = {"scenario_type": kind, "trigger_price": 105.5, "rationale": "yesterday's text " * 20}
+    checked = "기준 가격 $105.50, 확인 가격 $106.00(10/06 15:50 뉴욕 시각)\n"
+    assert _why(meta) == f"근거: {label} 조건 확인 — {checked}"
+    # The repeated add of an acceleration session does not check the condition again.
+    assert _why(dict(meta, repeat=True)) == f"근거: 오늘 앞서 {label} 조건 확인 — {checked}"
+    assert _why(meta, now="t1") == f"근거: {label} 조건 확인 — 기준 가격 $105.50, 확인 가격 $106.00\n"
+
+
+def test_add_message_of_the_rail_and_late_adds_shows_the_met_level_and_todays_price():
+    checked = "(직전 거래일 종가 $106.50), 오늘 확인 가격 $106.00(10/06 15:50 뉴욕 시각)\n"
+    rail = {"rail": "RAIL_ADD", "rail_step": 1, "trigger_price": 105.0, "trigger_close": 106.5, "gain_pct": 6.5}
+    assert _why(rail) == ("근거: 직전 거래일 최초 매수가 대비 +6.5% 마감, 그 전날 강세장 → 상승 단계 추가 매수 1단계\n"
+                          f"기준 가격 $105.00{checked}")
+    assert _why(dict(rail, rail="LATE_ADD")) == (
+        "근거: 직전 거래일 최초 매수가 대비 +6.5% 마감, 그 전날 강세장 → 크게 오른 종목 추가 매수(1슬롯을 넘는 몫)\n"
+        f"기준 가격 $105.00{checked}이 몫은 매수가보다 5% 내려 마감하면 다음 거래일에 이 몫만 매도합니다.\n")
 
 
 def test_add_order_status_hides_reason_codes():
