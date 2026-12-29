@@ -12,8 +12,14 @@ from datetime import datetime
 from prism_core.time_windows import KST
 
 _LOG = logging.getLogger(__name__)
-_TABLES = {"KR": ("portfolio_adjustment_log", "stock_holdings"),
-           "US": ("us_portfolio_adjustment_log", "us_stock_holdings")}
+_LOG_SQL = {
+    "KR": """SELECT adjusted_at, old_stop_loss, new_stop_loss, adjustment_reason FROM portfolio_adjustment_log
+             WHERE account_key=? AND ticker=? AND adjusted_at>=? AND adjusted_at<=? ORDER BY adjusted_at, id""",
+    "US": """SELECT adjusted_at, old_stop_loss, new_stop_loss, adjustment_reason FROM us_portfolio_adjustment_log
+             WHERE account_key=? AND ticker=? AND adjusted_at>=? AND adjusted_at<=? ORDER BY adjusted_at, id""",
+}
+_STOP_SQL = {"KR": "SELECT stop_loss FROM stock_holdings WHERE id=?",
+             "US": "SELECT stop_loss FROM us_stock_holdings WHERE id=?"}
 
 
 def _num(value):
@@ -59,12 +65,9 @@ def stop_changes(cursor, *, market, holding_ids, scenario, account_key, ticker, 
     from prism_core.runner_hold import load_scenario
 
     try:
-        log, holdings = _TABLES[str(market).upper()]
+        market = str(market).upper()
         scenario = load_scenario(scenario)
-        rows = cursor.execute(
-            f"SELECT adjusted_at, old_stop_loss, new_stop_loss, adjustment_reason FROM {log} "
-            "WHERE account_key=? AND ticker=? AND adjusted_at>=? AND adjusted_at<=? ORDER BY adjusted_at, id",
-            (account_key, ticker, buy_date, until or "9999")).fetchall()
+        rows = cursor.execute(_LOG_SQL[market], (account_key, ticker, buy_date, until or "9999")).fetchall()
         found = [(_kst(r[0]), _num(r[1]), _num(r[2]), str(r[3] or "").strip()) for r in rows]
         found = sorted([*found, *_rule_changes(scenario)], key=lambda change: change[0])
         initial = stop = _num(scenario.get("stop_loss"))
@@ -76,7 +79,7 @@ def stop_changes(cursor, *, market, holding_ids, scenario, account_key, ticker, 
             stop = new
         final = None
         if len(holding_ids) == 1:
-            row = cursor.execute(f"SELECT stop_loss FROM {holdings} WHERE id=?", (holding_ids[0],)).fetchone()
+            row = cursor.execute(_STOP_SQL[market], (holding_ids[0],)).fetchone()
             final = _num(row[0]) if row else None
         return {"initial": initial, "changes": changes, "final": final}
     except Exception as error:  # noqa: BLE001 - the retrospective never blocks a sale
