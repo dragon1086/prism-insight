@@ -360,10 +360,10 @@ def main():
                         snapshot=snapshot,proposal=operational_propose,
                         calculated_review=args.calculated_review, entry_contract_enabled=args.entry_contract,
                         convergence_entry_enabled=True, **protection_options)
-        pending_observation = (result.get('status') == 'intent_pending' or
+        pending_observation = (result.get('status') in {'intent_pending', 'fenced'} or
             (result.get('status') == 'blocked' and result.get('reason') in {
                 'quarantine_release_required', 'flat_quarantined_unsettled'}))
-        if args.execute and pending_observation and not snapshots:
+        if args.execute and not args.protect_only and pending_observation and not snapshots:
             # Runtime returned before snapshot collection and released its locks.
             # Keep observation alive without bypassing the unresolved-order fence.
             result = observe_pending_market(result, snapshot)

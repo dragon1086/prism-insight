@@ -82,8 +82,9 @@ def test_observation_is_not_a_decision_or_order():
     assert result['model_called'] is False
 
 
+@pytest.mark.parametrize('status', ['intent_pending', 'fenced'])
 @pytest.mark.parametrize('execute,already_collected,expected_reads', [(True,False,1),(True,True,1),(False,False,0)])
-def test_cli_observes_only_pending_decision_without_prior_snapshot(tmp_path, monkeypatch, capsys, execute, already_collected, expected_reads):
+def test_cli_observes_only_pending_decision_without_prior_snapshot(tmp_path, monkeypatch, capsys, execute, already_collected, expected_reads, status):
     import sys
     import time
     from concurrent.futures import ThreadPoolExecutor
@@ -114,14 +115,14 @@ def test_cli_observes_only_pending_decision_without_prior_snapshot(tmp_path, mon
             pass
         if already_collected:
             kwargs['snapshot']()
-        return dict(status='intent_pending')
+        return dict(status=status)
     monkeypatch.setattr(scenario_runner,'run_once',runtime)
     monkeypatch.setattr(scenario_runner,'deliver_notices',lambda *a:None)
     monkeypatch.setattr(scenario_runner,'forward_run',lambda *a,**k:None)
     assert scenario_runner.main()==0
     result=json.loads(capsys.readouterr().out)
     assert len(reads)==expected_reads
-    assert result['status']=='intent_pending'
+    assert result['status']==status
     if execute and not already_collected:
         assert result['market_observation_only'] is True and result['model_called'] is False
 
@@ -144,3 +145,21 @@ def test_missing_or_future_protection_never_hides_known_stall(protection):
     assert issue['code']=='execution_stalled' and issue['level']=='alert'
     assert '최근 보호 점검은 정상' not in issue['msg']
 
+
+@pytest.mark.parametrize('ident,stamp,body,matched', [
+    ('r', 2190, '{"child_kind":"native_sl","lookup_issue":"executions_empty"}', True),
+    ('old', 2190, '{"child_kind":"native_sl","lookup_issue":"executions_empty"}', False),
+    ('r', 1000, '{"child_kind":"native_sl","lookup_issue":"executions_empty"}', False),
+    ('r', 2210, '{"child_kind":"native_sl","lookup_issue":"executions_empty"}', False),
+    ('r', 2190, 'broken', False),
+])
+def test_pending_stop_execution_detail_without_unknown_orders(ident, stamp, body, matched):
+    c = connection()
+    c.execute("UPDATE llm_scenario_children SET status='LIVE'")
+    c.execute("CREATE TABLE llm_scenario_audit_events(kind,observed_at,intent_id,body)")
+    c.execute("INSERT INTO llm_scenario_audit_events VALUES('child_lookup_gap',?,?,?)",
+              (stamp, ident, body))
+    issue = healthcheck._check_execution_stalled(c, 'demo', datetime.fromtimestamp(2200, timezone.utc))
+    assert issue['level'] == 'alert' and issue['code'] == 'execution_stalled'
+    assert '미확정 주문 0건' not in issue['msg']
+    assert ('손절 주문의 체결 상세' in issue['msg']) == matched
