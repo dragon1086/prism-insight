@@ -166,6 +166,7 @@ def test_prepare_persists_created_pending_exit_without_external_effects(
     assert broker_context_calls == []
     assert agent.message_queue == []
     assert journal_calls == []
+    assert "stop_changes" in prepared.journal_stock_data
 
 
 @pytest.mark.parametrize(

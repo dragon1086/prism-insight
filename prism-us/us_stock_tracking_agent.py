@@ -3284,6 +3284,7 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                     logger.info(f"{ticker} Target price AI {direction} adjustment: ${target_price_num:,.2f} (prev: ${old_target_price:,.2f})")
 
             # Adjust stop-loss
+            final_new_sl = old_stop_loss  # a rejected proposal is not a stop change
             new_stop_loss = portfolio_adjustment.get("new_stop_loss")
             if new_stop_loss is not None:
                 try:
@@ -3317,6 +3318,7 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                             )
                         self.conn.commit()
                         db_updated = True
+                        final_new_sl = stop_loss_num
                         if applied is not None:
                             applied["stop_loss"] = stop_loss_num
                         if stop_loss_num > old_stop_loss:
@@ -3339,13 +3341,6 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                         t = float(str(portfolio_adjustment.get("new_target_price", 0)).replace(',', '').replace('$', ''))
                         if t > 0:
                             final_new_target = t
-                    except (ValueError, TypeError):
-                        pass
-                    final_new_sl = old_stop_loss
-                    try:
-                        s = float(str(portfolio_adjustment.get("new_stop_loss", 0)).replace(',', '').replace('$', ''))
-                        if s > 0:
-                            final_new_sl = s
                     except (ValueError, TypeError):
                         pass
                     self.cursor.execute("""
@@ -3674,6 +3669,10 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                     buy_price, scenario_json = _micro
             except Exception as micro_error:  # noqa: BLE001 - never block a protective exit
                 logger.warning("[MICRO_SPLIT][US] exit basis unavailable; recording row price: %s", micro_error)
+            from prism_core.journal_facts import stop_changes
+            _stop_changes = stop_changes(  # read before the holding row and its log are deleted below
+                self.cursor, market="US", holding_ids=legacy_holding_ids, scenario=scenario_json,
+                account_key=account_key, ticker=ticker, buy_date=buy_date)
 
             # Calculate profit rate
             profit_rate = ((current_price - buy_price) / buy_price) * 100 if buy_price > 0 else 0
@@ -3822,7 +3821,8 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                     from prism_core.micro_split_live import journal_stock_data
                     await self.journal_manager.create_entry(
                         # Recorded (cost-weighted) entry and fresh scenario, same as us_trading_history.
-                        stock_data=journal_stock_data(stock_data, buy_price=buy_price, scenario=scenario_json),
+                        stock_data=journal_stock_data(stock_data, buy_price=buy_price, scenario=scenario_json,
+                                                      stop_changes=_stop_changes),
                         sell_price=current_price,
                         profit_rate=profit_rate,
                         holding_days=holding_days,

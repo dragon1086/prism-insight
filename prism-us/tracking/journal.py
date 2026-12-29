@@ -166,7 +166,8 @@ class USJournalManager:
 
                 prompt = self._build_analysis_prompt(
                     company_name, ticker, buy_price, buy_date,
-                    scenario_data, sell_price, profit_rate, holding_days, sell_reason
+                    scenario_data, sell_price, profit_rate, holding_days, sell_reason,
+                    stop_changes=stock_data.get("stop_changes"),
                 )
 
                 response = await llm.generate_str(
@@ -209,11 +210,13 @@ class USJournalManager:
     def _build_analysis_prompt(
         self, company_name: str, ticker: str, buy_price: float, buy_date: str,
         scenario_data: Dict, sell_price: float, profit_rate: float,
-        holding_days: int, sell_reason: str
+        holding_days: int, sell_reason: str, stop_changes: Optional[Dict] = None
     ) -> str:
         """Build prompt for retrospective analysis."""
         from prism_core.micro_split_live import journal_position_line
         position_line = journal_position_line(scenario_data, profit_rate)
+        from prism_core.journal_facts import prompt_block
+        trade_record = prompt_block(scenario_data, stop_changes, market="US", buy_price=buy_price)
         if self.language == "ko":
             return f"""
 Please review the following completed US stock trade:
@@ -226,7 +229,7 @@ Please review the following completed US stock trade:
   - Buy Score: {scenario_data.get('buy_score', 'N/A')}
   - Investment Rationale: {scenario_data.get('rationale', 'N/A')}
   - Target Price: ${scenario_data.get('target_price', 'N/A')}
-  - Stop Loss: ${scenario_data.get('stop_loss', 'N/A')}
+  - Stop Loss (set at the buy): ${scenario_data.get('stop_loss', 'N/A')}
   - Investment Period: {scenario_data.get('investment_period', 'N/A')}
   - Sector: {scenario_data.get('sector', 'N/A')}
   - Market Condition: {scenario_data.get('market_condition', 'N/A')}
@@ -237,6 +240,7 @@ Please review the following completed US stock trade:
 - Holding Days: {holding_days} days
 {position_line}- Sell Reason: {sell_reason}
 
+{trade_record}
 ## Analysis Request
 1. Use yahoo_finance tool to check current market conditions and recent stock trends
 2. Compare and analyze buy and sell timing situations
@@ -255,7 +259,7 @@ Please review the following completed US stock trade:
   - Buy Score: {scenario_data.get('buy_score', 'N/A')}
   - Rationale: {scenario_data.get('rationale', 'N/A')}
   - Target Price: ${scenario_data.get('target_price', 'N/A')}
-  - Stop Loss: ${scenario_data.get('stop_loss', 'N/A')}
+  - Stop Loss (set at the buy): ${scenario_data.get('stop_loss', 'N/A')}
   - Investment Period: {scenario_data.get('investment_period', 'N/A')}
   - Sector: {scenario_data.get('sector', 'N/A')}
   - Market Condition: {scenario_data.get('market_condition', 'N/A')}
@@ -266,6 +270,7 @@ Please review the following completed US stock trade:
 - Holding Days: {holding_days} days
 {position_line}- Sell Reason: {sell_reason}
 
+{trade_record}
 ## Analysis Request
 1. Use yahoo_finance tools to check current market and stock trends
 2. Compare buy time vs sell time situations

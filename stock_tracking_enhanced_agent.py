@@ -2287,6 +2287,7 @@ class EnhancedStockTrackingAgent(StockTrackingAgent):
                     )
 
             # Adjust stop-loss
+            new_sl_log = old_stop_loss  # a rejected proposal is not a stop change
             new_stop_loss = portfolio_adjustment.get("new_stop_loss")
             if new_stop_loss is not None:
                 # Safe number conversion (including comma removal)
@@ -2318,6 +2319,7 @@ class EnhancedStockTrackingAgent(StockTrackingAgent):
                             )
                         self.conn.commit()
                         db_updated = True
+                        new_sl_log = stop_loss_num
                         if applied is not None:
                             applied["stop_loss"] = stop_loss_num
                         if stop_loss_num == old_stop_loss:
@@ -2341,8 +2343,6 @@ class EnhancedStockTrackingAgent(StockTrackingAgent):
                     # Use explicit None check to avoid falsy-zero bug with `or`
                     new_tp_raw = portfolio_adjustment.get("new_target_price")
                     new_tp_log = self._safe_number_conversion(new_tp_raw) if new_tp_raw is not None else old_target_price
-                    new_sl_raw = portfolio_adjustment.get("new_stop_loss")
-                    new_sl_log = self._safe_number_conversion(new_sl_raw) if new_sl_raw is not None else old_stop_loss
                     self.cursor.execute("""
                         INSERT INTO portfolio_adjustment_log
                         (account_key, ticker, adjusted_at, old_target_price, new_target_price,

@@ -81,6 +81,10 @@ async def retry_journal_entry(db_path: str, trade_id: int = None, ticker: str = 
         conn.commit()
         logger.info(f"Existing journal entry deleted (id={existing['id']})")
 
+    from prism_core.journal_facts import stop_changes
+    stops = stop_changes(
+        cursor, market="KR", holding_ids=[], scenario=trade_data['scenario'], account_key=trade_data['account_key'],
+        ticker=trade_data['ticker'], buy_date=trade_data['buy_date'], until=trade_data['sell_date'])
     conn.close()
 
     # Create journal entry using StockTrackingAgent
@@ -92,7 +96,8 @@ async def retry_journal_entry(db_path: str, trade_id: int = None, ticker: str = 
         'company_name': trade_data['company_name'],
         'buy_price': trade_data['buy_price'],
         'buy_date': trade_data['buy_date'],
-        'scenario': trade_data['scenario'] or '{}'
+        'scenario': trade_data['scenario'] or '{}',
+        'stop_changes': stops
     }
 
     # Infer sell reason (try extracting from scenario)
