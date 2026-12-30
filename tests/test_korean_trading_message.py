@@ -205,3 +205,64 @@ def test_every_hard_gate_finding_is_rendered_without_english():
                  ((code, render_korean_trading_message(text)) for code, text in samples.items())
                  if re.search(r'[A-Za-z]{3,}', rendered)}
     assert len(samples) >= 20 and not leftovers
+
+
+BB_REASON = ("보고서 1-1과 장중 시세에서 14.38달러 위의 확정 주요 저항을 확인하지 못했습니다. 현재가는 확정 52주 고점 13.62달러보다 "
+             "5.58% 높아 온건 약세장의 돌파 목표 적용 한도 5%를 초과합니다. 단기 목표가 근거가 없어 R/R floor 1.5 충족을 검증할 수 없습니다.")
+
+
+def _chase_scenario(high=13.62, price=14.375, decimals=2, **changes):
+    """Scenario shaped like a stored hold; the facts line comes from the real renderer."""
+    from datetime import date, datetime, time
+    from prism_core.breakout_facts import compute_high52_facts, render_high52_facts
+
+    facts = compute_high52_facts([date(2026, 12, 28), date(2026, 12, 29)], [high, high], price=price,
+                                 now_local=datetime(2026, 12, 30, 14, 49), session_close=time(16, 0))
+    return {"_deterministic_market_regime": "moderate_bear", "target_price": None, "rejection_reason": BB_REASON,
+            "fundamental_check": {"all_passed": True}, "momentum_signal_count": 3, "additional_confirmation_count": 1,
+            "_deterministic_trend_facts": "- vs MA20: 위\n" + render_high52_facts(facts, decimals=decimals), **changes}
+
+
+def test_chase_limit_hold_starts_with_the_computed_reason():
+    from messaging.korean_trading_message import hold_reason_display, stored_skip_reason
+
+    scenario = _chase_scenario()
+    shown = hold_reason_display(stored_skip_reason("AI judgment: no_entry", scenario), scenario, currency="달러")
+    first, rest = render_korean_trading_message(f"보류 사유: {shown}").split("\n")
+    assert first == ("보류 사유: 1년 최고가(13.62달러)를 5.5% 넘어선 가격입니다. "
+                     "약세장 추격 한도 5%를 초과해 사지 않았습니다.")
+    assert rest.startswith("AI 판단: 미진입 — AI 사유: 보고서 1-1과")  # the AI's own reason stays, after it
+
+    kr = _chase_scenario(82200, 90200, 0, _deterministic_market_regime="sideways")
+    assert hold_reason_display("AI 판단: Skip", kr).split("\n")[0] == (
+        "1년 최고가(82,200원)를 9.7% 넘어선 가격입니다. 횡보장 추격 한도 5%를 초과해 사지 않았습니다.")
+    strong = _chase_scenario(_deterministic_market_regime="strong_bear", momentum_signal_count=2)
+    assert "약세장 추격 한도" in hold_reason_display("AI 판단: Skip", strong)
+
+
+def test_other_holds_keep_the_current_wording():
+    from messaging.korean_trading_message import hold_reason_display
+
+    ai = "AI 판단: Skip"
+    same = [
+        (ai, _chase_scenario(price=14.29)),                                # inside the limit
+        (ai, _chase_scenario(high=None)),                                  # 52-week high unknown
+        (ai, _chase_scenario(_deterministic_trend_facts=None)),            # no computed facts
+        (ai, _chase_scenario(_deterministic_market_regime=None)),
+        (ai, _chase_scenario(_deterministic_market_regime="strong_bull")),  # no chase limit in a bull regime
+        (ai, _chase_scenario(target_price=16.0)),                          # a target existed
+        (ai, _chase_scenario(rejection_reason="손절 폭이 한도 -5%를 넘습니다.")),  # AI named another reason
+        (ai, _chase_scenario(momentum_signal_count=1)),
+        (ai, _chase_scenario(additional_confirmation_count=0)),
+        (ai, _chase_scenario(fundamental_check={"all_passed": False})),
+        (ai, _chase_scenario(fundamental_check="깨진 값")),
+        (ai + " / 점수 부족 (2/5)", _chase_scenario()),
+        ("AI judgment: no_entry / Sector concentration (Technology)", _chase_scenario()),
+        ("결정론적 게이트: 차단", _chase_scenario()),
+    ]
+    for reason, scenario in same:
+        shown = hold_reason_display(reason, scenario)
+        # Without the regime the new line can never apply, so this is the wording from before the change.
+        assert shown == hold_reason_display(reason, {"rejection_reason": scenario["rejection_reason"]}), (reason, scenario)
+        assert "1년 최고가" not in shown
+    assert hold_reason_display(ai, None) == ai
