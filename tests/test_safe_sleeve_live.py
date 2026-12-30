@@ -218,6 +218,27 @@ def test_stock_buy_short_of_cash_sells_the_sleeve_first():
     assert broker.cash < 110_000                                   # only what was missing
 
 
+@pytest.mark.parametrize("amount", [50_000, 300_000, 700_000, 1_500_000])
+def test_cover_is_enough_when_only_part_of_the_proceeds_counts(amount, monkeypatch):
+    monkeypatch.setattr(live, "HOOK_SECONDS", 1.0)
+    broker = Broker(cash=2_000_000)
+    run(broker)
+    broker.cash = 0.0
+    orderable = lambda: 0.985 * broker.cash  # noqa: E731
+    broker.get_orderable_checked = lambda code, price: {"amount": orderable(), "unit_price": broker.price}
+    assert buy_stock(broker, amount)["success"] and amount <= orderable() < amount * 1.03
+
+
+def test_cover_never_sells_more_than_the_ledger_owns(monkeypatch):
+    monkeypatch.setattr(live, "HOOK_SECONDS", 1.0)
+    broker = Broker()
+    run(broker)
+    broker.calls.clear()
+    broker.cash, broker.units[A] = 0.0, broker.units[A] + 500      # 500 units bought by hand
+    assert buy_stock(broker, 795_000)["success"]                   # with the spare this asks for more than 799
+    assert broker.calls[0] == ("sell", A, 799) and broker.units[A] == 500
+
+
 @pytest.mark.parametrize("trouble", ["raises", "hangs", "refuses", "unknown_cash"])
 def test_stock_buy_goes_ahead_whatever_the_sleeve_does(trouble, monkeypatch):
     broker = Broker()

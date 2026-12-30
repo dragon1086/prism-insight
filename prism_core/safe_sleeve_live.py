@@ -481,7 +481,8 @@ def _cover(trader, market: str, order: dict, deadline: float) -> None:
                 # Fewer units than the ledger: some were sold by hand, so whose the rest are is for the daily pass.
                 if short <= 0 or not price or int(row["quantity"]) < owned or time.monotonic() >= deadline:
                     continue
-                qty = min(owned, math.ceil(short * 1.01 / (price * (1 - SLIP))))
+                # 2 % spare: right after a sale the broker counts only part of the proceeds as orderable cash.
+                qty = min(owned, math.ceil(short * 1.02 / (price * (1 - SLIP))))
                 status = _place(conn, trader, market, "sell", code, qty, price, "STOCK_BUY")
                 if status != "REJECTED":
                     short -= qty * price
