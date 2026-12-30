@@ -274,6 +274,12 @@ def test_us_bull_add_rail_20261203():
     assert 'pending["session"] == previous' in worker, WHY  # executed in the session after the trigger
 
 
+def test_add_catch_up_is_off_until_switched_on(monkeypatch):
+    monkeypatch.delenv(micro_split_live.ADD_CATCH_UP_SWITCH, raising=False)
+    assert micro_split_live.ADD_CATCH_UP_SWITCH == "MICRO_SPLIT_ADD_CATCH_UP_MARKETS", WHY
+    assert not any(micro_split_live.add_catch_up_enabled(market) for market in ("KR", "US")), WHY
+
+
 def test_us_weight_cap_and_late_add_20261227(monkeypatch):
     """Per-stock weight cap and late add (research rules, off until switched on): the values the engine measured."""
     from prism_core import rail_add, weight_cap

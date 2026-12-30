@@ -189,6 +189,41 @@ def fill_to_target_cash(unit_amount, ticker_allocation, held_quantity, price, ma
     return int(value) if quantum == 1 else float(value)
 
 
+ADD_CATCH_UP_SWITCH = "MICRO_SPLIT_ADD_CATCH_UP_MARKETS"
+
+
+def add_catch_up_enabled(market):
+    """Whether an add order catches up with the money the strategy ledger put into the ticker; off by default."""
+    return str(market).upper() in {m.strip().upper() for m in os.getenv(ADD_CATCH_UP_SWITCH, "").split(",") if m.strip()}
+
+
+def catch_up_cash(agent, *, market, symbol, account_key, row_id, block, added, held_quantity):
+    """Order notional that brings the money paid for the ticker's open rows up to what the strategy ledger put
+    into them (0 when already there), or None when the money paid is unknown (the usual sizing then applies).
+
+    ``block`` is the row's record before this add of ``added`` slots. Money paid is each leg's shares at the
+    price that sized its order; it is known only while the ledger's shares are exactly the broker's. Unlike
+    ``fill_to_target_cash`` the holding is counted at cost, so a risen price does not shrink the add. A part
+    sold since stays on both sides, so it is never bought back.
+    """
+    from prism_core.loop_row_split import _ROWS_SQL, _micro_block, leg_quantity, row_ledger_quantity
+
+    try:
+        rows = _own_cursor(agent).execute(_ROWS_SQL[market], (symbol, account_key)).fetchall()
+        blocks = [block] + [_micro_block(r[1]) for r in rows if int(r[0]) != int(row_id)]
+        if sum(row_ledger_quantity({SCENARIO_KEY: b}) for b in blocks) != held_quantity:
+            return None
+        value = _dec(block["unit_amount"]) * _dec(added)
+        for b in blocks:
+            for leg in b["legs"]:
+                value += (_dec(b["unit_amount"]) * leg_weight(leg)
+                          - leg_quantity(b, leg) * _dec(leg.get("order_price") or leg["price"]))
+        value = max(value, Decimal(0)).quantize(Decimal(1) if market == "KR" else Decimal("0.01"), rounding=ROUND_DOWN)
+        return int(value) if market == "KR" else float(value)
+    except Exception:  # noqa: BLE001 - a legacy or unreadable row: the money paid is unknown
+        return None
+
+
 def one_share_floor_cash(unit_amount, held_quantity, price, market):
     """Cash for exactly one share when the add budget is below one share, or 0 to keep the block.
 
@@ -1167,7 +1202,8 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
     fill, like the legacy entry. ``buy_price`` stays the initial entry (positions
     mirror, -7% stop basis and SHADOW parity); the cost-weighted entry is recorded
     at exit by ``exit_basis``. The order notional fills the broker
-    holding up to the ticker allocation (the slot delta when the holding is unknown).
+    holding up to the ticker allocation (the slot delta when the holding is unknown), or with
+    ``MICRO_SPLIT_ADD_CATCH_UP_MARKETS`` the money paid up to what the ledger put in (``catch_up_cash``).
     """
     from observability.events import emit_event
     from prism_core import rail_add
@@ -1278,7 +1314,12 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
         # Fill to the ticker allocation when the broker holding is known; otherwise the delta, as before.
         held = await broker_held_quantity(trading, campaign["symbol"])
         plan_held = held - leader_extra_shares(block) if held else 0
-        if not late and plan_held > 0 and "ticker_allocation_after" in ticker_fields:
+        catch_up = catch_up_cash(
+            agent, market=market, symbol=campaign["symbol"], account_key=campaign["account_key"], row_id=row_id,
+            block=block, added=delta, held_quantity=held) if held and add_catch_up_enabled(market) else None
+        if catch_up is not None:
+            cash, cash_basis = catch_up, "catch_up"
+        elif not late and plan_held > 0 and "ticker_allocation_after" in ticker_fields:
             cash, cash_basis = fill_to_target_cash(
                 block["unit_amount"], _dec(str(ticker_fields["ticker_allocation_after"])) - extra,
                 plan_held, price, market), "fill_to_target"
@@ -1295,7 +1336,7 @@ async def execute_add(agent, *, market, campaign, decision, now, chat_id=None):
             source_position_id=campaign["position_id"], cash_amount=cash, limit_price=price,
             reason="Micro-split add")
         leg_facts = {"decision_id": intent.source_decision_id}  # the post-close fill check finds the leg by it
-        if cash_basis in ("fill_to_target", "one_share_floor"):
+        if cash_basis in ("fill_to_target", "catch_up", "one_share_floor"):
             leg_facts["order_cash"] = cash
         record_add_leg(agent, market=market, row_id=row_id, bar_end=decision["bar_end"], **leg_facts)
         if whole_share_quantity(cash, price) <= 0:
