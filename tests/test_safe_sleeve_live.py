@@ -357,6 +357,54 @@ def test_korean_trader_reads_orderable_cash_strictly():
     assert trader.get_orderable_checked("000660", 1000.0) is None          # blank is unknown, not zero
 
 
+LIMITED = '{"rt_cd":"1","msg1":"too many calls per second","msg_cd":"EGW00215"}'
+
+
+def korean_trader(monkeypatch, refusals, total=1_000_000, text=LIMITED):
+    """The real Korean trader; the first ``refusals`` answers of the broker are errors. Returns it with its call log."""
+    import trading.domestic_stock_trading as kr
+
+    trader = kr.DomesticStockTrading.__new__(kr.DomesticStockTrading)
+    trader.mode, trader.trenv = "real", SimpleNamespace(my_acct="0", my_prod="01")
+    trader.auto_trading, trader.buy_amount = True, 1000
+    asked = []
+    body = SimpleNamespace(output1=[], output2=[{"tot_evlu_amt": str(total), "scts_evlu_amt": "0"}],
+                           output={"nrcvb_buy_amt": str(total), "psbl_qty_calc_unpr": "1000"})
+
+    def request(url, tr_id, params, **kwargs):
+        asked.append(tr_id)
+        if len(asked) <= refusals:
+            return kr.ka.APIRespError(500, text)
+        return SimpleNamespace(isOK=lambda: True, getBody=lambda: body, getHeader=lambda: SimpleNamespace(tr_cont=""))
+
+    trader._request = request
+    monkeypatch.setattr(kr.time, "sleep", lambda s: None)
+    return trader, asked
+
+
+@pytest.mark.parametrize("refusals,text,reason,asks", [
+    (1, LIMITED, "OK", 2), (2, LIMITED, "OK", 3), (9, LIMITED, "ACCOUNT_UNREADABLE", 3),
+    (1, '{"msg_cd":"EGW00123"}', "ACCOUNT_UNREADABLE", 1)])
+def test_daily_pass_asks_again_only_after_the_per_second_limit(refusals, text, reason, asks, monkeypatch):
+    broker = Broker()
+    trader, asked = korean_trader(monkeypatch, refusals, text=text)
+    broker.get_account_summary = trader.get_account_summary
+    assert run(broker)["reason"] == reason and len(asked) == asks
+    assert len(broker.calls) == (reason == "OK")
+
+
+def test_other_sleeve_reads_ask_again_but_an_order_is_sent_once(monkeypatch):
+    trader, asked = korean_trader(monkeypatch, 1)
+    assert trader.get_orderable_checked(A, 1000.0)["amount"] == 1_000_000 and len(asked) == 2
+    trader, asked = korean_trader(monkeypatch, 1)
+    assert trader.get_daily_executions_checked("20260102", "20260102", side="00") == (True, []) and len(asked) == 2
+    trader, asked = korean_trader(monkeypatch, 9)
+    assert not trader.buy_limit_price(A, 1000, 5000)["success"] and asked == ["TTTC0012U"]
+    trader, asked = korean_trader(monkeypatch, 9)
+    trader.get_holding_quantity = lambda code: 5
+    assert not trader.sell_all_market_price(A, quantity=5)["success"] and asked == ["TTTC0011U"]
+
+
 def test_korean_market_buy_needs_cash_at_the_brokers_sizing_price():
     broker = Broker(cash=110_000)
     broker.get_orderable_checked = lambda code, price: {"amount": 110_000.0, "unit_price": 1300.0}

@@ -36,6 +36,7 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 KST = ZoneInfo("Asia/Seoul")
+RATE_LIMIT_CODES = ("EGW00201", "EGW00215")   # KIS refused the call: too many per second
 
 
 def _now_kst() -> datetime.datetime:
@@ -1645,6 +1646,17 @@ class DomesticStockTrading:
 
         return result
 
+    def _inquire(self, api_url: str, tr_id: str, params: Dict[str, Any], **kwargs):
+        """Read-only inquiry, asked again (twice at most) only when the per-second limit refused it. Never for orders."""
+        res = self._request(api_url, tr_id, params, **kwargs)
+        for wait in (1, 2):
+            if res.isOK() or not any(code in f"{res.getErrorCode()} {res.getErrorMessage()}" for code in RATE_LIMIT_CODES):
+                break
+            logger.warning(f"Inquiry {tr_id} hit the per-second limit; asking again in {wait}s")
+            time.sleep(wait)
+            res = self._request(api_url, tr_id, params, **kwargs)
+        return res
+
     def _request_with_retry(self, api_url: str, tr_id: str, params: Dict[str, Any], attempts: int = 3):
         """
         Retry wrapper for read-only inquiries.
@@ -1839,7 +1851,7 @@ class DomesticStockTrading:
         }
 
         try:
-            res = self._request(api_url, tr_id, params)
+            res = self._inquire(api_url, tr_id, params)
 
             if res.isOK():
                 output2 = res.getBody().output2[0]  # Account summary
@@ -1889,7 +1901,7 @@ class DomesticStockTrading:
             "ORD_UNPR": str(int(price)), "ORD_DVSN": "01", "CMA_EVLU_AMT_ICLD_YN": "N", "OVRS_ICLD_YN": "N",
         }
         try:
-            res = self._request("/uapi/domestic-stock/v1/trading/inquire-psbl-order",
+            res = self._inquire("/uapi/domestic-stock/v1/trading/inquire-psbl-order",
                                 "TTTC8908R" if self.mode == "real" else "VTTC8908R", params)
             if not res.isOK():
                 logger.warning(f"Orderable-cash inquiry failed: {res.getErrorCode()} - {res.getErrorMessage()}")
@@ -2195,7 +2207,7 @@ class DomesticStockTrading:
         seen = set()
         try:
             for page in range(20):
-                res = self._request(api_url, tr_id, params, request_cont="N" if page else "")
+                res = self._inquire(api_url, tr_id, params, request_cont="N" if page else "")
                 if not res.isOK():
                     logger.warning("Daily-execution inquiry failed: %s", res.getErrorCode())
                     return False, rows
