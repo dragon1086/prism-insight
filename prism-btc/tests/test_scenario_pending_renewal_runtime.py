@@ -694,3 +694,57 @@ def test_pending_renewal_reads_referenced_tape_and_rejects_changed_source(tmp_pa
     assert lease['revision'] == (0 if corrupt else 1)
     status = json.loads(r.conn.execute('SELECT body FROM llm_scenario_pending_renewals').fetchone()[0])['status']
     assert status == ('REJECTED' if corrupt else 'APPLIED')
+
+
+@pytest.mark.parametrize('side,change', [
+    ('LONG', 'intact'), ('SHORT', 'intact'),
+    ('LONG', 'expired'), ('SHORT', 'expired'),
+    ('LONG', 'partial'), ('LONG', 'full'),
+])
+def test_protection_during_selection_preserves_only_current_renewal(tmp_path, side, change):
+    """A second runner must reconcile even while SELECT has not returned."""
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import closing
+    from live.scenario_protection_cycle import run_protection_cycle
+
+    checks = []
+
+    def during_selection(broker, exchange):
+        child = broker.children()[0]
+        # The fixture exchange only models native stops on long fills.
+        if change in ('partial', 'full'):
+            amount = .001 if change == 'partial' else float(child['request']['qty'])
+            exchange.fill(child['link_id'], amount)
+        elif change == 'expired':
+            exchange.now = lease['until'] + 1
+
+        def protect():
+            with closing(sqlite3.connect(tmp_path / 'renewal.db', timeout=1)) as conn:
+                other = ScenarioDemoBroker(conn, session=exchange, expected_main_uid='123',
+                                           clock=lambda: exchange.now, execution_enabled=True)
+                return run_protection_cycle(conn, other)
+
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            checks.append(worker.submit(protect).result(timeout=10))
+
+    runtime, broker, exchange, _, _ = renewal_runtime(tmp_path, side=side, before_select=during_selection)
+    assert runtime.tick()['status'] == 'intent_pending'
+    lease = load(runtime.conn, runtime.state()['active'])
+    exchange.now = lease['until'] - 15 if change == 'expired' else exchange.now + 301
+    result = runtime.tick()
+    assert len(checks) == 1
+    assert checks[0]['status'] == 'protection_checked' and checks[0]['model_called'] is False
+    entries = [c for c in broker.children() if c['kind'] == 'entry']
+    assert len(entries) == 1
+    if change == 'intact':
+        assert result['status'] == 'intent_pending'
+        assert load(runtime.conn, runtime.state()['active'])['revision'] == 1
+    else:
+        assert result['status'] == 'stale_proposal'
+        assert not runtime.conn.execute(
+            "SELECT 1 FROM llm_scenario_pending_renewals WHERE json_extract(body,'$.status')='APPLIED'"
+        ).fetchone()
+        if change == 'expired':
+            assert entries[0]['status'] == 'TERMINAL'
+        else:
+            assert broker._verify_protection(broker.capture_account(), 98, side) is True
