@@ -378,6 +378,7 @@ def monitor(broker, *, refresh=False):
         approved_epochs = {r['epoch_id'] for r in values}
         latest_cursors = _verified_latest_cursors(all_cursors, approved_epochs)
         mark('cursor_validate')
+        checked = []
         for value in values:
             children = broker.children(value['scenario_id'])
             child = next(c for c in children if c['link_id'] == value['approval']['unknown_link_id'])
@@ -385,6 +386,12 @@ def monitor(broker, *, refresh=False):
             broker._query_child(child)
             mark('child_query')
             require(0 <= broker.clock()-started <= 10, 'monitor_child_lookup_deadline')
+            checked.append((value, children))
+
+        # Check every exact order before the shared financial observation.
+        # Never reuse a response across monitor invocations or archive checks.
+        windows = {}
+        for value, children in checked:
             previous = latest_cursors.get(value['epoch_id'])
             if previous:
                 require(previous['sha256'] == digest(previous['body'])
@@ -394,7 +401,7 @@ def monitor(broker, *, refresh=False):
             require(through <= end_ms and end_ms-through <= 7*86400*1000, 'financial_coverage_gap')
             start_ms = max(value['financial_start_ms'], through-86400*1000, end_ms-7*86400*1000)
             finance = historical_finance(broker, start_ms, value['financial_end_ms'], children,
-                query_end_ms=end_ms, initial=False)
+                query_end_ms=end_ms, initial=False, windows=windows)
             # Re-read the fixed original interval, not an ever-growing old→now
             # window: late fee/fill corrections can retain their original timestamp.
             archive = (finance if start_ms == value['financial_start_ms'] and end_ms == value['financial_end_ms'] else
@@ -514,17 +521,29 @@ def account_sources(broker):
     return evidence
 
 
-def historical_finance(broker, start_ms, end_ms, children, *, query_end_ms=None, initial=True):
-    """Append-only financial observations, not a reconstructed settlement."""
-    from live.scenario_broker import read_evidence_pages, _verify_funding_execution
-    query_end_ms = end_ms if query_end_ms is None else query_end_ms
-    require(0 <= start_ms <= query_end_ms and query_end_ms-start_ms <= 7*86400*1000, 'financial_window_unavailable')
-    ids = {c['order_id'] for c in children if c['order_id']}
-    links = {c['link_id'] for c in children}
+def _read_financial_window(broker, start_ms, query_end_ms):
+    from live.scenario_broker import read_evidence_pages
     executions = read_evidence_pages(broker._call, 'get_executions', category='linear',
         symbol='BTCUSDT', startTime=start_ms, endTime=query_end_ms, limit=100)
     transactions = read_evidence_pages(broker._call, 'get_transaction_log', accountType='UNIFIED',
         currency='USDT', startTime=start_ms, endTime=query_end_ms, limit=50)
+    return executions, transactions
+
+
+def historical_finance(broker, start_ms, end_ms, children, *, query_end_ms=None, initial=True, windows=None):
+    """Append-only financial observations, not a reconstructed settlement."""
+    from live.scenario_broker import _verify_funding_execution
+    query_end_ms = end_ms if query_end_ms is None else query_end_ms
+    require(0 <= start_ms <= query_end_ms and query_end_ms-start_ms <= 7*86400*1000, 'financial_window_unavailable')
+    ids = {c['order_id'] for c in children if c['order_id']}
+    links = {c['link_id'] for c in children}
+    key = start_ms, query_end_ms
+    if windows is None or initial:
+        executions, transactions = _read_financial_window(broker, *key)
+    else:
+        if key not in windows:
+            windows[key] = _read_financial_window(broker, *key)
+        executions, transactions = windows[key]
     if initial:
         for row in executions:
             if row.get('execType') == 'Funding':
