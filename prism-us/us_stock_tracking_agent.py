@@ -2388,7 +2388,7 @@ class USStockTrackingAgent:
                            f"결정: {decision_display}\n" \
                            f"시장 상황: {market_condition_display}\n" \
                            f"산업군: {sector}\n" \
-                           f"보류 사유: {hold_reason_display(skip_reason, scenario)}\n" \
+                           f"보류 사유: {hold_reason_display(skip_reason, scenario, currency='달러')}\n" \
                            f"분석 의견: {rationale if rationale else '정보 없음'}"
 
             # Add trigger win rate
