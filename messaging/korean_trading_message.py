@@ -185,15 +185,49 @@ def _first_sentence(text, limit):
     return text if len(text) <= limit else text[:limit - 1].rstrip() + '…'
 
 
-def hold_reason_display(reason, scenario=None, limit=100):
+# Only a line that judged rule 2a (c) as failed (prism_core.breakout_facts.render_high52_facts).
+_OVER_CHASE = re.compile(r'52주 확정 최고가\([^)]*\): ([\d,.]+) \| 현재가/최고가 ([\d.]+)% .*\(c\) 최고가 대비 \+5% 이하: 아니오')
+_CHASE_REGIMES = {'sideways': '횡보장', 'moderate_bear': '약세장', 'strong_bear': '약세장'}
+
+
+def _chase_limit_line(text, scenario, currency):
+    """Plain first line when the 2a chase limit is what blocked the entry, else ''.
+
+    Every number is the one the code gave the AI. Any other known cause, or a missing value, keeps the old wording.
+    """
+    try:
+        regime = scenario.get('_deterministic_market_regime')
+        fact = _OVER_CHASE.search(scenario.get('_deterministic_trend_facts') or '')
+        if (not fact or regime not in _CHASE_REGIMES or scenario.get('target_price')
+                or not re.fullmatch(r'AI 판단: [^/]+', text.split(' — AI 사유:')[0])
+                or not re.search(r'(?<![\d.\-−])5(?:\.0)?%', scenario.get('rejection_reason') or '')):
+            return ''
+        from prism_core.reentry_campaign import REGIME_RULES   # the shared buy table, loaded by path
+        rule = REGIME_RULES[regime]
+        if ((scenario.get('fundamental_check') or {}).get('all_passed') is not True
+                or float(scenario.get('momentum_signal_count') or 0) < rule['min_momentum']
+                or float(scenario.get('additional_confirmation_count') or 0) < rule['min_confirmation']):
+            return ''
+        return (f'1년 최고가({fact[1]}{currency})를 {float(fact[2]) - 100:.1f}% 넘어선 가격입니다. '
+                f'{_CHASE_REGIMES[regime]} 추격 한도 5%를 초과해 사지 않았습니다.\n')
+    except Exception:  # noqa: BLE001 - wording only; a hold message must still go out
+        return ''
+
+
+def hold_reason_display(reason, scenario=None, limit=100, currency='원'):
     """'보류 사유' line for a Korean hold message; the stored skip_reason is unchanged.
 
     The AI's own rejection_reason (its actual blocking rule) is shown next to the
-    'AI 판단' part instead of only the decision label and score.
+    'AI 판단' part instead of only the decision label and score. When the 52-week-high
+    chase limit is the cause, a plain line built from the computed values comes first.
     """
     text = str(reason or '기타')
     for english, korean in _US_REASON_LABELS:
         text = text.replace(english, korean)
+    return _chase_limit_line(text, scenario, currency) + _with_ai_reason(text, scenario, limit)
+
+
+def _with_ai_reason(text, scenario, limit):
     rejection = (scenario or {}).get('rejection_reason') if isinstance(scenario, dict) else None
     short = _first_sentence(rejection, limit) if isinstance(rejection, str) else ''
     # A stored_skip_reason() text already carries the AI reason; injecting it again split "R/R" at its
