@@ -303,10 +303,12 @@ def _normal_resume_verified(conn, state, epoch_id):
     raise ValueError('incident_epoch_normal_resume_release_changed')
 
 
+# Capture the recorded digest by width only. Every character must still equal
+# the recomputed hexdigest below, including for superseded rows.
 _STORED_CURSOR = re.compile(
     r'\{"body": (\{"end_ms": (?:0|[1-9][0-9]{0,19}), "epoch_id": "([A-Za-z0-9_.-]{1,128})", '
     r'"previous_end_ms": (?:0|[1-9][0-9]{0,19}), "source_sha256": "[0-9a-f]{64}", '
-    r'"start_ms": (?:0|[1-9][0-9]{0,19})\}), "sha256": "([0-9a-f]{64})"\}'
+    r'"start_ms": (?:0|[1-9][0-9]{0,19})\}), "sha256": "(.{64})"\}'
 )
 
 

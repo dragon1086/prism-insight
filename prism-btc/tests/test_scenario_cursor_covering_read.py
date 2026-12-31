@@ -343,3 +343,17 @@ def test_preload_stops_slow_reader_without_waiting_for_completion(live, monkeypa
     monkeypatch.setattr(adapter, "_read_cursor_pages", read)
     adapter.preload_flat_decision(broker, "0.01")
     assert finished.wait(1)
+
+
+@pytest.mark.parametrize("bad", ["z" * 64, "0" * 63 + "!", "가" * 64])
+def test_invalid_recorded_digest_cannot_pass_fast_cursor_scan(bad, monkeypatch):
+    good = _stored_cursor("epoch-current")
+    older = json.dumps(dict(good, sha256=bad), sort_keys=True, ensure_ascii=False)
+    newer = json.dumps(good, sort_keys=True)
+
+    def unexpected_decode(*args):
+        pytest.fail("fixed-width digest should be compared directly")
+
+    monkeypatch.setattr(epoch.json, "loads", unexpected_decode)
+    with pytest.raises(ValueError, match="finance_cursor_corrupt"):
+        epoch._verified_latest_cursors([(1, older), (2, newer)], {"epoch-current"})
