@@ -13,6 +13,7 @@
 |---|---|---|
 | `MICRO_SPLIT_LIVE_ENABLED` | `false` | LIVE 전체 스위치 |
 | `MICRO_SPLIT_LIVE_MARKETS` | `KR,US` | 시장 제한 |
+| `MICRO_SPLIT_ADD_CATCH_UP_MARKETS` | (빈 값) | 추가 매수 주문을 '따라잡기'로 계산할 시장(`KR`, `US`). 아래 "증액 주문 금액" 참고 |
 
 끄면 다음 진입부터 기존 1슬롯 전량 진입으로 돌아간다. 이미 열린 초분할 보유는 그대로 유지되고 손절·매도도
 그대로 동작한다. 증액은 워커가 LIVE_OFF로 건너뛴다. 워커는 SHADOW 또는 LIVE 중 하나라도 켜져 있으면 돈다.
@@ -32,7 +33,11 @@
    `tools/run_micro_split_add.py`를 시장별 별도 프로세스로 실행한다.
    - `BEGIN IMMEDIATE`로 보유 행 `scenario.micro_split`에 ADD 구간을 기록한다. 같은 봉에서 두 번 기록되지 않고,
      비중은 100%를 넘지 않는다.
-   - 증가분 × 1슬롯 금액으로 KIS 지정가 주문을 낸다. `OrderIntent`의 `source_decision_id`는
+   - 증액 주문 금액: 보유 주식을 지금 가격으로 쳐서 종목 목표 비중까지 채운다. 보유를 확인하지 못하면 증가분 × 1슬롯 금액이다.
+     `MICRO_SPLIT_ADD_CATCH_UP_MARKETS`에 든 시장은 `전략 원장이 그 종목의 열린 행에 넣은 돈 − 실제 주문으로 넣은 돈`만큼
+     주문한다(늦은 증액 포함). 실제로 넣은 돈은 행의 구간별 주식 수 × 주문가이며, 원장의 주식 수가 증권사
+     보유와 다르거나 보유가 0주이면 기존 방식으로 계산한다. 어느 쪽이든 1주 미만이면 기존 한 주 하한을 따른다. 최초 진입과 매도는 바뀌지 않는다.
+   - KIS 지정가 주문을 낸다. `OrderIntent`의 `source_decision_id`는
      hash(campaign, bar_end)로 고유하다.
    - 텔레그램 "📈 추가 매수(비중 확대)"(비중 a%→b%, 추가 매수가, 평균 매수가, 손절가, 근거, 가속 구간이면 그 사실,
      주문 상태)를 보내고, Redis·GCP에 `ADD` 시그널을 발행하고, `micro_split.add_executed` 이벤트를 남긴다.
