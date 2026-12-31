@@ -210,3 +210,63 @@ def test_entry_rejects_expiry_after_fresh_monitor(entry_incident,monkeypatch,del
     monkeypatch.setattr(policy,'monitor',delayed)
     runtime.tick()
     assert seen and broker.children()==[] and i['exchange'].writes==before
+
+
+def test_same_window_read_once_per_monitor_but_each_incident_checked(entry_incident, monkeypatch):
+    i = entry_incident
+    extend(i)
+    broker = restarted(i)
+    calls = []
+    original = broker._call
+
+    def record(method, **params):
+        if method in ('get_executions', 'get_transaction_log') and 'startTime' in params:
+            calls.append((method, params['startTime'], params['endTime']))
+        return original(method, **params)
+
+    monkeypatch.setattr(broker, '_call', record)
+    for _ in range(2):
+        i['now'][0] += 86401
+        i['exchange'].now = i['now'][0]
+        assert policy.monitor(broker, refresh=True)
+    for _ in range(2):
+        calls.clear()
+        before = len(policy._events(broker.conn, policy.FINANCE_CURSOR))
+        assert policy.monitor(broker, refresh=True)
+        cursors = policy._events(broker.conn, policy.FINANCE_CURSOR)
+        assert len(cursors) == before + 2
+        assert len({v['body']['epoch_id'] for v in cursors[-2:]}) == 2
+        stamp = int(i['now'][0] * 1000)
+        for method in ('get_executions', 'get_transaction_log'):
+            assert calls.count((method, stamp - 86400000, stamp)) == 1
+            assert len([x for x in calls if x[0] == method and x[2] < stamp]) == 2
+
+
+def test_shared_window_filters_separately_and_does_not_cache_failed_reads(monkeypatch):
+    reads = []
+
+    def read(broker, start, end):
+        reads.append((start, end))
+        if len(reads) == 1:
+            raise ValueError('incomplete')
+        return ([dict(orderId='first', execTime=15)],
+                [dict(orderLinkId='second-link', transactionTime=16)])
+
+    monkeypatch.setattr(policy, '_read_financial_window', read)
+    broker = object()
+    windows = {}
+
+    def finance(ident, start):
+        child = dict(order_id=ident, link_id=ident + '-link')
+        return policy.historical_finance(broker, start, 5, [child], query_end_ms=20,
+                                         initial=False, windows=windows)
+
+    with pytest.raises(ValueError, match='incomplete'):
+        finance('first', 10)
+    assert not windows
+    first = finance('first', 10)
+    second = finance('second', 10)
+    assert len(first['executions']) == 1 and not first['transactions']
+    assert not second['executions'] and len(second['transactions']) == 1
+    assert finance('first', 11) == first
+    assert reads == [(10, 20), (10, 20), (11, 20)]
