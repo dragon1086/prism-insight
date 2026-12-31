@@ -429,6 +429,33 @@ async def test_no_entry_null_levels_store_without_quote_or_formatting_failure(mo
 
 
 @pytest.mark.asyncio
+async def test_chase_limit_hold_message_leads_with_the_dollar_reason(monkeypatch):
+    agent = make_agent(monkeypatch)
+    agent.cursor = MagicMock()
+    agent.cursor.lastrowid = 1
+    agent._get_trigger_win_rate = MagicMock(return_value=None)
+    agent._msg_types = []
+    agent.message_queue = []
+    scenario = {
+        "decision": "no_entry", "target_price": None, "market_condition": "moderate_bear",
+        "_deterministic_market_regime": "moderate_bear", "fundamental_check": {"all_passed": True},
+        "momentum_signal_count": 3, "additional_confirmation_count": 1,
+        "rejection_reason": "확정 저항이 없습니다. 돌파 목표 적용 한도 5%를 초과합니다.",
+        "_deterministic_trend_facts": "- 52주 확정 최고가(당일 봉 제외, 확정 250거래일): 13.62 | 현재가/최고가 105.5% "
+                                      "→ 2a (a) 95% 이상: 예, (c) 최고가 대비 +5% 이하: 아니오",
+    }
+    reason = "AI judgment: no_entry — AI 사유: " + scenario["rejection_reason"]
+    try:
+        assert await Agent._save_watchlist_item(
+            agent, "BB", "BlackBerry", 14.375, 8, 5, "no_entry", reason, scenario, "Technology")
+        assert ("보류 사유: 1년 최고가(13.62달러)를 5.5% 넘어선 가격입니다. 약세장 추격 한도 5%를 초과해 사지 않았습니다.\n"
+                "AI 판단: no_entry — AI 사유: 확정 저항이") in agent.message_queue[0]
+        assert agent.cursor.execute.call_args_list[0].args[1][7] == reason  # the stored reason is unchanged
+    finally:
+        agent.conn.close()
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("decision,expected_success", [("entry", False), ("no_entry", True)])
 async def test_core_validates_entry_but_preserves_no_entry_nulls(monkeypatch, decision, expected_success):
     agent = Agent.__new__(Agent)
