@@ -88,18 +88,18 @@ def test_decision_rules_and_json_schema_are_byte_preserved(prompt):
     # ko MA-citation guard, en journal section, sell_triggers example = exit-code bands and SELL Tier 3.
     # 2026-10-19 reviewed: rules hash only — max_portfolio_size is decided from the system regime and the Market
     # Pulse line and is compared with slot-weighted usage (PR-C). JSON unchanged.
-    # 2026-11-11 prompt diet (tasks/research-20261110/prompt-diet/AUDIT_ko.md, user-approved): rules + JSON —
+    # 2026-11-11 prompt diet (tasks/research-20261110/prompt-diet/AUDIT_ko.md): rules + JSON —
     # regime self-classification (X2), portfolio guide (X6), contrarian analysis points (D13), "-10% support"
     # reason (M1, reasons renumbered 1-5), "7+ holdings" rule (M7), F4 cell shortened (D10), Step 1.5 exception /
     # account_id filter / opening-hour restatements (D11, D9, D8), JSON sell_triggers example replaced by the
     # template pointer (X3). The volume block is the shared prism_core/volume_prompt_block.py (D7). Thresholds,
     # matrix, stop, R/R and score bands unchanged.
-    # 2026-12-03 reviewed (user decision): rules hash only — in strong_bull/moderate_bull the 2a target no longer
+    # 2026-12-03 reviewed: rules hash only — in strong_bull/moderate_bull the 2a target no longer
     # needs the chase limit (c); other regimes unchanged. JSON unchanged.
     # 2026-12-05 reviewed (user-approved prompt hygiene): rules hash only — the Macro Sector Leader point no longer
     # says weak short-term momentum is acceptable (it contradicted the matrix and buy-gate momentum floor); the sector
     # tailwind is the +1 extra confirmation only. Thresholds, matrix and JSON unchanged.
-    # 2026-12-05 reviewed (user decision): rules hash only — the Contrarian Value trigger line is removed together
+    # 2026-12-05 reviewed: rules hash only — the Contrarian Value trigger line is removed together
     # with the screening call (the trigger can no longer arrive). Thresholds, matrix and JSON unchanged.
     expected = {
         "ko": ("fe0537a9ca89cd88fbf56760ca0d05810c8088d221f015fdd7cfe1138f5bf9cb","e88da32df1ca5f154fdaa35a31f5576e0e9a5facb65037d374d61c551deb13f9"),
@@ -126,7 +126,7 @@ def test_sell_factory_matches_reviewed_volume_prompt():
     # 2026-10-19 reviewed (prompt audit, tests/test_sell_prompt_consistency.py): trailing bands are the code values
     # (x0.92 / x0.95, x0.90 without a live regime), en gets the ko ratchet/threshold (dynamic 1.5~5%), the stop is
     # computed from the stored peak, the system 50-day exit is named, the example uses a confirmed close, and the
-    # "re-entry cost" premise and the KR long-hold opportunity-cost sell, "-5% sharp decline" and "market shock" discretionary sells are dropped (user decisions); the raised-stop rule stays intraday (user decision, F2 replay).
+    # "re-entry cost" premise and the KR long-hold opportunity-cost sell, "-5% sharp decline" and "market shock" discretionary sells are dropped (user decisions); the raised-stop rule stays intraday (F2 replay).
     # 2026-10-19 reviewed: Core-4 adds one line deferring to the user message's system-computed facts block
     # (prism_core/sell_facts.py: trailing line, raise eligibility, tier-3 conditions, sessions held). No rule change.
     # 2026-10-22 reviewed (user decision after the FRO re-entry was sold 57 minutes after the buy): Tier 3 counts only
@@ -143,10 +143,10 @@ def test_sell_factory_matches_reviewed_volume_prompt():
     # 2026-10-30 reviewed (user decision after LLY was sold on yesterday's close against a line from today's peak): the
     # afternoon review's price counts as today's close (as the afternoon screening assumes) for Tier 2 trailing and
     # Tier 3, using the facts block's today bar; the morning review never sells on a trailing breach. KR/US x ko/en.
-    # 2026-11-09 reviewed (user decision, H-1109-tight-nonbull): Core-3 adds one line deferring to the per-stock trailing
+    # 2026-11-09 reviewed: Core-3 adds one line deferring to the per-stock trailing
     # line when it differs from the defaults (a position bought in a sideways/bear regime may arm at +3%, x0.94/x0.96;
     # cores/oneil_fallback.trail_params). Defaults and every other rule unchanged. KR/US x ko/en.
-    # 2026-11-11 prompt diet (tasks/research-20261110/prompt-diet/AUDIT_ko.md, user-approved): Step 0 self-check
+    # 2026-11-11 prompt diet (tasks/research-20261110/prompt-diet/AUDIT_ko.md): Step 0 self-check
     # removed (M4/X4; only the x0.90 / no-raise code fallback is stated), Priority 1 says the system already ran the
     # hard stop (M2), fundamental/rebalancing/portfolio_adjustment-fundamental wording removed (M3), restated target /
     # band / Tier-3 / ratchet / afternoon-close lines and the time-check, analysis-elements, prudent-adjustment and

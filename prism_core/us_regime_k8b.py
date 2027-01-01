@@ -1,4 +1,4 @@
-"""US K8b regime label (H-1110-us-regime-v3) shared by the US prefetch and the re-entry runner.
+"""US K8b regime label shared by the US prefetch and the re-entry runner.
 
 Pure functions over close arrays; the caller supplies the combined IBD Market Pulse states
 (cores.regime_policy.combined_us_states), one per S&P 500 session.

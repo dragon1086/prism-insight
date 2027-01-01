@@ -1,9 +1,9 @@
 server {
     listen 8443 ssl;
-    server_name prism-api.duckdns.org;
+    server_name observability.example.com;
 
-    ssl_certificate /etc/letsencrypt/live/prism-api.duckdns.org/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/prism-api.duckdns.org/privkey.pem;
+    ssl_certificate /etc/letsencrypt/live/observability.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/observability.example.com/privkey.pem;
     include /etc/letsencrypt/options-ssl-nginx.conf;
     ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
 

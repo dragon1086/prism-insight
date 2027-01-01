@@ -138,20 +138,20 @@ def test_buy_prompt_reconciles_evidence_without_new_gate(market, language):
             # opening-hour exceptions, exit-code trailing bands and SELL Tier 3 in sell_triggers.
             # 2026-10-19 reviewed: rules hash only — max_portfolio_size from the system regime / Market Pulse line,
             # compared with slot-weighted usage (PR-C). JSON unchanged.
-            # 2026-11-11 prompt diet (tasks/research-20261110/prompt-diet/AUDIT_ko.md, user-approved): rules + JSON —
+            # 2026-11-11 prompt diet (tasks/research-20261110/prompt-diet/AUDIT_ko.md): rules + JSON —
             # regime self-classification (X2), portfolio guide (X6), contrarian analysis points (D13), "-10% support"
             # reason (M1, reasons renumbered 1-5), "7+ holdings" rule (M7), F4 cell shortened (D10), Step 1.5
             # exception / account_id filter / opening-hour restatements (D11, D9, D8), US "no institutional data"
             # lines shortened (X1), JSON sell_triggers example replaced by the template pointer (X3). The volume
             # block is now the shared prism_core/volume_prompt_block.py (D7). Thresholds, matrix, stop, R/R and
             # score bands unchanged.
-            # 2026-12-03 reviewed (user decision): rules hash only — in strong_bull/moderate_bull the 2a target no
+            # 2026-12-03 reviewed: rules hash only — in strong_bull/moderate_bull the 2a target no
             # longer needs the chase limit (c); other regimes unchanged. JSON unchanged.
             # Unrelated execution rules retain their original hashes.
             # 2026-12-05 reviewed (user-approved prompt hygiene): rules hash only — the Macro Sector Leader point no longer
             # says weak short-term momentum is acceptable (it contradicted the matrix and buy-gate momentum floor); the sector
             # tailwind is the +1 extra confirmation only. Thresholds, matrix and JSON unchanged.
-            # 2026-12-05 reviewed (user decision): rules hash only — the Contrarian Value trigger line is removed together
+            # 2026-12-05 reviewed: rules hash only — the Contrarian Value trigger line is removed together
             # with the screening call (the trigger can no longer arrive). Thresholds, matrix and JSON unchanged.
             "ko": ("9cc8c2fa9a37a1336b7a7a8083869d64dba10a4cdfb80295acc618e74309e8bf",
                    "9291ce97845869954085d203671f4143c4a39cd7b298068a61df1f3b7563776b"),

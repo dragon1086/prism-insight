@@ -5,9 +5,9 @@ evidence; backfilled triggers stay NOT_EVALUATED). The BUY agent gets the produc
 instruction plus the recheck section and exactly the inputs frozen at the trigger. Codex
 runs WITHOUT MCP tools: the runner works after the close, so tools could read prices
 after the intraday breakout. Reports older than 30 days are not regenerated; the frozen
-stale flag is kept for the later comparison (user decision 2026-09-27).
+stale flag is kept for the later comparison.
 
-No orders and no DB writes. Design: docs/REENTRY_V2_DESIGN_20260927_ko.md section 15.
+No orders and no DB writes.
 """
 from __future__ import annotations
 

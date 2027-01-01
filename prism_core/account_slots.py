@@ -3,7 +3,7 @@
 ``KR_ACCOUNT_SLOTS="15:20"`` = the account's money is split into 15 slots (one slot = operating amount / 15)
 and the count limits use a base of 20 names. Unset, empty or malformed = 10:10, which is today's behaviour
 value for value. The US account never reads this. Everything derived from the two numbers lives here so
-the research engine's account stage (full-ops, SLOTS197 / CNT197) and production use the same formulas.
+every caller uses the same formulas.
 
 The configured unit amount keeps its meaning (operating amount / 10); ``unit_amount`` rescales it to one
 money slot. A holding bought under another slot count is weighed in today's slots by ``row_scale``, read

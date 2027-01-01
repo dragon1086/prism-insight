@@ -230,7 +230,7 @@ def test_us_macro_sector_leader_detail_present_en():
 
 
 # 2026-11-11 prompt diet (audit X6 / M7): the portfolio guide duplicated the user message; the LLM-only
-# "7+ holdings -> buy_score >= 6" rule is dropped (user decision).
+# "7+ holdings -> buy_score >= 6" rule is dropped.
 def test_us_portfolio_analysis_guide_present_ko():
     agent = create_us_trading_scenario_agent(language="ko")
     assert "## 포트폴리오 분석 가이드" not in agent.instruction

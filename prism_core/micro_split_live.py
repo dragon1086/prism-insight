@@ -31,7 +31,7 @@ def live_enabled(market):
 
 
 def pyramid_rows_enabled():
-    """#288 pyramid rows for micro-split holdings (user decision 2026-11-08), default off.
+    """#288 pyramid rows for micro-split holdings, default off.
 
     On: a held micro-split winner may open another independent row (max 3) that is itself a
     micro-split position. Off: micro-split rows stay out of #288 (LEGACY_PYRAMID_BLOCKED_MICRO_SPLIT).
@@ -39,7 +39,7 @@ def pyramid_rows_enabled():
     return os.getenv("PYRAMID_ROWS_MICRO_SPLIT_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
 
 
-PYRAMID_RESERVE_DEFAULT = 2        # free rows kept for new names (user decision 2026-11-08, after replay)
+PYRAMID_RESERVE_DEFAULT = 2        # free rows kept for new names
 PYRAMID_RESERVE_BELOW_DEFAULT = 8  # the reserve applies only below this many distinct tickers
 _ACCOUNT_TICKERS_SQL = {"KR": "SELECT ticker FROM stock_holdings WHERE account_key = ?",
                         "US": "SELECT ticker FROM us_stock_holdings WHERE account_key = ?"}
@@ -153,7 +153,7 @@ def plan_adds_enabled(market):
 
     ``MICRO_SPLIT_LIVE_ADDS_ENABLED=false`` is the emergency kill switch for adds
     only (the fractional first entry stays LIVE). The fixed +2%/+4% ladder never
-    places LIVE orders since 2026-10-02 (docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md).
+    places LIVE orders.
     """
     flag = os.getenv("MICRO_SPLIT_LIVE_ADDS_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
     return flag and live_enabled(market)
@@ -178,7 +178,7 @@ def scaled_cash(unit_amount, allocation, market):
 def fill_to_target_cash(unit_amount, ticker_allocation, held_quantity, price, market):
     """Order notional that brings the broker holding up to PRISM's ticker allocation, never above (0 if there).
 
-    Why (2026-11-14, user decision): whole-share rounding leaves the broker below the strategy ledger
+    Why: whole-share rounding leaves the broker below the strategy ledger
     (JNJ 0.8 x $1,000 bought 2 x $284.55 = $569), and an add of only the delta ($100 < one share)
     never closes that gap, so an add orders the gap to the new allocation instead.
     """
@@ -227,9 +227,8 @@ def catch_up_cash(agent, *, market, symbol, account_key, row_id, block, added, h
 def one_share_floor_cash(unit_amount, held_quantity, price, market):
     """Cash for exactly one share when the add budget is below one share, or 0 to keep the block.
 
-    Why (2026-11-15, user decision): the 5%p add steps are below one share of AAPL, JNJ, BKH or a
-    480,000-won KR stock at the live account size, so no add was ever executed (6/6 blocked in the
-    11/02~15 review). One share is allowed when the broker holding is known and one more share keeps
+    Why: on a small account the 5%p add steps can be below one share, so no add would ever
+    execute. One share is allowed when the broker holding is known and one more share keeps
     the ticker within one full slot; an unknown holding stays blocked.
     """
     if held_quantity is None:
@@ -265,7 +264,7 @@ async def broker_held_quantity(trading, symbol):
     return None
 
 
-# Conviction tilt (2026-10-04, user-approved design 2): top setups start one step bigger.
+# Conviction tilt: top setups start one step bigger.
 # The B3 plan (and its plan_hash, the B3 virtual ledger) keeps the volatility-based initial;
 # the tilt is stored explicitly on the holding's micro_split block, which every LIVE consumer
 # reads (order cash, slots, messages, dashboard, journal, signals, add rails).
@@ -311,13 +310,12 @@ def conviction_tilt(base, *, market, buy_score, trigger_type):
             "buy_score": float(score), "trigger_type": str(trigger_type).strip()}
 
 
-# Re-entry first size (2026-11-08, user decision after H-1106-reentry-shrink): a LIVE re-entry starts
+# Re-entry first size: a LIVE re-entry starts
 # at REENTRY_V3_FIRST_SIZE_FACTOR x the B3 initial; adds still come from the add_plan rails.
 REENTRY_SIZE_REASON = "REENTRY_FIRST_SIZE"
-# H-1109 LIVE (2026-11-09, user decision): a re-entry in a bull regime keeps the full B3 initial;
+# REENTRY_V3_BULL_FULL_SIZE: a re-entry in a bull regime keeps the full B3 initial;
 # sideways, bear and MISSING regimes keep the REENTRY_V3_FIRST_SIZE_FACTOR size.
-# 2026-11-10 (user decision): the switch also takes a market list ("KR") - US bull re-entries lost under
-# both the current and the K8b regime, so US goes back to the factor. "true" still means KR and US.
+# The switch also takes a market list ("KR"); "true" means KR and US.
 REENTRY_BULL_SIZE_REASON = "REENTRY_BULL_FULL_SIZE"
 REENTRY_MA20R_SIZE_REASON = "REENTRY_MA20R_FULL_SIZE"
 
@@ -339,12 +337,11 @@ def reentry_first_size(base, scenario, market=None):
         return None
     regime = scenario.get("_deterministic_market_regime")
     if meta.get("signal") == "MA20R":
-        # H-1116 (user decision 2026-11-16): the MA20 recovery re-entry takes the full B3 initial in every regime
-        # (the account replay that passed used a full slot; half size halved the gain).
+        # The MA20 recovery re-entry takes the full B3 initial in every regime.
         base = _dec(base)
         return {"base": str(base), "sized": str(base), "factor": "1", "reason": REENTRY_MA20R_SIZE_REASON,
                 "regime": regime}
-    # NH52 (user decision 2026-12-07) only buys after a bull session and keeps the default re-entry factor.
+    # NH52 only buys after a bull session and keeps the default re-entry factor.
     if _bull_full_size_market(market) and regime in _BULL and meta.get("signal") != "NH52":
         base = _dec(base)
         return {"base": str(base), "sized": str(base), "factor": "1", "reason": REENTRY_BULL_SIZE_REASON,
@@ -360,7 +357,7 @@ def reentry_first_size(base, scenario, market=None):
     return {"base": str(base), "sized": str(_dec(sized)), "factor": str(factor), "reason": REENTRY_SIZE_REASON}
 
 
-# Extended breakout first size (user decision 2026-12-03): in a bull regime the BUY prompt's 2a target no longer
+# Extended breakout first size: in a bull regime the BUY prompt's 2a target no longer
 # needs the chase limit, so a regular first entry on that target above the limit starts at half the B3 initial.
 EXTENDED_BREAKOUT_REASON = "EXTENDED_BREAKOUT_HALF_SIZE"
 EXTENDED_BREAKOUT_FACTOR = Decimal("0.5")
@@ -399,7 +396,7 @@ def extended_breakout_size(agent, base, scenario, *, ticker, price, logger=None)
             "reason": EXTENDED_BREAKOUT_REASON, "regime": regime, "high52": str(high)}
 
 
-# First-buy half size (user decision 2026-12-03): a regular first entry in a listed market starts at half
+# First-buy half size: a regular first entry in a listed market starts at half
 # of its size after the conviction tilt. Rollback = empty MICRO_SPLIT_FIRST_HALF_MARKETS.
 FIRST_HALF_REASON = "FIRST_HALF_SIZE"
 FIRST_HALF_FACTOR = Decimal("0.5")
@@ -419,7 +416,7 @@ def first_half_size(base, market):
             "reason": FIRST_HALF_REASON}
 
 
-# Long-bear first buy (user decision 2026-12-07): after a session with the S&P 500 below its falling 200-session
+# Long-bear first buy: after a session with the S&P 500 below its falling 200-session
 # average (prism_core.deceptive_bull.long_bear) a regular first entry in a listed market starts at the factor x
 # its size after every adjustment above (the first-buy half x 0.5 = a quarter). Like the first-buy half the
 # allocation itself is reduced, so the add rails judge their steps from the reduced first leg.
@@ -451,15 +448,15 @@ def long_bear_first_size(base, market, state):
     return dict(record, base=str(base), sized=str(_dec(sized)))
 
 
-# H-1109-kr-reentry-bull-size SHADOW (2026-11-09, user approval): record what the first re-entry size
+# SHADOW: record what the first re-entry size
 # would be under regime sizing (bull 1.0; sideways/bear 0 or 0.5). Observation only, never the order.
 REGIME_SHADOW_ID = "H-1109-reentry-regime-size"
 _BULL = {"parabolic", "strong_bull", "moderate_bull"}
 _BEAR = {"moderate_bear", "strong_bear"}
 REGIME_SHADOW_ARMS = {"bull1_else0": {"bull": "1", "sideways": "0", "bear": "0"},
                       "bull1_else05": {"bull": "1", "sideways": "0.5", "bear": "0.5"}}
-# 2026-11-10 (H-1110, US): arms that split bull by K8b bull age (early = first 20 sessions). The early-bull
-# block itself is LIVE in reentry_v3_live.plan; these record what the later bull / bear sizes would be.
+# US arms that split bull by K8b bull age (early = first 20 sessions). The early-bull
+# block itself is in reentry_v3_live.plan; these record what the later bull / bear sizes would be.
 K8B_AGE_ARMS = {"early0_late1_else05": {"early": "0", "late": "1", "sideways": "0.5", "bear": "0.5"},
                 "early0_late05_bear1": {"early": "0", "late": "0.5", "sideways": "0.5", "bear": "1"}}
 
@@ -630,7 +627,7 @@ FOLDED = "sold_in_profit_rate"  # on a closed row: its profit_rate and weight ar
 
 def position_profit_rate(profit_rate, scenario):
     """Return of the whole position when its row closes: the parts sold earlier and the rest sold now, weighted
-    at cost (user decision 2026-12-28: one position counts once). ``profit_rate`` unchanged without a sale."""
+    at cost (one position counts once). ``profit_rate`` unchanged without a sale."""
     try:
         block = record(json.loads(scenario) if isinstance(scenario, str) else scenario)
         if block is None or not block.get("sold"):
@@ -1446,7 +1443,7 @@ def used_slots(scenarios, money=None):
     return sum(slot_fraction(s) * row_scale(s, money) for s in scenarios)
 
 
-# Bull-regime money-based slots (H-1121, 2026-11-21): for markets in BULL_MONEY_SLOT_MARKETS, while the
+# Bull-regime money-based slots: for markets in BULL_MONEY_SLOT_MARKETS, while the
 # computed regime is bull, the hard cap counts invested weight instead of rows: a new row needs room for
 # one full slot (weight + 1 <= MAX_SLOTS) and at most MONEY_SLOT_ROW_CAP rows. Elsewhere unchanged.
 MONEY_SLOT_ROW_CAP = 16
@@ -1537,7 +1534,7 @@ def rows_full(rows, hard_max, *, market, regime, scenarios, slots=None):
 def ai_cap_reached(holding_scenarios, max_portfolio_size):
     """True when the AI's max_portfolio_size is used up by slot weight, not by row count.
 
-    User decision 2026-10-19: six 35% micro-split rows use about 2.1 slots, so an AI cap of 6 must
+    Six 35% micro-split rows use about 2.1 slots, so an AI cap of 6 must
     not block a new buy. Legacy rows count as 1 slot. The hard row cap (MAX_SLOTS rows) is a
     separate check that callers keep unchanged.
     """
@@ -1636,7 +1633,7 @@ SCORE_POLICY_KEY = "_entry_score_policy"
 def score_floor(market):
     """Required buy score for micro-split entries (KR/US); None when not applicable.
 
-    2026-10-02 user decision: a micro-split entry starts at 30-80% of a slot, so it
+    A micro-split entry starts at 30-80% of a slot, so it
     enters at score >= 5 in every regime instead of the full-slot regime floors
     (sideways/moderate_bear 8, strong_bear 9). MICRO_SPLIT_MIN_SCORE=off restores them.
     """

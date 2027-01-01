@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline replay for docs/entry-quality-experiments/kr-micro-split-b3-v1.md.
+"""Offline replay for kr-micro-split-b3-v1.
 
 Research only: never imported by the trading path, never places orders.
 

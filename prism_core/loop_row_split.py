@@ -136,7 +136,7 @@ def row_sell_quantity(available: int, remaining_rows: int, scenario: Any,
     when all others are known, else nothing (the last row sweeps the remainder). The last row
     always sells the whole remainder.
 
-    Exit priority (2026-11-14, user decision): when the ledger total exceeds the broker holding
+    Exit priority: when the ledger total exceeds the broker holding
     (an unfilled or partly filled add), the closing row still sells its own ledger shares within
     the holding (PYRAMID_ROW_LEDGER_OVER_BROKER); the rows left open absorb the shortfall. Before,
     min(own, available - others) let an overstated open row zero a stop-loss exit.

@@ -170,7 +170,7 @@ def test_us_pinned_new_high_buys_half_the_first_size(monkeypatch):
     assert (size["factor"], Decimal(size["sized"])) == ("0.5", Decimal("0.3"))
     ma20r = micro_split_live.reentry_first_size(Decimal("0.6"), dict(scenario, reentry={"version": "reentry_v3",
                                                                                         "signal": "MA20R"}), "US")
-    assert ma20r["factor"] == "1"                                  # MA20R keeps the full B3 initial (H-1116)
+    assert ma20r["factor"] == "1"                                  # MA20R keeps the full B3 initial
 
 
 def test_an_add_market_reads_the_longer_daily_history(monkeypatch):

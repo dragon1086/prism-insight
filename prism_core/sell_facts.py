@@ -4,7 +4,7 @@ The AI used to recompute these from tool OHLCV on every review: the trailing lin
 stop raise qualifies (the result runs as an intraday stop), the tier-3 trend-weakness conditions,
 the return against the micro-split average entry and the trading sessions held. The values here
 come from the same rules and constants the exit code runs (cores/oneil_fallback.py) on completed
-daily bars, plus today's bar at the current price in the afternoon review (user decision 2026-10-30: the
+daily bars, plus today's bar at the current price in the afternoon review (the
 afternoon run's price stands in for today's close, as in the afternoon screening). A value that cannot be
 computed is shown as unknown, never guessed.
 """
@@ -74,7 +74,7 @@ def trend_weakness(bars):
 def tier3_counts(trend, held):
     """Tier 3 is a sell reason only when all three lower closes are completed bars after the entry session.
 
-    Weakness that already existed before the buy was known at entry (user decision 2026-10-22, FRO re-entry
+    Weakness that already existed before the buy was known at entry (FRO re-entry
     sold 57 minutes after the buy on a pre-entry Tier-3 bar). True/False, or None when unknown.
     """
     if not trend or trend["met"] is None:
@@ -87,7 +87,7 @@ def tier3_counts(trend, held):
 def afternoon_bar(raw_bars, *, market, now, price):
     """Today's bar at the current price during the afternoon review, else None.
 
-    The afternoon price counts as today's close (user decision 2026-10-30); the volume is today's cumulative
+    The afternoon price counts as today's close; the volume is today's cumulative
     volume so far. LLY 2026-10-30: a line from today's new peak was compared with yesterday's close and sold.
     """
     from prism_core.add_plan import SESSIONS, is_session

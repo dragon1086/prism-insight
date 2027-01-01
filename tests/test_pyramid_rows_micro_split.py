@@ -1,4 +1,4 @@
-"""#288 pyramid rows for micro-split holdings (PYRAMID_ROWS_MICRO_SPLIT_ENABLED, user decision 2026-11-08).
+"""#288 pyramid rows for micro-split holdings (PYRAMID_ROWS_MICRO_SPLIT_ENABLED).
 
 A held micro-split winner may open independent rows (max 3), each its own micro-split position.
 Flag off: identical to main (micro-split rows blocked from #288).

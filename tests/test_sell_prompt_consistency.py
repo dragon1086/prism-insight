@@ -39,7 +39,7 @@ def test_trailing_close_confirmed_but_raised_stop_runs_intraday(prompts):
     # must not tell the AI to sell on an intraday-only trailing breach.
     for key, text in prompts.items():
         assert ("장 마감 직전 자동 점검" in text) or ("pre-close automatic check" in text), key
-        # 2026-10-30 user decision: the afternoon review's price counts as today's close; the morning review
+        # the afternoon review's price counts as today's close; the morning review
         # never sells on a trailing breach (LLY: a line from today's peak was compared with yesterday's close)
         assert ("지금 가격을 오늘 종가로" in text) or ("treats the current price as today's close" in text), key
         assert ("오전 판단에서는 trailing 이탈로 매도하지 마십시오" in text) or (
@@ -89,7 +89,7 @@ def test_sells_all_or_nothing_but_micro_split_adds_exist(prompts):
 
 
 def test_step0_defers_to_the_system_regime(prompts):
-    # 2026-11-11 prompt diet (audit M4/X4, user decision): the Step 0 self-check is gone; with no system regime
+    # 2026-11-11 prompt diet (audit M4/X4): the Step 0 self-check is gone; with no system regime
     # only the code fallback applies (peak x0.90, no stop raise), which the instruction must still state.
     for key, text in prompts.items():
         assert ("시스템이 계산한 시장 국면" in text) or ("system-computed market regime" in text), key

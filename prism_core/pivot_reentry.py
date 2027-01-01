@@ -1,5 +1,4 @@
-"""Pure pivot/base detection and breakout triggers for re-entry v2 (design:
-docs/REENTRY_V2_DESIGN_20260927_ko.md). No I/O; shared by replay and the live loop.
+"""Pure pivot/base detection and breakout triggers for re-entry v2. No I/O; shared by replay and the live loop.
 
 Simplified O'Neil pivot: the highest high of the last 7-65 completed sessions that
 is at least 5 sessions old, with no higher high since, and a base no deeper than
@@ -25,7 +24,7 @@ STOP_CAP = 0.07
 BREAKEVEN_AFTER = 0.10
 HOLD_BARS = 40
 WATCH_BARS = 30
-# Second chance after a declined recheck (pre-registered 2026-09-28, before any replay).
+# Second chance after a declined recheck.
 REJECT_COOLDOWN = 3         # sessions after a declined trigger before the next one may fire
 PULLBACK_ZONE = 0.03        # a low within 3% above the support counts as the pullback
 PULLBACK_NEAR = 0.05        # yesterday's close still within 5% above the support
@@ -133,7 +132,7 @@ def simulate(bars, i, entry, *, intraday=True):
 
 
 def pullback_bounce(bars, i, support, since):
-    """Second-chance entry after a declined breakout (pre-registered 2026-09-28).
+    """Second-chance entry after a declined breakout.
 
     Pullback: some low since the declined trigger came within PULLBACK_ZONE above the
     support and yesterday still closed near it (<= PULLBACK_NEAR above). Bounce: today's

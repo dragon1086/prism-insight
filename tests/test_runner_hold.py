@@ -494,7 +494,7 @@ def test_stop_is_never_reset_when_the_price_is_unknown():
     assert R.stop_target(block, 112.0, 118.0) == 100.0
 
 
-# ---------------------------------------------------------------- relative-weakness exit (H-1014-e, 2026-10-15)
+# ---------------------------------------------------------------- relative-weakness exit
 
 _WEAK_PATH = [101, 103, 106, 110, 115, 121, 126, 130, 128, 125, 122, 119, 116, 113, 111]
 

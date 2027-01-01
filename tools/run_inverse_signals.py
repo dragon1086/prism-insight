@@ -259,7 +259,7 @@ def run_live_lane(market: str, day: date, trades, store, events, confirm_only: b
     if market == "KR":
         from prism_core.account_slots import kr_slots
         k = pool_slots("KR")
-        if k:   # shared pool (H-1129): stock-account slots, one position per product
+        if k:   # shared pool: stock-account slots, one position per product
             return run_live("KR", day, trades, kr_product_map(), KR_POOL_LANE, brokers_for("KR"), store, events,
                             pool=Pool(k, float(kr_slots().money)), confirm_only=confirm_only, open_price=open_price)
         return run_live("KR", day, trades, kr_product_map(), KR_LANE, brokers_for("KR"), store, events, confirm_only=confirm_only, open_price=open_price)
@@ -271,7 +271,7 @@ def run_live_lane(market: str, day: date, trades, store, events, confirm_only: b
             return None
         return bars[-1].close if bars else None
 
-    k = pool_slots("US")   # shared pool (H-1129): one stock-account slot per sector product, at most three sectors
+    k = pool_slots("US")   # shared pool: one stock-account slot per sector product, at most three sectors
     return run_live("US", day, trades, us_product_map(load_us_inverse()), US_LANE, brokers_for("US"), store, events, last_close,
                     pool=Pool(k) if k else None, confirm_only=confirm_only, open_price=open_price)
 

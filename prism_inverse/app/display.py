@@ -2,7 +2,7 @@
 
 The lane keeps its own ledger (``runtime/inverse_lane.sqlite``); nothing here reads or writes a database.
 Inverse rows are always labelled as inverse and listed apart from the stock rows, with one combined line beside
-them (user decision 2026-12-24: shown separately and also combined). Only the first account's rows are shown.
+them (shown separately and also combined). Only the first account's rows are shown.
 """
 
 from __future__ import annotations

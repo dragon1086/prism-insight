@@ -7,7 +7,7 @@ micro_split block keeps what was bought and lists what was sold since in ``sold`
 (prism_core.micro_split_live.held). Each sale is also one row of ``partial_sales``. It is never a
 trading_history row: the readers of that table count one row per closed position.
 
-Size (user decision 2026-12-28): a sale is a share of what the row holds NOW, in whole shares rounded
+Size: a sale is a share of what the row holds NOW, in whole shares rounded
 down, so the ledger weight and the shares leave together. Under one share nothing is sold or recorded and
 the rule judges again on the next session.
 """

@@ -24,12 +24,10 @@ MAX_TIMEOUT_SECONDS = 600
 
 # Minimum BUY/SELL time budget per reasoning effort. The account mapping can raise effort
 # (medium -> xhigh) while the configured timeout stays sized for the lower effort.
-# db-server 2026-10-01..10-10, gpt-6.1-sol xhigh with MCP tools: BUY successes p50
-# 207s / p95 289s with 14 of 46 KR+US calls cut at 300s and decided by the older
-# mcp-agent fallback model instead. Model thinking was ~90% of each call (startup
+# At xhigh effort with MCP tools many calls run past 300s and would be decided by the
+# older mcp-agent fallback model instead. Model thinking was ~90% of each call (startup
 # ~14s, tools <10s), so a longer budget, not a retry, is what lets it finish.
-# BUY settings also drive the re-entry recheck. SELL hit the same cut at xhigh
-# (2026-10-14 US: successes 160-217s, IOVA cut at the 240s cron budget).
+# BUY settings also drive the re-entry recheck. SELL hits the same cut at xhigh.
 EFFORT_TIMEOUT_FLOOR_SECONDS = {"xhigh": 480.0, "max": 600.0, "ultra": 600.0}
 
 

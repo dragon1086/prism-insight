@@ -1,15 +1,11 @@
-"""Steady leader pullback detector (trigger T-B, "Coca-Cola type"), preregistered 2026-10-22.
+"""Steady leader pullback detector (trigger T-B, "Coca-Cola type").
 
 Pure functions: no I/O, no clock, no provider calls. The caller passes completed daily bars
 (Open/High/Low/Close/Volume, ascending dates); the last row is the evaluated session ``d``.
 Too little history or a malformed bar returns ``status='MISSING'`` with a reason code — never
 a pass and never zeros.
 
-Source: ``tasks/research-20261022/new-triggers/PREREG_ko.md`` section "트리거 T-B" and its
-수정 기록 items 2-3; research implementation ``newtrig.py`` (``TB`` mask, ``score_b``). The
-formulas below are the research formulas, including its rolling-window minimum periods, so
-the same bars give the same signal (``tests/test_steady_leader.py`` checks this against a
-port of the research expressions and against the research's KO 2026 signal dates).
+``tests/test_steady_leader.py`` checks the formulas and the rolling-window minimum periods.
 The definition is fixed: do not tune it here; a change is a new registered version.
 
 Gates (all must hold for PASS; MAs include day d unless noted):

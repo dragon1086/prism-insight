@@ -1,9 +1,8 @@
 """Re-entry v3 LIVE: real buys for approved re-entry triggers through the normal tracker entry path.
 
-User decision (2026-10-04): no SHADOW phase; re-entry v3 trades the real accounts and is
-maintained while live. The deterministic ledger and the LLM recheck stay as they are
+When switched on, re-entry v3 trades the real accounts. The deterministic ledger and the LLM recheck stay as they are
 (observability/reentry_v3_shadow.py); when the recheck approves (decision = 진입) at the
-decision run (KR 14:00 KST, US 13:50 ET) every deterministic check of the normal entry runs
+decision run every deterministic check of the normal entry runs
 again inside the tracker (``enter_reentry_candidate`` on the KR enhanced / US agents, which
 reuse the batch's ``_enter_eligible_candidate``: micro-split B3 sizing + add_plan, final buy
 gate, holdings row and scenario, order intents, Telegram buy message, Redis/GCP publish).
@@ -41,9 +40,8 @@ PRIMARY_RULE = "L97"
 # US 09:30-16:00 ET (closing-auction order cutoffs from 15:50).
 SAFE_WINDOWS = {"KR": ("Asia/Seoul", dtime(9, 5), dtime(15, 15)),
                 "US": ("America/New_York", dtime(9, 35), dtime(15, 45))}
-# No re-entry order after this local time. 2026-11-16 (user decision): the decision run moved to KR 15:08 /
-# US 15:30 ET, after the regular afternoon batches finish (KR buys 14:57-15:05, US ends 15:12-15:16 ET)
-# and before the auction cutoffs, so the signal is judged close to the session close like the research.
+# No re-entry order after this local time. The decision run comes after the regular
+# afternoon batches and before the auction cutoffs, so the signal is judged close to the session close.
 ORDER_DEADLINES = {"KR": ("Asia/Seoul", dtime(15, 13)), "US": ("America/New_York", dtime(15, 40))}
 SIGNALS = {"R1C": "REBREAK", "R2S": "RETEST", "SHAKEOUT_RECLAIM": "SHAKEOUT_RECLAIM", "MA20R": "MA20R",
            "NH52": "NH52"}
@@ -66,7 +64,7 @@ REASON_STATUS = {"deadline": "SKIPPED_DEADLINE", "no_micro_plan": "SKIPPED_NO_MI
                  "outside_band": "SKIPPED_BAND", "entry_lock_busy": "SKIPPED_LOCK", "no_target": "SKIPPED_NO_TARGET",
                  "below_ma50": "SKIPPED_BELOW_MA50", "k8b_early_bull": "SKIPPED_K8B_EARLY_BULL",
                  "heldoff_source": "SKIPPED_HELDOFF_SOURCE"}
-# H-1110 (2026-11-10, user decision, US): no re-entry during the first sessions of a K8b bull label.
+# No re-entry during the first sessions of a K8b bull label.
 K8B_EARLY_BULL_SESSIONS = 20
 
 
@@ -84,7 +82,7 @@ def live_enabled(market):
 
 
 def ma50_gate_markets():
-    """H-1110-reentry-trend-gate LIVE (2026-11-10, user decision, KR only): no re-entry below the 50-day line."""
+    """Markets with no re-entry below the 50-day line."""
     return {m.strip().upper() for m in os.getenv("REENTRY_V3_MA50_GATE_MARKETS", "").split(",") if m.strip()}
 
 
@@ -124,7 +122,7 @@ def _nh52_add_markets():
 
 
 def stop_source_only_markets():
-    """H-1126-reentry-stop-source-only LIVE (2026-11-26, user decision, US only): re-entry buys only stocks we
+    """Markets where re-entry buys only stocks we
     stopped out of; held-off and gate-blocked watches stay a record."""
     return {m.strip().upper() for m in os.getenv("REENTRY_V3_STOP_SOURCE_ONLY_MARKETS", "").split(",") if m.strip()}
 
@@ -138,10 +136,9 @@ def heldoff_source(market, item):
 
 
 def deterministic_enabled():
-    """REENTRY_V3_DETERMINISTIC=true: the rule's signal is the entry, no LLM recheck (user decision 2026-10-10).
+    """REENTRY_V3_DETERMINISTIC=true: the rule's signal is the entry, no LLM recheck.
 
-    LLM replays (stop-out and held-off, KR and US) showed the recheck picked no better than chance and kept
-    far less of the total than taking every signal. Every deterministic check of the entry path still runs.
+    Every deterministic check of the entry path still runs.
     """
     return _flag("REENTRY_V3_DETERMINISTIC", "false")
 

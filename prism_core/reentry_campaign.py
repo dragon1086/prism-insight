@@ -1,10 +1,9 @@
-"""Campaign re-entry v3 (KR/US): pure rules, no I/O. Design: docs/REENTRY_V3_LIVE_ko.md.
+"""Campaign re-entry v3 (KR/US): pure rules, no I/O.
 
 A stock that was stopped out (STOP_EXIT) or analysed and held off (LOCATION_SKIP /
 ENTER_BLOCKED) is re-tried around one key level L (the "reference price") for up to 60
 sessions (the "re-entry watch window", called a campaign in code), accepting several small
-stops while L holds. Definitions follow the pre-registered research (re-entry v3/v4/v5,
-2026-10-04) and the user decisions of 2026-10-04:
+stops while L holds. Definitions:
 
 * L: STOP_EXIT -> the highest scenario key level strictly below the original entry (the level
   the first buy broke), else primary_resistance; held-off rows -> primary_resistance.
@@ -92,27 +91,26 @@ ONEIL_TARGET = 1.20         # 2a: overhead-free breakout target
 ONEIL_NEAR_HIGH = 0.95      # 2a (a): price >= 95% of the confirmed 52-week high
 ONEIL_CHASE = 1.05          # 2a (c): price <= breakout high * 1.05
 H52_BARS, H52_MIN_BARS = 252, 240
-# Shakeout recovery (research v5 A2, user decision 2026-10-04).
+# Shakeout recovery.
 SHAKEOUT_WINDOW = 5
 SHAKEOUT_DEEP = 0.90        # close < reclaim*0.90 ends the watch
 SHAKEOUT_CHASE = 0.05       # entry <= reclaim*1.05
 SHAKEOUT_LOW_STOP = 0.99    # stop under the shakeout low
-# MA20 recovery re-entry (H-1116, user decision 2026-11-16): independent of the level L, first up-day close
+# MA20 recovery re-entry: independent of the level L, first up-day close
 # back above the 20-session average with volume >= the 20-session average; stop under the post-anchor low;
-# target = 2a (+20%), since the nearest-resistance target failed the R/R floor for a third of these signals.
+# target = 2a (+20%).
 MA20R_AVG_BARS = 20
 MA20R_LOW_STOP = 0.99
 MA20R_CHASE = 0.05          # fresh-quote band: ma20 < price <= ma20*1.05
-# 52-week new-high re-entry (user decision 2026-12-07, KR stop exits): the first session whose decision price is at
+# 52-week new-high re-entry (KR stop exits): the first session whose decision price is at
 # or above the highest of the last 252 closes (itself included) while the previous close was not, only after a
 # bull-labelled session; watched for 120 sessions after the stop; stop 7 % (regime-capped); target = 2a (+20 %).
 NH52_BARS = 252
 NH52_HORIZON = 120
 NH52_STOP = 0.07
 # Share of a normal day's volume traded by the decision time (15:08 KST / 15:30 ET) when no
-# ticker-specific intraday profile is supplied (quote["volume_share"]). Medians measured 2026-11-16 on
-# the active watches' last 60 sessions of 5-minute bars (KR over the full daily volume incl. the closing
-# auction). The old 14:00/13:50 defaults 0.80/0.70 measured 0.68/0.59, i.e. the volume test was too strict.
+# ticker-specific intraday profile is supplied (quote["volume_share"]). Medians of
+# 5-minute bars (KR over the full daily volume incl. the closing auction).
 VOLUME_SHARE_DEFAULT = {"KR": 0.86, "US": 0.79}
 BREAKEVEN_AFTER = 0.10      # E1: stop to entry after a +10% close
 MA_EXIT_FROM_BAR = 3        # E1: MA20 close exit from bar 3
@@ -144,9 +142,8 @@ def rule_triggers(rule, window, policy=None):
 
 
 def ma20r_live_markets():
-    """REENTRY_V3_MA20R_LIVE_MARKETS=US (user decision 2026-11-16): the MA20 recovery rule is the traded
-    primary rule there; the level rules L97/SS stay as records. Research: tasks/research-20261116/reentry-funnel
-    (US 10-slot account +48%p vs no re-entry, 27/30 orderings; KR crowded out, observe only)."""
+    """REENTRY_V3_MA20R_LIVE_MARKETS (default empty = off): the MA20 recovery rule is the traded primary rule
+    for that market; the level rules L97/SS stay as records."""
     return {m.strip().upper() for m in os.getenv("REENTRY_V3_MA20R_LIVE_MARKETS", "").split(",") if m.strip()}
 
 
@@ -155,14 +152,14 @@ def rule_horizon(rule, policy=None):
 
 
 def nh52_live_markets():
-    """REENTRY_V3_NH52_LIVE_MARKETS (default KR, user decision 2026-12-07; empty = off = rollback): the 52-week
+    """REENTRY_V3_NH52_LIVE_MARKETS (default KR; empty = off = rollback): the 52-week
     new-high rule is the traded primary rule for that market's stop-exit watches; L97/SS stay as records there.
     Held-off watches keep the level rules."""
     return {m.strip().upper() for m in os.getenv("REENTRY_V3_NH52_LIVE_MARKETS", "KR").split(",") if m.strip()}
 
 
 def nh52_add_markets():
-    """REENTRY_V3_NH52_ADD_MARKETS (default US, user decision 2026-12-09; empty = off = rollback): every stop exit of
+    """REENTRY_V3_NH52_ADD_MARKETS (default US; empty = off = rollback): every stop exit of
     that market also gets a watch pinned to NH52 next to the market's own stop-exit watch (US: MA20R). The two watches
     trade independently; on one ticker and session the market's own rule goes first (reentry_v3_live.plan) and the
     tracker never buys a held ticker twice. Switched off, the pinned watches stay records and no new one is enrolled."""
@@ -194,7 +191,7 @@ def policy_for(market, policy=None, source=None, rule=None):
             and "NH52" not in policy["campaign_rules"]):
         return dict(policy, campaign_rules=tuple(policy["campaign_rules"]) + ("NH52",), primary_rule="NH52")
     return policy
-# R2S stale-level guard (research 2026-10-22, KR 028670): when the report has resistance levels and every one
+# R2S stale-level guard: when the report has resistance levels and every one
 # of them is at or under the entry, the levels are stale and the R/R target falls to a wick high, so the
 # pullback buy needs a fresh analysis instead. Default off; REENTRY_V3_STALE_LEVEL_GUARD=true or the policy
 # key "r2s_stale_guard" turns it on. R1C and SHAKEOUT_RECLAIM are unchanged.
@@ -1010,11 +1007,11 @@ def pivot_control(setup, bars, anchor, end_index, market, policy=None, regime_at
 
 
 def ma20_recovery_control(setup, bars, anchor, market, policy=None, regime_at=None):
-    """Observe-only arm (H-1116-reentry-ma20r-observe, 2026-11-16): the first up-day close back above the 20-session
+    """Observe-only arm: the first up-day close back above the 20-session
     average with volume >= the 20-session average, from the session after the anchor to the horizon, independent of the
     level L and of the primary campaign's end. Managed like an attempt: stop = post-anchor low x0.99 capped by the
-    regime stop, E1 exit, horizon end. US: every watch. KR (user decision): only watches anchored in a bull regime;
-    the others record SKIPPED_NON_BULL_ANCHOR. Research: tasks/research-20261116/reentry-funnel (US account +48%p).
+    regime stop, E1 exit, horizon end. US: every watch. KR: only watches anchored in a bull regime;
+    the others record SKIPPED_NON_BULL_ANCHOR.
     """
     policy = policy or POLICY
     regime_at = regime_at or (lambda day: None)

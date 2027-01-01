@@ -1,7 +1,6 @@
-"""Staged trust and core long-term holding, LIVE wiring (H-1023-exitfit E2-15 + H-1023-corehold).
+"""Staged trust and core long-term holding, LIVE wiring.
 
-Off unless CORE_HOLD_LIVE_ENABLED=true (one switch, one rollback). User approval 2026-10-23
-("단계적 신뢰 실전 투입 ㄱㄱ", relayed by the buy session) after the gate in the PR.
+Off unless CORE_HOLD_LIVE_ENABLED=true (one switch, one rollback).
 
 Stages of a real holding (all on completed daily bars, written after the close by the daily
 observer tools/run_core_hold_observer.py; e1 = the first buy fill, entry session = 1):
