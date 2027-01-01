@@ -1,6 +1,7 @@
 """Explicit test-chat-only outbox transport, with at most one automatic attempt.
 
-No import-time sending, environment/config routing, retry, broadcast, or orders.
+No import-time sending, retry, broadcast, or orders. The one authorized chat is
+read from TELEGRAM_TEST_CHAT_ID at import; callers cannot widen it.
 The caller injects a bot token for this call only; it is never persisted/logged.
 HTTP failures and ambiguous receipts leave the durable claim UNKNOWN. A valid
 receipt with failed ACK persistence is returned for manual reconciliation only.
@@ -10,6 +11,7 @@ import asyncio
 from datetime import datetime, timezone
 import json
 import math
+import os
 import re
 import uuid
 
@@ -19,7 +21,8 @@ from prism_core.strategy_ledger import _time
 from prism_core.log_redaction import install as _install_log_redaction  # noqa: E402
 _install_log_redaction()
 
-AUTHORIZED_TEST_CHAT_ID = 7726642089
+# Unset means no chat is authorized, so every delivery is blocked.
+AUTHORIZED_TEST_CHAT_ID = int(os.environ.get("TELEGRAM_TEST_CHAT_ID") or 0) or None
 MAX_RESPONSE_BYTES = 65536
 
 
