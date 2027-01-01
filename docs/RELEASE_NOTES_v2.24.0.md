@@ -543,12 +543,11 @@ git show --no-patch --oneline v2.24.0
   배포 직후 기존 보유 종목도 소급 판정되어 손절가가 최초 매수가로 바뀔 수 있습니다.
 - **재진입 v3**: `REENTRY_V3_LIVE_ENABLED=true`와 `REENTRY_V3_LLM_RECHECK=true`가 있어야 실계좌 매수가 일어납니다(코드 기본값
   꺼짐). 판단 실행은 예약 작업으로 직접 등록하고 v2 줄은 내립니다.
-  자세한 절차는 `docs/REENTRY_V3_LIVE_ko.md` 11절입니다.
 - **트리거 품질**: 기본 켜짐, 끄려면 `TRIGGER_QUALITY_PRIORITY=false`. 미국 시장 상태를 S&P 500 단독으로 되돌리려면
   `US_MARKET_PULSE_INDEX_MODE=spx`.
 - **모델**: 리포트·보조 모델은 `REPORT_MODEL`/`REPORT_AUX_MODEL`과 MCP 기본 모델을 `gpt-6-luna`로 맞춥니다. 매수·매도 판단
   모델은 `PRISM_BUY_CODEX_MODEL`/`PRISM_SELL_CODEX_MODEL`로 정하며, gpt-6.1-sol에서 빠른 처리를 쓰려면 최신 Codex CLI가
-  필요합니다. Codex를 리포트 프록시로 연결하는 방법과 롤백은 `docs/CODEX_VIA_OAUTH_PROXY_ko.md`에 있습니다. #860 이후 리포트
+  필요합니다. #860 이후 리포트
   OAuth 프록시를 재시작해야 번역 요청 수정이 적용됩니다.
 - **구독자**: 실계좌 구독자는 최신 예제로 갱신하고 경보 채팅 설정을 확인하십시오. 직접 운영하는 봇이 있다면 오래된 로그에 토큰이
   남았는지 확인하고 필요하면 토큰을 교체하십시오.

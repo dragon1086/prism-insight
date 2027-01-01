@@ -1,4 +1,4 @@
-"""The AI's max_portfolio_size is compared with slot-weighted usage, not row count (user decision 2026-10-19).
+"""The AI's max_portfolio_size is compared with slot-weighted usage, not row count.
 
 Six 35% micro-split holdings use about 2.1 slots; an AI cap of 6 must not block a new buy. Legacy rows
 count as 1 slot. The hard row cap (MAX_SLOTS = 10 rows) stays a row-count check, KR and US.

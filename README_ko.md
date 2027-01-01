@@ -316,7 +316,7 @@ PRISM-INSIGHT는 **한국 (코스피/코스닥)** 및 **미국 (NYSE/NASDAQ)** �
 
 약세장용 인버스 ETF 매매는 별도로 운영합니다.
 
-변경 이력: [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md). 설계 문서: [투자 방향](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [트리거 우선순위](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [작은 첫 매수](docs/micro-split/B3_LIVE_ko.md) · [시나리오 증액](docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md) · [주도주 보유](docs/RUNNER_HOLD_RULE_ko.md) · [재진입](docs/REENTRY_V3_LIVE_ko.md) · [주간 리포트](docs/WEEKLY_RUNNER_REPORT_ko.md) · [2주 점검](docs/TWO_WEEK_REVIEW_ko.md)
+변경 이력: [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md). 설계 문서: [투자 방향](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [트리거 우선순위](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [주도주 보유](docs/RUNNER_HOLD_RULE_ko.md) · [주간 리포트](docs/WEEKLY_RUNNER_REPORT_ko.md) · [2주 점검](docs/TWO_WEEK_REVIEW_ko.md)
 
 ---
 
@@ -366,10 +366,7 @@ PRISM은 규칙을 바꾸기 전에 자신의 과거 후보와 거래로 그 규
 | [docs/TRADING_CHANGE_REVIEW_HARNESS.md](docs/TRADING_CHANGE_REVIEW_HARNESS.md) | 투자 방향과 매매 변경 검토 절차 |
 | [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md) | 연구 교훈 장부: 검증하고, 채택하고, 버린 것 |
 | [docs/TRIGGER_QUALITY_PRIORITY_ko.md](docs/TRIGGER_QUALITY_PRIORITY_ko.md) | PRISM 자체 기록에 따른 트리거 우선순위 |
-| [docs/micro-split/B3_LIVE_ko.md](docs/micro-split/B3_LIVE_ko.md) | 작은 첫 매수와 실제 비중 늘리기 |
-| [docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md](docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md) | AI 증액 시나리오와 빠른 증액 |
 | [docs/RUNNER_HOLD_RULE_ko.md](docs/RUNNER_HOLD_RULE_ko.md) | 주도주 보유 규칙 |
-| [docs/REENTRY_V3_LIVE_ko.md](docs/REENTRY_V3_LIVE_ko.md) | 재진입 규칙 |
 | [docs/WEEKLY_RUNNER_REPORT_ko.md](docs/WEEKLY_RUNNER_REPORT_ko.md) | 주간 주도주 리포트 |
 | [docs/TWO_WEEK_REVIEW_ko.md](docs/TWO_WEEK_REVIEW_ko.md) | 10월 변경의 2주 점검 |
 

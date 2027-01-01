@@ -232,8 +232,6 @@ Bot  → "👎 부정확 기록됨 (신뢰도 -0.20)"   (keyboard 갱신)
 | 비용 가드레일 | 프롬프트 + 일일 쿼터 (관찰 우선) | 초기 단계엔 rate-limit 오버엔지니어링 |
 | 프라이버시 | 공용 풀, user_id만 기록 | 텔레그램 그룹 컨텍스트와 자연스럽게 일치 |
 
-상세는 `docs/superpowers/specs/2026-04-21-persistent-insight-agent-design.md` 참고.
-
 ---
 
 ## 9. 한계와 향후 작업
@@ -250,5 +248,3 @@ Bot  → "👎 부정확 기록됨 (신뢰도 -0.20)"   (keyboard 갱신)
 
 - 운영자: [DEPLOYMENT.md](DEPLOYMENT.md)
 - 사용자: [USAGE.md](USAGE.md)
-- 설계 의사결정 원본: `docs/superpowers/specs/2026-04-21-persistent-insight-agent-design.md`
-- 구현 계획: `docs/superpowers/plans/2026-04-21-persistent-insight-agent.md`

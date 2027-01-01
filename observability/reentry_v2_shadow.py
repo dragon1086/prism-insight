@@ -11,8 +11,6 @@ After the close, for stop exits, near-miss skips and gate-blocked entries
     append-only JSONL;
   * forward triggers (session after the shadow started) get one BUY-agent recheck on those
     frozen inputs (observability/reentry_v2_recheck.py), results in a second JSONL.
-
-Design and evidence: docs/REENTRY_V2_DESIGN_20260927_ko.md (sections 11-15).
 """
 from __future__ import annotations
 
@@ -40,7 +38,7 @@ ARCHIVE_DB = ROOT / "archive.db"
 LOOKBACK_DAYS = 70          # enrolment window; a watch lives up to 30 sessions (~45 calendar days)
 ARCHIVE_AFTER_DAYS = 150    # finished watches (incl. 60-bar exit horizon) move to the archive
 INPUT_CONTRACT = "reentry_v2_recheck_input_v4"
-REPORT_MAX_AGE_DAYS = 30     # older reports are flagged stale, not regenerated (user decision 2026-09-27)
+REPORT_MAX_AGE_DAYS = 30     # older reports are flagged stale, not regenerated
 
 
 def enabled(market):

@@ -140,9 +140,8 @@ def render_volume_surge_facts(facts: dict, *, unit: str = "주") -> str:
 def render_prev_day_volume_fact(facts: dict, *, unit: str = "주") -> str:
     """Reference-only morning line: today's open-bar volume vs the previous full session.
 
-    kr-intraday-volume-pace-v1 H3(c) (holdout +5.9%p) found that a morning
-    cumulative volume already at or above yesterday's full volume marks
-    stronger setups. It is weaker evidence than signal 1, so it never counts
+    A morning cumulative volume already at or above yesterday's full volume
+    marks stronger setups. It is weaker evidence than signal 1, so it never counts
     as signal 1 and changes no verdict. '' when there is no open bar.
     """
     part = facts.get("partial_session")

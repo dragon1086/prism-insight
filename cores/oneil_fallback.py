@@ -41,15 +41,14 @@ TRAIL_DROP_WEAK = 0.95          # 약세/횡보: 고점 대비 -5% (더 타이�
 TRAIL_DROP_UNKNOWN = 0.90       # regime 불명/stale: 고점 대비 -10% (불확실 시 과매도 방지)
 BULL_REGIMES = {"parabolic", "strong_bull", "moderate_bull"}
 WEAK_REGIMES = {"sideways", "moderate_bear", "strong_bear"}
-# 2026-11-09 H-1109-tight-nonbull (sell-levers v7, 사용자 승인): 매수 시점 국면이 횡보·약세였던
+# 매수 시점 국면이 횡보·약세였던
 # 포지션은 트레일링을 일찍(+3%) 켜고 좁게(강세 -6%, 횡보·약세 -4%) 둔다. 매수 시점 국면이
 # 강세·불명이면 위 기본값 그대로. 되돌림 = SELL_TIGHT_NONBULL_ENABLED=false.
 TIGHT_ACTIVATION_PCT = 3.0
 TIGHT_DROP_BULL = 0.94
 TIGHT_DROP_WEAK = 0.96
-# 2026-11-28 sell-band round (89th-round full-ops engine, 10 clones x 300 seeds, user-approved per market):
-# the normal (non-TIGHT) trail is widened per market. KR bull -8% -> -10% (paired with the intraday-high peak,
-# SELL_PEAK_DAY_HIGH_MARKETS), US non-bull -5% -> -7%. Rollback = remove the market from the switch.
+# The normal (non-TIGHT) trail can be widened per market (the bull band pairs with the intraday-high peak,
+# SELL_PEAK_DAY_HIGH_MARKETS). Rollback = remove the market from the switch.
 WIDE_DROP_BULL = 0.90           # SELL_WIDE_BULL_BAND_MARKETS
 WIDE_DROP_WEAK = 0.93           # SELL_WIDE_WEAK_BAND_MARKETS
 # TIER3 목표가 자동익절 '보류' 조건 — 레짐은 약세/횡보인데 개별 종목만 강할 때.
@@ -85,17 +84,16 @@ def _switch_markets(name: str) -> set:
 
 
 def tight_nonbull_markets() -> set:
-    """2026-11-10 사용자 결정으로 KR만 켬."""
+    """매수 국면이 횡보·약세였던 포지션의 트레일링을 일찍 켜고 좁게 두는 시장."""
     return _switch_markets("SELL_TIGHT_NONBULL_ENABLED")
 
 
 def peak_day_high_markets() -> set:
-    """2026-11-28: 이 시장은 보유 점검 때 진입 후 고점을 그날 장중 고가로 올린다(매수 다음 세션부터)."""
+    """이 시장은 보유 점검 때 진입 후 고점을 그날 장중 고가로 올린다(매수 다음 세션부터)."""
     return _switch_markets("SELL_PEAK_DAY_HIGH_MARKETS")
 
 
-# 2026-12-15 raised-stop close judgement (research engine main run, paired seeds, pre-registered criteria;
-# US only). In a market listed in SELL_RAISED_STOP_CLOSE_MARKETS a stop the holding review RAISED
+# Raised-stop close judgement: in a market listed in SELL_RAISED_STOP_CLOSE_MARKETS a stop the holding review RAISED
 # (row stop_loss > scenario["stop_loss"] > 0) no longer sells intraday: tools/trend_exit_seller.py sells it in
 # its close window (same wick buffer, exit_kind "stop"). The initial stop and -7% stay intraday. Rows whose
 # stop the system manages (runner, staged trust) and rows with an unknown initial stop are unchanged.

@@ -15,17 +15,16 @@ Phases of a runner (the AI trailing stop never applies to a runner):
   * EXTENDED (after ``hold_until``): additionally on a completed close below the 20-day
              MA — then the normal sell rules apply again.
 
-Relative-weakness exit (both phases, H-1014-e, user decision 2026-10-15): a completed close
+Relative-weakness exit (both phases): a completed close
 below the 20-day MA while the stock's return from its highest completed close since the
 entry session is at least 10 percentage points worse than the index over the same dates
 (KR KOSPI, US SPY). An unknown index close is unknown, never an exit.
 
 In both phases the intraday hard stop (row stop_loss) is the initial entry: it is set
 to the entry when the runner is found, even when an earlier AI trailing raise had put
-it higher (the one explicit exception to the one-way stop ratchet, user decision
-2026-10-04). Confirmed corporate events (KIS status TIER0, prompt core-0 tender
-offer/delisting) stay valid exits.
-Design, autopsy numbers and user decisions: docs/RUNNER_HOLD_RULE_ko.md.
+it higher (the one explicit exception to the one-way stop ratchet).
+Confirmed corporate events (KIS status TIER0, prompt core-0 tender offer/delisting) stay valid exits.
+Design: docs/RUNNER_HOLD_RULE_ko.md.
 """
 from __future__ import annotations
 
@@ -51,7 +50,7 @@ CLOSE_BUFFER = timedelta(minutes=30)
 BUY_DATE_TZ = ZoneInfo(os.getenv("RUNNER_HOLD_BUY_DATE_TZ", "Asia/Seoul"))
 CORPORATE_PREFIXES = ("TIER0_EVENT", "[법인이벤트]", "[CORP_EVENT]")
 EXIT_CODES = ("MA50_CLOSE", "BREAKEVEN_CLOSE", "MA20_CLOSE", "REL_WEAK_CLOSE")
-# H-1014-e (docs/HYPOTHESIS_REGISTRY_ko.md): stock return from its peak close minus the index return.
+# Stock return from its peak close minus the index return.
 REL_WEAK_GAP = -0.10
 INDEX_SYMBOL = {"KR": "1001", "US": "SPY"}  # KOSPI, S&P 500 ETF (the study's indices)
 INDEX_NAME_KO = {"KR": "코스피", "US": "S&P 500(SPY)"}

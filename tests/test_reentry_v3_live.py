@@ -220,7 +220,7 @@ def _ma20r_item(n=1, live_rule="MA20R", trigger="MA20R"):
 
 
 def test_ma20r_market_trades_only_ma20r_signals_with_the_ma20_band(tmp_path, live_on, monkeypatch):
-    # H-1116 LIVE (user decision 2026-11-16): REENTRY_V3_MA20R_LIVE_MARKETS=US -> US orders MA20R items only.
+    # REENTRY_V3_MA20R_LIVE_MARKETS=US -> US orders MA20R items only.
     monkeypatch.setenv("REENTRY_V3_MA20R_LIVE_MARKETS", "US")
     executor = FakeExecutor()
     items = {"ev1": _ma20r_item(1), "ev2": _item(2)}                              # ev2: an L97 retest, record only

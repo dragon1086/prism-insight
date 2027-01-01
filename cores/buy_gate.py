@@ -48,8 +48,8 @@ _ADR_RE = re.compile(r"\bADR20\s*[:=]\s*" + _VOLATILITY_VALUE, re.IGNORECASE)
 
 # "- 52주 확정 최고가(당일 봉 제외, 확정 250거래일): 1,234.56 | ..." (prism_core.breakout_facts)
 _HIGH52_RE = re.compile(r"52주 확정 최고가\([^)]*\):\s*([0-9][0-9,]*(?:\.[0-9]+)?)")
-# Outside a bull regime, a regular new buy more than 25% below its confirmed 52-week high is refused
-# (user-approved LIVE 2026-11-21, H-1121-nonbull-52w). Rollback = empty NONBULL_52W_GATE_MARKETS.
+# Outside a bull regime, a regular new buy more than 25% below its confirmed 52-week high is refused.
+# Rollback = empty NONBULL_52W_GATE_MARKETS.
 NONBULL_52W_MIN_RATIO = 0.75
 _BULL_REGIMES = {"parabolic", "strong_bull", "moderate_bull"}
 
@@ -118,27 +118,27 @@ def nonbull_52w_gate_markets() -> set[str]:
 
 
 def sideways_from_bull_markets() -> set[str]:
-    # User-approved LIVE 2026-12-03. Rollback = empty BUY_GATE_SIDEWAYS_FROM_BULL_MARKETS.
+    # Rollback = empty BUY_GATE_SIDEWAYS_FROM_BULL_MARKETS.
     return {m.strip().upper() for m in os.getenv("BUY_GATE_SIDEWAYS_FROM_BULL_MARKETS", "KR,US").split(",") if m.strip()}
 
 
 def narrow_bull_markets() -> set[str]:
-    # User-approved LIVE 2026-12-06. Rollback = empty BUY_GATE_NARROW_BULL_MARKETS.
+    # Rollback = empty BUY_GATE_NARROW_BULL_MARKETS.
     return {m.strip().upper() for m in os.getenv("BUY_GATE_NARROW_BULL_MARKETS", "KR").split(",") if m.strip()}
 
 
 def extended_bull_markets() -> set[str]:
-    # User-approved LIVE 2026-12-06. Rollback = empty BUY_GATE_EXTENDED_BULL_MARKETS.
+    # Rollback = empty BUY_GATE_EXTENDED_BULL_MARKETS.
     return {m.strip().upper() for m in os.getenv("BUY_GATE_EXTENDED_BULL_MARKETS", "US").split(",") if m.strip()}
 
 
 def bear_rally_markets() -> set[str]:
-    # User-approved LIVE 2026-12-09. Rollback = empty BUY_GATE_BEAR_RALLY_MARKETS.
+    # Rollback = empty BUY_GATE_BEAR_RALLY_MARKETS.
     return {m.strip().upper() for m in os.getenv("BUY_GATE_BEAR_RALLY_MARKETS", "US").split(",") if m.strip()}
 
 
 def sustained_bear_markets() -> set[str]:
-    # User-approved LIVE 2026-12-12. Rollback = empty BUY_GATE_SUSTAINED_BEAR_MARKETS.
+    # Rollback = empty BUY_GATE_SUSTAINED_BEAR_MARKETS.
     return {m.strip().upper() for m in os.getenv("BUY_GATE_SUSTAINED_BEAR_MARKETS", "US").split(",") if m.strip()}
 
 
@@ -179,14 +179,13 @@ def evaluate_production_buy_gate(
     """Evaluate one candidate immediately before the simulator buy call.
 
     ``required_score_override`` replaces the regime score floor for a verified
-    micro-split entry (KR/US, 2026-10-02); every other gate is unchanged.
+    micro-split entry (KR/US); every other gate is unchanged.
 
     ``score_exempt`` skips the score floor for a new entry that has no AI score
-    (rule-approved re-entry, 2026-10-10); every other gate is unchanged.
+    (rule-approved re-entry); every other gate is unchanged.
 
     ``t1_exempt`` turns the T1 trend gate (close below the 50-day line) into a
-    recorded, non-blocking finding for a rule-approved re-entry (user decision
-    2026-10-10); T2 and every other gate are unchanged.
+    recorded, non-blocking finding for a rule-approved re-entry; T2 and every other gate are unchanged.
 
     ``market`` ("KR"/"US") enables the non-bull 52-week gate when listed in
     NONBULL_52W_GATE_MARKETS: a regular new buy (not an add, not a rule-approved
@@ -341,7 +340,7 @@ def evaluate_production_buy_gate(
             if reported_rr is not None:
                 tolerance = max(0.15, abs(basis_rr) * 0.10)
                 if abs(reported_rr - basis_rr) > tolerance:
-                    # Recorded, not blocking (user decision 2026-10-10): the floors above already use
+                    # Recorded, not blocking: the floors above already use
                     # the recomputed R/R, so the AI's arithmetic slip alone must not refuse the entry.
                     findings.append(_finding("rr_arithmetic_mismatch", f"reported R/R {reported_rr:.2f} != {basis_rr:.2f}",
                                              hard=False))

@@ -44,7 +44,7 @@ _LOOP_SQL = ("SELECT submitted_ts FROM loop_a_inflight_orders WHERE ticker=? AND
 _BREACH_SQL = "SELECT last_breach_date FROM loop_b_position_state WHERE ticker=? AND market=?"
 DB_LOCAL = ZoneInfo("Asia/Seoul")  # legacy rows store server-local (KST) timestamps for both markets
 EVALUATION_WINDOW = timedelta(seconds=90)  # live-capture clock allows 120 s incl. fetch
-# Daily-close confirmations (user decision 2026-11-10): judged once shortly before the close with the
+# Daily-close confirmations: judged once shortly before the close with the
 # latest price as today's close (the afternoon price counts as the close) and ordered in session, so KR
 # buys at market into the 15:20-15:30 closing auction and subscribers follow the same day. Before, they
 # waited for the final daily bar (KR 16:00, US 16:15 NY) and became next-day reserved orders.

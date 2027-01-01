@@ -1,4 +1,4 @@
-"""Core long-term holding rule, record only (H-1023-corehold, user direction 2026-10-23).
+"""Core long-term holding rule, record only.
 
 "Within the 10 slots, keep one or two Coca-Cola-like long uptrends; a core holding is not sold
 before it breaks the 200-day line." This module holds the deterministic rule on completed daily
@@ -6,7 +6,7 @@ bars (oldest first, {date, open, high, low, close}); the observer (tools/run_cor
 applies it to real positions and records what the rule would have done. Nothing here sells,
 blocks a sell or writes a holding: promotion to LIVE needs the user's explicit approval.
 
-Definitions follow tasks/research-20261023/core-hold/PREREG_ko.md (path A, T40G30 x S200):
+Definitions:
 - promotion, once, on the first confirmed close that meets all of: session >= 40 (entry
   session = 1), close >= entry x 1.30, close > MA50 > MA200, MA200 above its value 20 sessions
   earlier, close <= 1.4 x MA50 (the runner rule's overheat cap);

@@ -57,7 +57,7 @@ SLOTS = Decimal(10)  # the strategy book at the start of a season, in that seaso
 
 
 def season_start(session):
-    """First day of the session's season: the unit amount is set anew every January 1 (user decision 2026-12-20)."""
+    """First day of the session's season: the unit amount is set anew every January 1."""
     return f"{str(session)[:4]}-01-01"
 
 
@@ -90,7 +90,7 @@ def _row_flows(row, start):
 def ledger(open_rows, closed_rows, prices, start_prices, *, start, unit):
     """(the strategy ledger's value, {row id: value of an open row}), both in this season's slots; None when unknown.
 
-    User decision 2026-12-28: the ledger is this season's ten slots plus this season's profit and loss, never
+    The ledger is this season's ten slots plus this season's profit and loss, never
     a broker balance. Profit and loss is counted as money flows since ``start``: what the open rows are worth
     now, plus what was sold, minus what was bought, minus what the rows carried into the season were worth at
     its start (``start_prices``: the last close before it, by ticker). A row bought under another unit amount

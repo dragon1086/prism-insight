@@ -1,4 +1,4 @@
-"""US buy score excludes the journal adjustment, like KR (user decision 2026-10-19).
+"""US buy score excludes the journal adjustment, like KR.
 
 KR: stock_tracking_enhanced_agent._kr_effective_score = buy_score + macro_adjustment.
 US: prism-us/us_stock_tracking_agent._effective_buy_score used to add the journal adjustment to the

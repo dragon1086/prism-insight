@@ -16,7 +16,7 @@ watchdog itself is alive: no summary in the morning means the watchdog is down.
 
 A stalled ClickStack shipper (events pending, checkpoint still for LEDGER_STALE_MIN) also sends [장애].
 
-Since 2026-11-07 (user decision) the chat gets only [장애]/[복구] and the disk alert by default: the daily
+Since 2026-11-07 the chat gets only [장애]/[복구] and the disk alert by default: the daily
 summary and [주의]-only messages read like bug hunting and were replaced by the biweekly review
 (tools/two_week_review.py --every 14), which also reports when the watchdog last ran. Turn them back on with
 OPS_WATCHDOG_SUMMARY_ENABLED=true / OPS_WATCHDOG_NOTICES_ENABLED=true.

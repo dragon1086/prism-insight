@@ -178,7 +178,7 @@ def test_add_plan_prompts_are_live_only_and_review_plans_are_stored(tmp_path, ki
 
 @pytest.mark.parametrize("market,language", [("KR", "ko"), ("KR", "en"), ("US", "ko"), ("US", "en")])
 def test_volume_guidance_keeps_volume_pace_off_breakout_and_pullback(market, language):
-    # 2026-11-08 (user-approved): bull-market replay — breakout/reclaim adds on days without rising volume did
+    # 2026-11-08: bull-market replay — breakout/reclaim adds on days without rising volume did
     # better and the AI's 1.3-1.5x volume requirement only removed adds. The example must not teach it either.
     from prism_core import add_plan_prompts as AP
     text = AP.buy_block(market, language, expected_initial=0.45)
