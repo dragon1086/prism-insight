@@ -110,6 +110,10 @@ def test_assembled_prompt_hashes_use_actual_wire_utf8_basis():
     assert contract['assembled_prompt_hash_basis']=='sha256_utf8'
     assert contract['assembled_prompt_hashes']['active']==hashlib.sha256((SYSTEM_PROMPT+MA_STRUCTURE_PROMPT).encode()).hexdigest()
     assert contract['assembled_prompt_hashes']['flat']==hashlib.sha256((SYSTEM_PROMPT+MA_STRUCTURE_PROMPT+FLAT_ENTRY_PROMPT).encode()).hexdigest()
+    from live.scenario_llm import system_instructions
+    text = system_instructions(dict(scenario_id=None, positions=[], pending_entries=[],
+                                    last_closed_trade={'status': 'AVAILABLE'}))
+    assert contract['assembled_prompt_hashes']['reentry'] == hashlib.sha256(text.encode()).hexdigest()
 
 
 def test_missing_mark_or_existing_output_never_runs_policy(tmp_path):

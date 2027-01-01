@@ -30,6 +30,10 @@ The host alone buffers NEW round-number limits; propose original structural pric
 """
 
 
+REENTRY_PROMPT = """If last_closed_trade is supplied, contrast its premise and invalidation with current confirmed 1h/30m evidence in the rationale. Order kind, exit opinion and PnL do not prove why it closed. For a repeat, name what now supports it beyond the old signal; for a reversal, justify the opposite side independently. Prefer WAIT if unsupported. Missing history is unknown, not a veto.
+"""
+
+
 FLAT_ENTRY_PROMPT = """Flat-entry comparison only. For a new entry compare LONG, SHORT and WAIT using current evidence, executable location, invalidation and cost-net opportunity. Failure of one direction does not establish the other. A prior loss, elapsed time or changing numbers alone creates no edge.
 
 MA10-MA35 traversal requires a bounded, cost-aware setup; normally avoid entries inside the corridor. After rapid expansion, the first one or two opposite swings back into the MA corridor can be bounded traversal candidates. Count distinct swings, not crossed lines or repeat reviews; unknown sequence stays unknown. Outside the corridor, favor sustained directional participation and meaningful reward/risk. Bind the original goal before entry; do not relabel a bounded move as an unlimited trend to fit targets.
@@ -188,6 +192,9 @@ def system_instructions(context):
     if ('scenario_id' in context and context['scenario_id'] is None and context.get('positions') == []
             and context.get('pending_entries') == []):
         text += FLAT_ENTRY_PROMPT
+        history = context.get('last_closed_trade')
+        if isinstance(history, dict) and history.get('status') == 'AVAILABLE':
+            text += REENTRY_PROMPT
     if context.get('pending_entries') and context.get('pending_wait_policy_version') == 1:
         text += PENDING_WAIT_PROMPT
     if type(context.get('entry_contract_version')) is int and context['entry_contract_version'] in (1, 2):

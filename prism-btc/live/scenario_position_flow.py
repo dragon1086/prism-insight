@@ -156,6 +156,48 @@ def _project_position_flow_input(payload):
     return project_model_input(candidate, allow_gap_rescue=True)
 
 
+def _closed_fills(conn, settlement, side, registered, observed):
+    """Identify the last executed order, never infer a reason from PnL."""
+    expected = set(settlement['execution_ids'])
+    rows = conn.execute(
+        "SELECT kind, status, order_id, substr(evidence,1,?) FROM llm_scenario_children "
+        "WHERE scenario_id=? LIMIT ?", (_ROW_BYTES + 1, settlement['scenario_id'], SCAN_LIMIT + 1)
+    ).fetchall()
+    if len(rows) > SCAN_LIMIT:
+        return None
+    seen = set()
+    entries, exits = [], []
+    for kind, status, oid, raw in rows:
+        if status != 'TERMINAL' or kind not in ('entry', 'tp', 'partial_sl', 'native_sl', 'exit', 'reduce'):
+            return None
+        evidence = _object(raw)
+        order = evidence['order']
+        direction = 'Buy' if (side == 'LONG') == (kind == 'entry') else 'Sell'
+        if (not oid or order.get('orderId') != oid or order.get('side') != direction
+                or order.get('symbol') != 'BTCUSDT' or order.get('reduceOnly') is not (kind != 'entry')):
+            return None
+        for fill in evidence['executions']:
+            eid = fill['execId']
+            ts = fill['execTime']
+            if (eid not in expected or eid in seen or fill.get('orderId') != oid
+                    or fill.get('symbol') != 'BTCUSDT' or fill.get('side') != direction
+                    or fill.get('execType') != 'Trade' or not str(ts).isascii() or not str(ts).isdigit()
+                    or not registered <= int(ts) / 1000 <= observed):
+                return None
+            seen.add(eid)
+            if kind == 'entry':
+                entries.append(int(ts))
+            else:
+                exits.append((int(ts), kind))
+    if seen != expected or not entries or not exits:
+        return None
+    last = max(t for t, _ in exits)
+    kinds = {kind for t, kind in exits if t == last}
+    if min(entries) > min(t for t, _ in exits) or max(entries) >= last or len(kinds) != 1:
+        return None
+    return min(entries) / 1000, last / 1000, kinds.pop()
+
+
 def build_closed_continuity(conn, state, now):
     """One last filled completion; opinions never establish current reversal edge."""
     missing = dict(version=1, status='UNAVAILABLE')
@@ -230,6 +272,17 @@ def build_closed_continuity(conn, state, now):
                     result['exit_opinion'] = dict(status='AVAILABLE', kind='HISTORICAL_MODEL_OPINION_NOT_FILL_CAUSE',
                         source=dict(decision_slot=slot, action_id=proposal['action_id'], proposal_sha256=digest(proposal)),
                         assessment=assessment)
+        if not state.get('active'):
+            try:
+                fills = _closed_fills(conn, settlement, plan['side'], contract['origin']['registered_at'], observed)
+            except (sqlite3.Error, ValueError, TypeError, KeyError, OverflowError, AttributeError):
+                fills = None
+            if fills:
+                first, last, kind = fills
+                enriched = dict(result, last_exit_order_kind=kind, times=dict(
+                    result['times'], first_entry_fill_at=first, last_exit_fill_at=last))
+                if _size(enriched) <= 3000:
+                    return enriched
         return result if _size(result) <= 3000 else dict(version=1,status='UNAVAILABLE',reason='history_size')
     except (sqlite3.Error, ValueError, TypeError, KeyError, OverflowError, AttributeError):
         return missing

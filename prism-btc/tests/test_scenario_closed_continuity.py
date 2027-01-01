@@ -238,3 +238,64 @@ def test_duplicate_exit_rationale_does_not_discard_verified_history(closed):
     assert len(json.dumps(result,ensure_ascii=False,separators=(',',':')).encode())<=3000
     assert conn.total_changes==before
     assert json.loads(conn.execute('SELECT proposal FROM llm_scenario_decisions').fetchone()[0])==proposal
+
+
+def _add_children(conn, side, fault=None):
+    conn.execute("CREATE TABLE llm_scenario_children(scenario_id TEXT, kind TEXT, status TEXT, order_id TEXT, evidence TEXT)")
+    for kind, eid, ts in [('entry', 'entry-fill', 310000), ('native_sl', 'exit-fill', 940000)]:
+        direction = 'Buy' if (side == 'LONG') == (kind == 'entry') else 'Sell'
+        order = dict(orderId=kind, side=direction, symbol='BTCUSDT', reduceOnly=kind != 'entry')
+        fill = dict(orderId=kind, execId=eid, side=direction, symbol='BTCUSDT', execType='Trade', execTime=str(ts))
+        status = 'TERMINAL'
+        if kind != 'entry':
+            if fault == 'future':
+                fill['execTime'] = '951000'
+            if fault == 'wrong_order':
+                fill['orderId'] = 'other'
+            if fault == 'wrong_side':
+                fill['side'] = 'Buy' if direction == 'Sell' else 'Sell'
+            if fault == 'unmatched':
+                fill['execId'] = 'different'
+            if fault == 'duplicate':
+                fill['execId'] = 'entry-fill'
+            if fault == 'unknown':
+                status = 'UNKNOWN'
+        conn.execute('INSERT INTO llm_scenario_children VALUES(?,?,?,?,?)',
+                     ('s', kind, status, kind, json.dumps(dict(order=order, executions=[fill]))))
+
+
+@pytest.mark.parametrize('fault', ['future', 'wrong_order', 'wrong_side', 'unmatched', 'duplicate', 'unknown'])
+def test_optional_exit_facts_cannot_replace_settlement(closed, fault):
+    conn, state, _, _ = closed
+    original = build_closed_continuity(conn, state, 1200)
+    _add_children(conn, original['side'], fault)
+    assert build_closed_continuity(conn, state, 1200) == original
+
+
+def test_flat_reentry_uses_verified_fills_in_draft_and_selection(closed):
+    from live.scenario_llm import REENTRY_PROMPT, system_instructions
+    from live.scenario_model_input import restore_model_input
+    from tests.test_scenario_calculated_review import context, run
+
+    conn, state, _, _ = closed
+    history = build_closed_continuity(conn, state, 1000)
+    _add_children(conn, history['side'])
+    changes = conn.total_changes
+    current = build_closed_continuity(conn, state, 1000)
+    assert conn.total_changes == changes
+    assert current['last_exit_order_kind'] == 'native_sl'
+    assert 'last_exit_order_kind' not in build_closed_continuity(conn, dict(state, active={'scenario_id':'other'}), 1000)
+    assert current['times']['first_entry_fill_at'] == 310
+    assert current['times']['last_exit_fill_at'] == 940
+    assert current['exit_opinion'] == history['exit_opinion']
+    ctx = context()
+    ctx['last_closed_trade'] = current
+    _, _, calls = run(ctx)
+    assert len(calls) == 2
+    for call in calls:
+        wire = restore_model_input(json.loads(call['user_prompt']))
+        assert wire['contract_context']['last_closed_trade'] == current
+        assert call['system_prompt'].count(REENTRY_PROMPT) == 1
+    for override in (dict(scenario_id='active'), dict(pending_entries=[{}]), dict(positions=[{}]),
+                     dict(last_closed_trade={'status': 'UNAVAILABLE'}), dict(last_closed_trade=None)):
+        assert REENTRY_PROMPT not in system_instructions(dict(ctx, **override))
