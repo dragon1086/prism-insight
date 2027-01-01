@@ -34,6 +34,23 @@ def _reset_delay_ms(raw: str | None, server_ms: object) -> int | None:
     return max(0, int(raw) - server_ms)
 
 
+class SnapshotBackoff:
+    """Share the existing retry and sleep limits across one set of frames."""
+
+    def __init__(self, frames: int, attempts: int):
+        self.retries_left = frames * (attempts - 1)
+        self.sleep_left_ms = frames * sum(1000 * 2**i for i in range(attempts - 1))
+        self.extended = False
+
+    def reserve(self, delay_ms: int, *, extra: bool) -> None:
+        if (self.retries_left <= 0 or delay_ms > self.sleep_left_ms
+                or (extra and self.extended)):
+            raise ValueError("public_rate_limited")
+        self.retries_left -= 1
+        self.sleep_left_ms -= delay_ms
+        self.extended |= extra
+
+
 def _get_klines(
     interval: str,
     end_ms: int | None = None,
@@ -42,6 +59,7 @@ def _get_klines(
     *,
     retry_rate_limit_only: bool = False,
     time_left: Callable[[], float] | None = None,
+    snapshot_backoff: SnapshotBackoff | None = None,
 ) -> list[KlineRow]:
     """Single paginated request. Returns raw rows (newest first)."""
     params: dict[str, str | int] = {
@@ -55,7 +73,8 @@ def _get_klines(
 
     attempts = min(retries, 3) if retry_rate_limit_only else retries
     remaining_ms = sum(1000 * 2**i for i in range(attempts - 1)) if retry_rate_limit_only else 0
-    for attempt in range(attempts):
+    shared = snapshot_backoff if retry_rate_limit_only and time_left is not None else None
+    for attempt in range(attempts + int(shared is not None)):
         try:
             timeout = min(15, time_left()) if time_left else 15
             started_ms = time_ns() // 1_000_000
@@ -79,10 +98,18 @@ def _get_klines(
                             "started_ms=%s reset_header_present=%s",
                             interval, attempt + 1, reset_ms, started_ms,
                             "X-Bapi-Limit-Reset-Timestamp" in resp.headers)
-                # Respect the reset without extending the original backoff budget.
-                delay_ms = max(reset_ms or 0, min(remaining_ms, 1000 * 2**attempt))
-                if attempt + 1 == attempts or delay_ms < 1000 or delay_ms > remaining_ms:
+                extra = attempt + 1 == attempts
+                if attempt >= attempts or (extra and shared is None):
                     raise ValueError("public_rate_limited")
+                step_ms = 1000 * 2**attempt
+                available_ms = step_ms if extra else remaining_ms
+                delay_ms = max(reset_ms or 0, min(available_ms, step_ms))
+                if delay_ms < 1000 or delay_ms > available_ms:
+                    raise ValueError("public_rate_limited")
+                if shared is not None:
+                    if extra and time_left() <= delay_ms / 1000:
+                        raise ValueError("public_rate_limited")
+                    shared.reserve(delay_ms, extra=extra)
                 time.sleep(delay_ms / 1000)
                 remaining_ms -= delay_ms
                 continue
