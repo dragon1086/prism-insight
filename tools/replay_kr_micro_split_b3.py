@@ -3,8 +3,8 @@
 
 Research only: never imported by the trading path, never places orders.
 
-  extract-trades  (db-server, read-only): KR strategy-ledger trades -> JSON
-  fetch-bars      (db-server, KIS reads): raw daily bars per ticker -> JSON (cached)
+  extract-trades  (batch host, read-only): KR strategy-ledger trades -> JSON
+  fetch-bars      (batch host, KIS reads): raw daily bars per ticker -> JSON (cached)
   replay          (anywhere): B3 daily approximation vs full entry -> JSON
 
 Definitions, sample and verdict thresholds are fixed by the preregistration.

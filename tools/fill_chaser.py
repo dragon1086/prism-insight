@@ -45,8 +45,8 @@ Usage:
 
 Intended cron — KR and US as SEPARATE
 processes (cores-shadowing isolation; --market both fans out automatically):
-    */2 9-15 * * 1-5      cd /root/prism-insight && python tools/fill_chaser.py --market kr
-    */2 22-23,0-5 * * 1-5 cd /root/prism-insight && python tools/fill_chaser.py --market us
+    */2 9-15 * * 1-5      cd /path/to/prism-insight && python tools/fill_chaser.py --market kr
+    */2 22-23,0-5 * * 1-5 cd /path/to/prism-insight && python tools/fill_chaser.py --market us
 """
 from __future__ import annotations
 

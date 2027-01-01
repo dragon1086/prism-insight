@@ -3,7 +3,7 @@
 
 Research only: never imported by the trading path, never places orders.
 
-  extract  (db-server, read-only): decisions in the preregistered window + daily bars
+  extract  (batch host, read-only): decisions in the preregistered window + daily bars
            -> one JSON input file.
   replay   (anywhere): deterministic recomputation from that file -> JSON report.
 

@@ -193,7 +193,7 @@ def _run(tmp_path, market, mode, shape="flat", detect_fail=False, session_open=F
                CANDIDATE_LEDGER_ENABLED="true", CANDIDATE_LEDGER_DB=str(db),
                TEST_PP_DETECT_FAIL=str(detect_fail).lower(),
                TEST_PP_SESSION_OPEN=str(session_open).lower())
-    # The batches call load_dotenv(); keep a host .env (db-server enables trigger observe modes and
+    # The batches call load_dotenv(); keep a host .env (batch host enables trigger observe modes and
     # market-participation metadata) out of these fixture runs.
     env["PYTHON_DOTENV_DISABLED"] = "1"
     env.pop("POCKET_PIVOT_TRIGGER_MODE", None)
@@ -205,7 +205,7 @@ def _run(tmp_path, market, mode, shape="flat", detect_fail=False, session_open=F
     assert proc.returncode == 0, proc.stdout[-4000:] + proc.stderr[-4000:]
     payload = json.loads(output.read_text())
     payload["metadata"].pop("run_time", None)
-    # Wall-clock capture time; present when the host .env enables market participation (db-server).
+    # Wall-clock capture time; present when the host .env enables market participation (batch host).
     (payload["metadata"].get("market_participation") or {}).pop("captured_at", None)
     selected = json.loads(proc.stdout.strip().splitlines()[-1])
     rows = []

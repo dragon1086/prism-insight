@@ -319,6 +319,7 @@ def main():
         failure_stage="broker_init"
         from live.scenario_broker import ScenarioDemoBroker
         broker=ScenarioDemoBroker(conn,expected_main_uid=main_uid,execution_enabled=True,
+            protect_only=args.protect_only,
             **broker_flags(calculated_review=args.calculated_review, demo_fee_reference=args.demo_fee_reference,
                            prepared_entry_plans=args.prepared_entry_plans))
         if args.activate:

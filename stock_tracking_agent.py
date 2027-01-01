@@ -980,7 +980,7 @@ class StockTrackingAgent:
         """Compute deterministic individual-stock trend facts for the buy prompt's trend gate.
 
         Fail-open: on ANY error returns "" and logs a warning; never raises into the buy path.
-        Reuses the resilient cores.stock_chart wrappers (db-server backed on prod).
+        Reuses the resilient cores.stock_chart wrappers (data provider backed).
         """
         try:
             from datetime import timedelta
@@ -4120,7 +4120,7 @@ class StockTrackingAgent:
                 except:
                     logger.warning(f"{ticker} Scenario JSON parse failed")
 
-                # Runner hold rule (docs/RUNNER_HOLD_RULE_ko.md): detect/persist the runner and its
+                # Runner hold rule (prism_core/runner_hold.py): detect/persist the runner and its
                 # breakeven stop first; a verified runner exit sells deterministically, and any other
                 # sell of a protected runner is turned into a hold after the decision.
                 runner_exit = None

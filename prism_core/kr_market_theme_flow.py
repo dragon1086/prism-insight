@@ -157,7 +157,7 @@ def theme_flow(conn, themes, reference_date, *, now=None, language="ko"):
 
 
 def build_theme_flow(reference_date, language="ko"):
-    """db-server path: local headline store and theme map; "" when either is unavailable."""
+    """Batch host path: local headline store and theme map; "" when either is unavailable."""
     themes = load_map()
     if not themes:  # without the map every line is "<leader> 등", which says little
         return ""

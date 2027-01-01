@@ -190,7 +190,7 @@ def test_execute_add_updates_row_orders_delta_and_reports(live_on, monkeypatch, 
                                             now="t1"))["status"] == status
     assert _FakeTrading.calls == [] and agent.message_queue == []
 
-    # H-1121 money slots: an add that would push the account's invested weight past MAX_SLOTS never orders.
+    # Money slots: an add that would push the account's invested weight past MAX_SLOTS never orders.
     add = {"target_allocation": "0.8", "price": price, "bar_end": "add-plan:2026-10-05:breakout_1", "add_plan": meta}
     monkeypatch.setenv("BULL_MONEY_SLOT_MARKETS", market)
     conn.executemany(f"INSERT INTO {table} VALUES (?, ?, 'Full', 'acc', '{{}}', 1, 1)",
@@ -709,7 +709,7 @@ def test_ma20r_reentry_takes_the_full_size_in_every_regime(live_on, monkeypatch,
 
 @pytest.mark.parametrize("regime", ["strong_bull", "moderate_bull", "parabolic"])
 def test_nh52_reentry_keeps_the_half_size_where_bull_reentries_take_the_full_size(live_on, monkeypatch, regime):
-    # User decision 2026-12-07: the 52-week new-high re-entry only buys after a bull session and starts at the
+    # The 52-week new-high re-entry only buys after a bull session and starts at the
     # default re-entry factor, not at the bull full size.
     monkeypatch.setenv("REENTRY_V3_BULL_FULL_SIZE", "KR")
     monkeypatch.setenv("REENTRY_V3_FIRST_SIZE_FACTOR", "0.5")
@@ -771,8 +771,8 @@ def test_regime_size_shadow_bull_without_k8b_age_keeps_age_arms_missing(live_on,
     # 2026-11-14: the add fills the broker holding up to the new allocation (0.8 slot), never above.
     ("KR", "stock_holdings", 1_000_000, 10200, ("HELD", 45), 341_000),   # 800,000 - 45 x 10,200
     ("US", "us_stock_holdings", 1000, 102.0, 4, 392.0),                  # $800 - 4 x $102
-    # 2026-11-15: a gap below one share orders one share while the ticker stays within one slot (user decision:
-    # the 5%p steps never reached one share of AAPL/JNJ/BKH, 6/6 adds blocked in the 11/02~15 review).
+    # A gap below one share orders one share while the ticker stays within one slot:
+    # small steps never reach one share of a high-priced stock.
     ("KR", "stock_holdings", 1_000_000, 10200, ("HELD", 79), 10200),     # at target, 80 x 10,200 fits the slot
     ("US", "us_stock_holdings", 1000, 355.0, 3, 0.0),                    # at target, a 4th share would exceed $1,000
     ("KR", "stock_holdings", 1_000_000, 10200, ("HELD", 98), 0),         # a 99th share would exceed the slot

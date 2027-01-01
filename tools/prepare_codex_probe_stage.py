@@ -3,7 +3,7 @@
 Never opens the production trading DB. The first fixture is deliberately a
 synthetic time/SQLite smoke, NOT production parity. All generated files stay in
 a new operator-selected directory; existing directories are never overwritten.
-Run on db-server with its Python 3.11 interpreter, after reviewing the manifest.
+Run on the batch host with its Python 3.11 interpreter, after reviewing the manifest.
 """
 from __future__ import annotations
 

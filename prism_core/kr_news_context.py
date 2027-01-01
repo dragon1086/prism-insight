@@ -1,6 +1,6 @@
 """KIS headline evidence for the bot's /theme and /signal answers (US: /us_theme and /us_signal, roadmap U4).
 
-The headline store lives on db-server; the bot on app-server reads it through
+The headline store lives on the batch host; the bot on the app host reads it through
 the archive API (`ARCHIVE_API_URL`), single-server setups read it directly.
 Unavailable evidence yields "" and the command runs as before.
 """

@@ -77,13 +77,13 @@ Intended cron (SHADOW until reviewed) — KR and US as SEPARATE processes
 Run a periodic checkpoint cadence PLUS a dedicated close-window line that sets
 TREND_EXIT_CLOSE_WINDOW=true so a single session-close breach confirms immediately:
     # KR checkpoints (every 10 min during the session)
-    */10 9-15 * * 1-5  cd /root/prism-insight && python tools/trend_exit_seller.py --market kr
+    */10 9-15 * * 1-5  cd /path/to/prism-insight && python tools/trend_exit_seller.py --market kr
     # KR close-window confirm (~15:10-15:20 KST)
-    10-20/5 15 * * 1-5 cd /root/prism-insight && TREND_EXIT_CLOSE_WINDOW=true python tools/trend_exit_seller.py --market kr
+    10-20/5 15 * * 1-5 cd /path/to/prism-insight && TREND_EXIT_CLOSE_WINDOW=true python tools/trend_exit_seller.py --market kr
     # US checkpoints (every 10 min during the session, ET via server tz)
-    */10 22-23,0-4 * * 1-5  cd /root/prism-insight && python tools/trend_exit_seller.py --market us
+    */10 22-23,0-4 * * 1-5  cd /path/to/prism-insight && python tools/trend_exit_seller.py --market us
     # US close-window confirm (~15:50-16:00 ET)
-    50-59/3 4 * * 2-6  cd /root/prism-insight && TREND_EXIT_CLOSE_WINDOW=true python tools/trend_exit_seller.py --market us
+    50-59/3 4 * * 2-6  cd /path/to/prism-insight && TREND_EXIT_CLOSE_WINDOW=true python tools/trend_exit_seller.py --market us
 """
 from __future__ import annotations
 
@@ -601,7 +601,7 @@ async def _run_market(market: str, run_id: str) -> Dict[str, Any]:
     ma50_cache: Dict[str, float] = {}  # one fetch per ticker per cycle
     daily_bars: Dict[str, List[Dict[str, Any]]] = {}  # only fetched when TIER1.5 fires
     regime: Dict[str, Any] = {"value": None, "computed": False}
-    # Runner hold rule (docs/RUNNER_HOLD_RULE_ko.md), read-only here: the batch persists
+    # Runner hold rule (prism_core/runner_hold.py), read-only here: the batch persists
     # the runner block and raises the stop; this loop only skips TIER1.5/2/3 for a
     # protected runner and acts on its close-confirmed 50-day-MA / breakeven exit.
     # A LIVE core holding (prism_core/core_hold_live.py) is protected the same way: view_for_row returns
@@ -794,7 +794,7 @@ def _log_runner_hold(market: str, ticker: str, holding: Dict[str, Any], reason: 
     """Stable reason code for a trend-exit tier skipped on a protected runner.
 
     The price at block time and the runner block are recorded so a later close can
-    show whether holding helped (docs/TWO_WEEK_REVIEW_ko.md).
+    show whether holding helped.
     """
     from prism_core.runner_hold import classify_reason
     from prism_core.runner_hold_live import _price_facts

@@ -115,7 +115,7 @@ def test_quote_drift_is_not_reported_as_arithmetic_mismatch():
 
 def test_wrong_arithmetic_at_its_own_price_is_recorded_not_blocking():
     # Production case 2026-09-10 (리노공업): entry basis equals the quote, reported numbers do not.
-    # User decision 2026-10-10: the AI's arithmetic slip is logged; the recomputed R/R decides.
+    # The AI's arithmetic slip is logged; the recomputed R/R decides.
     scenario = _scenario(target_price=103500.0, stop_loss=67500.0, risk_reward_ratio=11.9,
                          expected_return_pct=47.23, expected_loss_pct=3.98, _analysis_entry_price=71300.0)
     result = evaluate_production_buy_gate(scenario, current_price=71300.0, market_regime="moderate_bull")

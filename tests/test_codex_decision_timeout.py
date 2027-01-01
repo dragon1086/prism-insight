@@ -1,6 +1,6 @@
 """Codex BUY timeouts: effort-sized budget, distinguishable timeout, visible fallback.
 
-2026-10-01..10-10 (db-server): the account mapping raised effort to xhigh while the
+The account mapping raised effort to xhigh while the
 cron BUY timeout stayed at 300s; 14 of 46 KR+US BUY calls were cut and silently
 decided by the mcp-agent fallback. SELL is out of scope here and must stay unchanged.
 """

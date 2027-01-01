@@ -4,7 +4,7 @@ Shadow is not an eternal state.  Each feature has an explicit review deadline;
 after that date the runtime treats it as OFF unless an operator explicitly
 sets the state to LIVE.  LIVE is never granted automatically.
 
-The db-server cron runs :mod:`tools.shadow_lifecycle` daily to materialize the
+The batch host cron runs :mod:`tools.shadow_lifecycle` daily to materialize the
 decision in a small JSON state file and append an audit record.  Runtime callers
 also evaluate the deadline directly, so a missed cron cannot leave an expired
 shadow active.

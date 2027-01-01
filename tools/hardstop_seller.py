@@ -35,8 +35,8 @@ Usage:
 
 Intended cron (SHADOW until reviewed) — KR and US as SEPARATE processes
 (cores-shadowing isolation; --market both fans out to these two automatically):
-    */7 9-15 * * 1-5  cd /root/prism-insight && python tools/hardstop_seller.py --market kr
-    */7 22-23,0-5 * * 1-5  cd /root/prism-insight && python tools/hardstop_seller.py --market us
+    */7 9-15 * * 1-5  cd /path/to/prism-insight && python tools/hardstop_seller.py --market kr
+    */7 22-23,0-5 * * 1-5  cd /path/to/prism-insight && python tools/hardstop_seller.py --market us
 """
 from __future__ import annotations
 

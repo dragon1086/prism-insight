@@ -1,4 +1,4 @@
-"""Re-entry evidence for later analysis (user request 2026-10-21): every signal and every near miss
+"""Re-entry evidence for later analysis: every signal and every near miss
 keeps structured decision facts (50-day line position and slope, volume, relative strength ...), each
 virtual attempt keeps its max gain/loss, and every signal or near miss is queued for the forward
 max gain/loss pass, whose final result lands on the same trace. Observation only: no trading change.

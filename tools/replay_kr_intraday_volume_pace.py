@@ -3,8 +3,8 @@
 
 Research only: never imported by the trading path, never places orders.
 
-  extract-decisions  (db-server, read-only): tracker rows -> JSON
-  fetch-bars         (db-server, KIS reads): minute + daily bars per decision -> JSON (cached)
+  extract-decisions  (batch host, read-only): tracker rows -> JSON
+  fetch-bars         (batch host, KIS reads): minute + daily bars per decision -> JSON (cached)
   replay             (anywhere): deterministic features + preregistered tests -> JSON
 
 Definitions, sample and verdict thresholds are fixed by the preregistration.

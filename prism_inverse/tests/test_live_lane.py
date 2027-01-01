@@ -163,7 +163,7 @@ def test_us_live_splits_the_slot_in_three_and_sizes_minus_three_x_at_two_thirds(
 
 
 def test_kr_shared_pool_buys_one_slot_per_product_only_while_the_stock_account_has_room(monkeypatch):
-    """H-1129 (2026-11-29): the inverse product takes stock-account slots; a full or unreadable account never buys."""
+    """The inverse product takes stock-account slots; a full or unreadable account never buys."""
     pm, two = kr_product_map(), lambda d: [_t("KQ_X10", d), _t("K200_SEMI", d, "252670", "069500")]
     b = FakeBroker("acct", 1_000_000); b.used = 6.5                       # room for both: a full slot each, not split
     r = run_live("KR", D[0], two(D[0]), pm, KR_POOL_LANE, [b], MemoryStore(), FakeEvents(), pool=Pool(1.0))
@@ -191,7 +191,7 @@ def test_kr_shared_pool_buys_one_slot_per_product_only_while_the_stock_account_h
 
 
 def test_us_shared_pool_takes_a_full_slot_per_sector_and_minus_three_x_two_thirds():
-    """H-1129 (2026-11-29): with the pool on, each US sector product is a full stock-account slot (not a third)."""
+    """With the pool on, each US sector product is a full stock-account slot (not a third)."""
     pm = us_product_map(load_us_inverse()); ref = lambda p: 10.0
     tr = [VirtualTrade(f"US_2BR_{s}-{D[0]}", f"US_2BR_{s}", s, s, D[0], 1.0) for s in ("GDX", "SMH", "SOXX", "XLE")]
     b = FakeBroker("acct", 900.0); b.used = 7.5                           # room for 2.5 slots: -2x 1.0, -2x 1.0, then -3x needs 0.67 -> refused

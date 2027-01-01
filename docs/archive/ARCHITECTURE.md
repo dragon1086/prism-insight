@@ -13,14 +13,14 @@ PRISM Archive는 단순한 RAG가 아닙니다. 다섯 계층의 지식 메모�
 │  /insight 명령어 입력            │
 └─────────────┬───────────────────┘
               ▼
-┌── app-server (선택, prism 유저) ──┐
+┌── 앱 서버 (선택, prism 유저) ──┐
 │ telegram_ai_bot.py                │
 │   - ConversationHandler           │
 │   - Reply 멀티턴 (30분 TTL)       │
 │   - 👍/👎 InlineKeyboard          │
 └─────────────┬─────────────────────┘
               ▼   (HTTPS or SSH 터널)
-┌── db-server (또는 동일 서버) ─────────────────────────┐
+┌── DB 서버 (또는 동일 서버) ─────────────────────────┐
 │ archive_api.py (FastAPI :8765)                       │
 │   - /health  /stats  /search  /query                 │
 │   - /insight_agent  /feedback                        │
@@ -213,7 +213,7 @@ Bot  → "👎 부정확 기록됨 (신뢰도 -0.20)"   (keyboard 갱신)
 ### 보안
 
 - archive_api는 `127.0.0.1`에 바인딩 → 공용 인터넷 노출 0
-- app-server → db-server: SSH 터널만 사용 (`-L 8765:127.0.0.1:8765`), `command="echo tunnel-only", permitopen="127.0.0.1:8765"` 권한 제한
+- 앱 서버 → DB 서버: SSH 터널만 사용 (`-L 8765:127.0.0.1:8765`), `command="echo tunnel-only", permitopen="127.0.0.1:8765"` 권한 제한
 - Bearer 토큰 (`ARCHIVE_API_KEY`) 추가 인증
 - Telegram Reply TTL 30분, 일일 쿼터로 폭주 방지
 

@@ -379,8 +379,8 @@ export function OpsReportPage() {
             ))}
           </div>
           <Bullets small items={en
-            ? ["One square = one study (docs/RESEARCH_LESSONS_ko.md, Oct 2–14)", "Most were \"plausible, but not supported by the data\""]
-            : ["칸 1개 = 연구 1건 (docs/RESEARCH_LESSONS_ko.md, 10/2~10/14)", "대부분 \"그럴듯하지만 데이터로는 아님\""]} />
+            ? ["One square = one study (Oct 2–14)", "Most were \"plausible, but not supported by the data\""]
+            : ["칸 1개 = 연구 1건 (10/2~10/14)", "대부분 \"그럴듯하지만 데이터로는 아님\""]} />
         </ChartCard>
       </section>
 

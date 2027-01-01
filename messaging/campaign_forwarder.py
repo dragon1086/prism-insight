@@ -1,20 +1,20 @@
 """Ship queued campaign events to the host that actually runs the Kakao bot.
 
 The orchestrator and the Kakao bot no longer live together. The orchestrator
-runs on db-server (1 CPU, 1.7 GB) because that is where the analysis and the
-master DB are; the Kakao runtimes run on prism-backend because db-server has no
+runs on the batch host (1 CPU, 1.7 GB) because that is where the analysis and the
+master DB are; the Kakao runtimes run on the backend host because the batch host has no
 room for them. The campaign queue, though, is a SQLite file — it cannot span
 hosts.
 
 So this moves the *event* to the bot rather than the *rooms* to the
-orchestrator. db-server keeps no Kakao state at all: no room list, no outbox,
+orchestrator. The batch host keeps no Kakao state at all: no room list, no outbox,
 no bot token. It publishes an event and forwards it; everything Kakao-shaped
 stays on one host, which is what the runbook requires and what keeps room
 approvals from going stale in two places.
 
 This is a queue consumer in the same shape as `LocalBatchCampaignConsumer` —
 claim, do the work, acknowledge — except the work is a remote enqueue instead
-of planning deliveries. Nothing here imports `kakao_bot`; db-server should not
+of planning deliveries. Nothing here imports `kakao_bot`; the batch host should not
 need the Kakao stack installed to run it.
 """
 

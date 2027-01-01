@@ -3,7 +3,7 @@
 Weekly cron script: update long-term price history for all archived tickers.
 
 Crontab (run Monday 04:00 KST — after auto_insight at 03:00):
-    0 4 * * 1 cd /root/prism-insight && python update_current_prices.py >> logs/price_update.log 2>&1
+    0 4 * * 1 cd /path/to/prism-insight && python update_current_prices.py >> logs/price_update.log 2>&1
 
 Options:
     --ticker TICKER      Update only this ticker

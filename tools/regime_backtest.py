@@ -12,7 +12,7 @@ Regime classifier backtest (deterministic).
 정량화된다.
 
 데이터: yfinance (^GSPC, ^VIX, ^KS11). 외부 LLM/거래 무관.
-실행: cd /root/prism-insight && python tools/regime_backtest.py [--years 6]
+실행: cd /path/to/prism-insight && python tools/regime_backtest.py [--years 6]
 """
 import sys
 import os

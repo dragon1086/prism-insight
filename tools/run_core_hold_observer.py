@@ -18,7 +18,7 @@ file only remembers statuses for change events. Outputs:
 - runtime/core_hold_journal_{kr,us}.jsonl   one line per position per run
 - events core_hold.observed on a status change (trace_id = the position's trade trace)
 Switch: CORE_HOLD_OBSERVER_ENABLED (default true; off = exit 0). With CORE_HOLD_LIVE_ENABLED=true
-(default false, user approval required) the same run also promotes real holdings and sets their stops
+(default false) the same run also promotes real holdings and sets their stops
 (prism_core/core_hold_live.py); otherwise it never writes a holding.
 """
 from __future__ import annotations

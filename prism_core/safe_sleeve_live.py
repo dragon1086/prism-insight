@@ -1,4 +1,4 @@
-"""Order path of the safe-asset sleeve (docs/SAFE_SLEEVE_LIVE_ko.md).
+"""Order path of the safe-asset sleeve.
 
 ``rebalance`` runs once a day per account and moves cash back into the band of prism_core/safe_sleeve.py.
 ``cover_shortage`` runs just before a stock buy: when cash is short it sells parked funds first, and

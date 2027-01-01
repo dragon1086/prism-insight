@@ -316,7 +316,7 @@ class B3AeWorker:
     def _record_rail_blocks(self, cid, campaign, symbol, now, decision, state, attributes, *, price=None):
         """Once per plan/session/scenario: a scenario whose conditions held but a safety rail blocked it.
 
-        Evidence only (docs/TWO_WEEK_REVIEW_ko.md): the price at the block lets a later close
+        Evidence only: the price at the block lets a later close
         judge the rail (risk clip on the effective stop, chase limit, pyramid step).
         """
         from observability.events import emit_event
