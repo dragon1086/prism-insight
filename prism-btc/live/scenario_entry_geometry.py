@@ -5,7 +5,7 @@ import json
 import math
 
 from core.llm_scenario import risk_snapshot
-from core.scenario_limit_prices import possible_entry_price_anchor
+from core.scenario_limit_prices import QUOTE_MAX_AGE_SECONDS, possible_entry_price_anchor
 from live.scenario_fee_projection import fee_only_projection
 from live.scenario_entry_economics import assess
 from live.scenario_explanation import source_from_structure
@@ -35,7 +35,7 @@ def build(snapshot, context, structure):
         stamp = _number(quotes['captured_at'])
         bid = _number(quotes['bid'])
         ask = _number(quotes['ask'])
-        if not 0<bid<ask or not 0<=now-stamp<=10 or not 0<=now*1000-asof<=120000:
+        if not 0<bid<ask or not 0<=now-stamp<=QUOTE_MAX_AGE_SECONDS or not 0<=now*1000-asof<=120000:
             return unavailable
         levels = {}
         extremes = set()

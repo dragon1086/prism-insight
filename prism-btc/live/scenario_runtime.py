@@ -24,7 +24,7 @@ from live import scenario_incident_epoch as incident_epoch
 from contextlib import ExitStack, contextmanager
 
 from core.llm_scenario import EntryConvergenceRejection, update_circuit_breaker
-from core.scenario_limit_prices import validate_execution_prices
+from core.scenario_limit_prices import QUOTE_MAX_AGE_SECONDS, validate_execution_prices
 from live.shared_entry_coordinator import database_path, mutation_lock
 from live.entry_reservations import LockBusy
 from live.scenario_llm import ScenarioModelError
@@ -113,6 +113,14 @@ def _post_model_mutation_lock(conn):
 
 def _json(value):
     return json.dumps(value, allow_nan=False, sort_keys=True)
+
+
+def _flat_plan_input(ctx):
+    return (ctx.get("prepared_entry_plans_version") == 1 and ctx.get("scenario_id") is None
+            and ctx.get("positions") == [] and ctx.get("pending_entries") == []
+            and ctx.get("accounting_status") == "confirmed" and ctx.get("protection_ok") is True
+            and ctx.get("legacy_fenced") is False and ctx.get("new_risk_blocked") is False
+            and not ctx.get("unknown_intents") and not ctx.get("management_quarantine_block"))
 
 
 def _finite(value):
@@ -904,8 +912,6 @@ class ScenarioRuntime:
                     # Optional market evidence cannot interrupt ordinary protection.
                     logging.getLogger(__name__).warning("pre_target_protection_mark_unavailable")
             input_id = str(uuid.uuid4())
-            ctx.update(now=self.clock(), input_id=input_id, input_captured_at=captured,
-                       max_input_age_seconds=120)
             stage = "snapshot_persist"
             with _snapshot_mutation_lock(self.conn, snapshot_lock):
                 current = self.state()
@@ -928,13 +934,36 @@ class ScenarioRuntime:
                        0 <= history_started_at-account_at <= 120 and
                        not 0 <= now-account_at <= 120)):
                     reason = "snapshot_account_stale"
+                # Public candles can outlast the flat account quote. Never splice
+                # a new price into old risk evidence or restart the market clock.
+                if (not reason and self.calculated_review_enabled and not current.get("active")
+                        and _flat_plan_input(ctx) and _finite(account_at)
+                        and QUOTE_MAX_AGE_SECONDS < now-account_at <= 120
+                        and (ctx.get("limit_price_quotes") or {}).get("captured_at") == account_at):
+                    fresh = self._context(current)
+                    now = self.clock()
+                    stamp = fresh.get("account_captured_at")
+                    quote = fresh.get("limit_price_quotes") or {}
+                    if (not _flat_plan_input(fresh) or fresh["account_version"] != ctx["account_version"]
+                            or incident_epoch.pending(self.conn)):
+                        reason = "snapshot_state_changed"
+                    elif not _finite(now) or not 0 <= now-captured <= 120:
+                        reason = "snapshot_stale"
+                    elif int(now//300) != slot:
+                        reason = "snapshot_slot_changed"
+                    elif (not _finite(stamp) or quote.get("captured_at") != stamp
+                          or not 0 <= now-stamp <= QUOTE_MAX_AGE_SECONDS):
+                        reason = "snapshot_account_stale"
+                    else:
+                        ctx = fresh
                 if reason:
                     outcome = {"status": "stale_proposal", "reason": reason,
                                "failure_stage": stage, "model_called": False}
                     if snapshot_lock["contended"]:
                         outcome["lock_wait_seconds"] = snapshot_lock["lock_wait_seconds"]
                     return outcome
-                ctx["now"] = now
+                ctx.update(now=now, input_id=input_id, input_captured_at=captured,
+                           max_input_age_seconds=120)
                 if self.convergence_entry_enabled:
                     from core.scenario_convergence import entry_convergence
                     ctx['entry_convergence'] = entry_convergence(snap)
