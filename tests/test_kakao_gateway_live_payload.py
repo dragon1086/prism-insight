@@ -1,8 +1,8 @@
 """Regression tests pinned to a real Kakao Gateway MESSAGE_CREATE payload.
 
 Captured from a live channel chatroom on 2026-07-27 during Phase 0 contract
-verification. The bot group/user keys are anonymized but keep the real shape
-and length; every other field is reproduced exactly as Kakao sent it.
+verification. The message id and the bot group/user keys are synthetic but keep
+the real shape and length; every other field is reproduced as Kakao sent it.
 
 The captured payload broke two assumptions in the original mapper:
 
@@ -31,7 +31,7 @@ BOT_GROUP_KEY = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9
 BOT_USER_KEY = "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f012"
 
 LIVE_MESSAGE_CREATE = {
-    "id": 869509512613945331,
+    "id": 100000000000000001,
     "isChannelChatroom": True,
     "botGroupKey": BOT_GROUP_KEY,
     "botUserKey": BOT_USER_KEY,
@@ -52,7 +52,7 @@ def test_live_channel_chat_payload_maps_completely():
     event = map_gateway_dispatch(_dispatch())
 
     assert event == InboundMessage(
-        event_id="869509512613945331",
+        event_id="100000000000000001",
         sequence=1,
         room_id=BOT_GROUP_KEY,
         user_id=BOT_USER_KEY,
@@ -67,7 +67,7 @@ def test_live_channel_chat_payload_maps_completely():
 
 
 def test_numeric_event_id_is_normalized_to_string():
-    assert map_gateway_dispatch(_dispatch()).event_id == "869509512613945331"
+    assert map_gateway_dispatch(_dispatch()).event_id == "100000000000000001"
 
 
 def test_boolean_is_never_accepted_as_an_identifier():
