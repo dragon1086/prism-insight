@@ -316,7 +316,7 @@ Realized returns of a **simulated account** split into 10 equal slots. Closed tr
 
 Inverse ETF trades for weak markets run separately.
 
-Release notes (Korean): [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md). Design notes (Korean): [direction](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [trigger priority](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [small first buy](docs/micro-split/B3_LIVE_ko.md) · [scenario adds](docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md) · [leader hold](docs/RUNNER_HOLD_RULE_ko.md) · [re-entry](docs/REENTRY_V3_LIVE_ko.md) · [weekly report](docs/WEEKLY_RUNNER_REPORT_ko.md) · [two-week review](docs/TWO_WEEK_REVIEW_ko.md)
+Release notes (Korean): [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md). Design notes (Korean): [direction](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [trigger priority](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [leader hold](docs/RUNNER_HOLD_RULE_ko.md) · [weekly report](docs/WEEKLY_RUNNER_REPORT_ko.md) · [two-week review](docs/TWO_WEEK_REVIEW_ko.md)
 
 ---
 
@@ -365,10 +365,7 @@ Full ledger (Korean): [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md)
 | [docs/TRADING_CHANGE_REVIEW_HARNESS.md](docs/TRADING_CHANGE_REVIEW_HARNESS.md) | Investment direction and the review checklist for trading changes (KO) |
 | [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md) | Research lessons ledger: what was tested, kept, and dropped (KO) |
 | [docs/TRIGGER_QUALITY_PRIORITY_ko.md](docs/TRIGGER_QUALITY_PRIORITY_ko.md) | Trigger priority from PRISM's own record (KO) |
-| [docs/micro-split/B3_LIVE_ko.md](docs/micro-split/B3_LIVE_ko.md) | Small first buy and live position building (KO) |
-| [docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md](docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md) | AI add scenarios and fast adds (KO) |
 | [docs/RUNNER_HOLD_RULE_ko.md](docs/RUNNER_HOLD_RULE_ko.md) | Leader hold rule (KO) |
-| [docs/REENTRY_V3_LIVE_ko.md](docs/REENTRY_V3_LIVE_ko.md) | Re-entry rules (KO) |
 | [docs/WEEKLY_RUNNER_REPORT_ko.md](docs/WEEKLY_RUNNER_REPORT_ko.md) | Weekly leader report (KO) |
 | [docs/TWO_WEEK_REVIEW_ko.md](docs/TWO_WEEK_REVIEW_ko.md) | Two-week review of the October changes (KO) |
 

@@ -1,4 +1,4 @@
-"""downtrend_rally_v1 (H-1114-nobuy-rally-in-downtrend, 2026-11-15): the rally-fail 'do not buy' flags on the
+"""downtrend_rally_v1: the rally-fail 'do not buy' flags on the
 decision snapshot. Record only: same functions as the inverse lane, no gate, MISSING when history is short."""
 from datetime import date, timedelta
 

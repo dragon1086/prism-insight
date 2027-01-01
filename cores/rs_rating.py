@@ -8,7 +8,6 @@ IBD 근사식 (William J. O'Neil, CANSLIM):
   where R_n = (P0 - P_n) / P_n  (P0 = 최신 종가, P_n = n거래일 전 종가)
 
 용도: KR/US 스크리닝 RS Score 계산 (Phase B SHADOW-gate).
-     백테스트 근거: PR #436 (KR/US 모두 현행 60d 단일수익률 대비 우위 확인).
 """
 
 from __future__ import annotations

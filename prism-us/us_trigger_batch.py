@@ -78,15 +78,11 @@ TRIGGER_CRITERIA = {
     "default": {"rr_target": 1.5, "sl_max": 0.07}
 }
 
-# Expanded common-stock universe baseline. The user approved $1B as the
-# quality floor; environment overrides remain explicit and observable.
+# Expanded common-stock universe baseline with a $1B quality floor; environment overrides remain explicit and observable.
 DEFAULT_US_SCREENING_UNIVERSE = "listed_common"
 DEFAULT_US_MIN_MARKET_CAP_USD = 1_000_000_000
 
 # Trading value floor: $50M USD for every trigger and the universe pre-filter.
-# Issue #822 replay (298 sessions): at $50M the names that entered each
-# trigger's top-3 matched the names they displaced (30-session +3.5% vs +3.5%),
-# while $20M/$30M floors added $30M-$50M names that lagged in both halves.
 MIN_TRADING_VALUE = 50_000_000
 MORNING_TARGET_CANDIDATES = 3
 MARKET_CAP_MIN_COVERAGE = 0.8
@@ -1140,8 +1136,7 @@ def _get_regime_slots(market_regime: str) -> tuple:
         logger.debug("[PULSE_PILOT] slot-cap fail-open: %s", _pe)
     # 약세·횡보장 모멘텀추격(top-down) 억제 옵션 (env-gated, 기본 off = 현행 유지).
     # ON 시 sideways/moderate_bear의 top-down 슬롯을 0으로 하고 그 자리를 다음 순위 bottom-up
-    # 후보로 채운다(총 3종목 유지, strong_bear (0,3)과 같은 형태). 2026-10-07: KR 세 번째 자리
-    # 섀도(26배치, 9/7~10/2)에서 세 번째 후보가 실제 2종목보다 10거래일 평균·승률 모두 나았다.
+    # 후보로 채운다(총 3종목 유지, strong_bear (0,3)과 같은 형태).
     # KR trigger_batch._get_regime_slots 와 동일 로직/동일 env var (bug-fix parity).
     if (td > 0 and market_regime in ("sideways", "moderate_bear")
             and os.getenv("REGIME_WEAK_NO_TOPDOWN", "false").strip().lower()
@@ -2104,8 +2099,7 @@ def run_batch(trigger_time: str, log_level: str = "INFO", output_file: str = Non
                 triggers["Macro Sector Leader"] = res_macro
                 logger.info(f"Macro Sector Leader: {len(res_macro)} candidates")
 
-        # Contrarian value is not called since 2026-12-05 (0 buys of 26 candidates in 11 months; no edge
-        # over the near-high control in a 5-year price replay). trigger_contrarian_value stays for a one-block revert.
+        # Contrarian value is not called; trigger_contrarian_value stays for a one-block revert.
 
     # Log trigger results
     active_triggers = sum(1 for df in triggers.values() if not df.empty)

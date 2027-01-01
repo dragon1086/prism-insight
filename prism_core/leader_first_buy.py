@@ -1,8 +1,7 @@
 """Leader first buy: a regular first buy of a top KOSPI market-cap name starts at FACTOR x its first size.
 
-User decision 2026-12-07 (LIVE; raises the single-name cost cap from one slot to MAX_SLOTS; the research record
-is kept privately). Pure rules, no I/O: the KR agent reads the KIS master's previous-session caps and hands the
-rank to prism_core.micro_split_live.prepare_entry. Only KR has a rank source, so other markets never apply it.
+Raises the single-name cost cap from one slot to MAX_SLOTS. Pure rules, no I/O: the KR agent reads
+the KIS master's previous-session caps and hands the rank to prism_core.micro_split_live.prepare_entry. Only KR has a rank source, so other markets never apply it.
 
 Scope: the regular first buy only (not an add, a pyramid row or a re-entry). Only the first leg grows: the extra
 is recorded next to the plan allocation (``legs[0].extra_allocation``), so the add plan keeps its usual steps and

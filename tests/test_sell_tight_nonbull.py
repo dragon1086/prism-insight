@@ -54,7 +54,7 @@ def test_from_stock_data_reads_buy_time_regime(on):
 @pytest.mark.parametrize("flag,market,expected", [("KR", "KR", "sideways"), ("KR", "US", ""), ("kr,us", "US", "sideways"),
                                                   ("true", "US", "sideways"), ("", "KR", ""), ("KR", None, "")])
 def test_switch_is_a_market_list(monkeypatch, flag, market, expected):
-    # 2026-11-10 user decision: KR only; a market the switch does not list keeps the current rule
+    # KR only; a market the switch does not list keeps the current rule
     monkeypatch.setenv("SELL_TIGHT_NONBULL_ENABLED", flag)
     assert entry_regime_of({"market_condition": "sideways"}, market) == expected
 

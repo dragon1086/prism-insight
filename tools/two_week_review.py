@@ -18,7 +18,7 @@ Usage:
     python tools/two_week_review.py --start 2026-10-05 --end 2026-10-18
     python tools/two_week_review.py --every 14 --anchor 2026-10-18   # cron: every other Sunday
 
-Since 2026-11-07 (user decision) this runs every two weeks and replaces the ops watchdog's daily
+Since 2026-11-07 this runs every two weeks and replaces the ops watchdog's daily
 summary and notice-only messages in the maintenance chat; the sources section says when the watchdog
 last ran, since its morning summary no longer proves it is alive.
 """
@@ -793,7 +793,7 @@ def section_reentry(datas, window, runtime: Path, events) -> str:
                          f"({len(rejected_rets)}건). 거절 쪽이 더 좋으면 재점검이 기회를 막은 것입니다.")
         if reasons:
             lines.append(f"- AI 거절 사유 상위: {_top(reasons, 3)}")
-        # 2026-11-16 observe-only arm: 20-day-average recovery re-entry (H-1116-reentry-ma20r-observe).
+        # 2026-11-16 observe-only arm: 20-day-average recovery re-entry.
         ma20r = [((w.get("ledger") or {}).get("controls") or {}).get("MA20R") for w in watches]
         fired = [c for c in ma20r if c and c.get("first_trigger") and window.has(c["first_trigger"].get("date"))]
         skipped = sum(1 for c in ma20r if c and c.get("status") == "SKIPPED_NON_BULL_ANCHOR")

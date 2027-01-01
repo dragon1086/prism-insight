@@ -1,4 +1,4 @@
-"""Core long-term holding observer, record only (prism_core/core_hold.py, H-1023-corehold).
+"""Core long-term holding observer, record only (prism_core/core_hold.py).
 
 Reads real KR/US positions (read-only database), fetches completed daily OHLC bars and records
 what the core rule would do. It never orders, never blocks a sell and never writes a holding.
@@ -48,7 +48,7 @@ _CLOSED_SQL = {
     "US": ("SELECT ticker, company_name, buy_date, buy_price, scenario, sell_date, sell_price, exit_kind "
            "FROM us_trading_history WHERE sell_date >= ? ORDER BY sell_date"),
 }
-REGISTERED = "2026-10-23"             # H-1023-corehold registration: daily population starts here
+REGISTERED = "2026-10-23"             # registration: daily population starts here
 HISTORY_PAD_DAYS = 340                # calendar days before the entry: MA200 + 20-session slope at session 40
 
 
@@ -178,7 +178,7 @@ def _candidate(bars, index, view, entry, first):
     return {"date": view["date"], "index": index, "view": {k: view[k] for k in ("sessions", "gain", "close", "ma50",
                                                                                  "ma200", "ma200_lag")},
             "share": share, "ret": ret,
-            # breakeven on the first buy (user decision 10/23, as the runner rule); the average basis is a record
+            # breakeven on the first buy (as the runner rule); the average basis is a record
             "exit": C.core_exit(bars, start_index=index, entry=first),
             "exit_avg_basis": C.core_exit(bars, start_index=index, entry=entry)}
 

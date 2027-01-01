@@ -1,7 +1,6 @@
 """Channel-neutral on-demand report generation.
 
-Phase 2 of the Kakao group bot work (design:
-``docs/superpowers/specs/2026-07-23-kakao-bot-low-coupling-design.md`` §6.2).
+Phase 2 of the Kakao group bot work.
 
 This is the cache -> generate -> save markdown -> save PDF flow lifted verbatim
 out of ``analysis_manager``'s Telegram worker so that Telegram and Kakao can

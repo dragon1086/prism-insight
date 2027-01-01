@@ -1366,8 +1366,8 @@ def _compute_us_swing_state(
     }
 
 
-# --- K8b regime label (SHADOW only, H-1110-us-regime-v3) ----------------------
-# Research: tasks/research-20261110/us-regime-v3/k8b.py. Recorded next to the
+# --- K8b regime label (SHADOW only) ----------------------
+# Recorded next to the
 # production regime; never replaces it. US_REGIME_K8B_MODE=off|shadow (default off).
 from prism_core.us_regime_k8b import K8B_MIN_SESSIONS as _K8B_MIN_SESSIONS  # noqa: E402
 from prism_core.us_regime_k8b import K8B_ORDER as _K8B_ORDER  # noqa: E402

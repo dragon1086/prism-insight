@@ -18,8 +18,7 @@ from prism_core.safe_sleeve import split_rows
 from prism_inverse.ports import Unavailable
 
 ROOT = Path(__file__).resolve().parents[2]
-# Reserved US buys must be limit orders. 2% missed 20 of 107 signals 2020-2026 and they were the best ones (the decline
-# went on and the product gapped up): +2% sum +202% / worst year -40%, +10% +300% / -18% (H-1129-us-inverse-recent).
+# Reserved US buys must be limit orders. A narrow pad misses the signals where the decline goes on and the product gaps up.
 US_LIMIT_PAD = 1.10
 
 

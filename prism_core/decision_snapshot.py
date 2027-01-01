@@ -100,12 +100,12 @@ _DOWNTREND_RALLY_MIN_BARS = 26   # ATR20/MA20 plus the 5-bar MA20 slope
 
 
 def downtrend_rally(rows, bench=None):
-    """H-1114-nobuy-rally-in-downtrend (user decision 2026-11-15, record only, never a gate): the rally-fail
+    """Record only, never a gate: the rally-fail
     short setup mirrored as 'do not buy' flags, on completed bars. S1 crash_switch (close 3 ATR20 under the
     20-day high, held until a close above MA20), S2 = S1 and MA20 below its value 5 bars ago, S3 = S2 and the
     close within 1 ATR20 of (or above) MA20, S4 = a KQ_RFAIL-style fire within RALLY_FAIL_RECENT_BARS; M2 =
     S2 on the index. Same functions as the inverse lane (prism_inverse.domain.signals), so a review can
-    re-derive every flag from the bars. Research: tasks/research-20261114/bear-nobuy/filter.py ``states``."""
+    re-derive every flag from the bars."""
     from prism_inverse.domain import signals as S
 
     def states(bars):

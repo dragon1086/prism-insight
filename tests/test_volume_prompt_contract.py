@@ -100,7 +100,7 @@ def test_sell_has_one_composite_interpretation_and_no_clock_finality(prompts):
     ):
         assert obsolete not in sell
     assert ("모두 충족" if language == "ko" else "ALL three required") in sell
-    # 2026-10-30 user decision: the afternoon review's price stands in for today's close (as the afternoon
+    # the afternoon review's price stands in for today's close (as the afternoon
     # screening assumes), but a pre-close capture read with tools is still never called a confirmed close.
     assert ("오늘 종가로 간주" if language == "ko" else "counts as today's close") in sell
     assert ("확정 종가라고 부르지는 마십시오" if language == "ko" else "read with tools a confirmed close") in sell

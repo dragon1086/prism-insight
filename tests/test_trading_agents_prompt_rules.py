@@ -113,7 +113,7 @@ def test_no_entry_standalone_reasons_ko():
     agent = create_trading_scenario_agent(language="ko")
     assert "**단독 사유 (한 가지만 충족해도 미진입):**" in agent.instruction
     # 4 standalone reasons + 1 compound; key phrases must be present
-    # 2026-11-11 prompt diet (audit M1, user decision): the "-10% support" reason is gone — the stop rule
+    # 2026-11-11 prompt diet (audit M1): the "-10% support" reason is gone — the stop rule
     # (tighter of matrix max stop / support) always yields a usable stop, so its premise was false.
     assert "손절 지지선이 -10% 이하" not in agent.instruction
     assert "PER ≥ 업종 평균 2.5배" in agent.instruction
@@ -227,7 +227,7 @@ def test_portfolio_analysis_guide_present_ko():
     agent = create_trading_scenario_agent(language="ko")
     assert "## 포트폴리오 분석 가이드" not in agent.instruction
     assert "## 포트폴리오 제약" in agent.instruction
-    assert "보유 종목 7개 이상" not in agent.instruction  # M7 (user decision): no LLM-only 7-holdings rule
+    assert "보유 종목 7개 이상" not in agent.instruction  # M7: no LLM-only 7-holdings rule
 
 
 def test_portfolio_analysis_guide_present_en():

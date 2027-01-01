@@ -535,4 +535,3 @@ ALTER TABLE persistent_insights DROP COLUMN confidence_score;   -- SQLite 3.35+
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — 시스템이 어떻게 돌아가는지
 - [USAGE.md](USAGE.md) — 사용자 인터페이스 전체
-- 설계 의사결정 원본: `docs/superpowers/specs/2026-04-21-persistent-insight-agent-design.md`

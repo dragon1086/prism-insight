@@ -77,10 +77,6 @@ python telegram_ai_bot.py
 | **[USAGE.md](USAGE.md)** | 텔레그램에서 `/insight`를 쓰거나 API를 호출하려는 사용자 |
 | **[DEPLOYMENT.md](DEPLOYMENT.md)** | 자체 인스턴스를 운영하려는 관리자 — 단일/양서버, env, 보안, 트러블슈팅 |
 
-부가 자료:
-- 설계 문서: `docs/superpowers/specs/2026-04-21-persistent-insight-agent-design.md`
-- 구현 계획: `docs/superpowers/plans/2026-04-21-persistent-insight-agent.md`
-
 ---
 
 ## 🛠 핵심 컴포넌트 (소스 트리)

@@ -1,7 +1,6 @@
 """Parse a Kakao utterance into a command, with no Kakao types involved.
 
-Two things about the platform shape this parser (see
-`docs/superpowers/specs/2026-07-27-kakao-live-contract-findings.md`):
+Two things about the platform shape this parser:
 
 Tapping a ListCard item sends the item's *title* as the utterance, so the text
 a user reads is also the text we parse. Card titles therefore read naturally

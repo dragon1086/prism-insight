@@ -21,7 +21,6 @@ the live decisions.
   Days without a live decision (before enrolment, missed runs) are evaluated on the close
   (BACKFILL, no LLM).
 
-Design and evidence: docs/REENTRY_V3_LIVE_ko.md.
 """
 from __future__ import annotations
 

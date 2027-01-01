@@ -1,4 +1,4 @@
-"""Base pocket pivot detector (H-1022-basepp, definition v1.1 + 2026-10-22 market constants).
+"""Base pocket pivot detector (definition v1.1).
 
 Pure functions: no I/O, no clock, no provider calls. The caller passes completed daily bars
 (Open/High/Low/Close/Volume, ascending dates); the last row is the evaluated session ``d``.
@@ -56,9 +56,7 @@ class PocketPivotParams:
     optimized: bool
 
 
-# US: plateau choice of the 81-combo training grid (select_us.json: PP0 40, PP5 3.0, depth and
-# dry-up axes "none"). KR uses the same values because no KR combo survived: all 81 had a
-# non-positive non-bull expectancy in the 2019-07..2023-12 training window (REPORT_ko.md).
+# KR uses the US values; they are not optimized for KR.
 MARKET_PARAMS: Mapping[str, PocketPivotParams] = {
     "US": PocketPivotParams(base_min=40, pp5_max=3.0, optimized=True),
     "KR": PocketPivotParams(base_min=40, pp5_max=3.0, optimized=False),
