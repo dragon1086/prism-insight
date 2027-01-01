@@ -69,6 +69,41 @@ def baseline_matches(proof):
     return observed == replayed
 
 
+def candidate_matches(baseline, proof):
+    """Require complete candidate inputs and decisions against independent records.
+
+    The caller has validated baseline parity. Decision digests include the
+    request, slot and host disposition. Source authenticity still needs review.
+    """
+    if not isinstance(proof, dict):
+        return False
+    records, replay = proof.get("records"), proof.get("replayed")
+    original = baseline["observed"]
+    if (records is replay or not isinstance(records, list) or not isinstance(replay, list)
+            or len(records) != len(original) or len(replay) != len(original)):
+        return False
+    prior = {row["decision"] for row in original}
+    seen = set()
+    for base, record, row in zip(original, records, replay):
+        if not isinstance(record, dict) or not isinstance(row, dict) or record is row:
+            return False
+        inputs, decision = row.get("inputs"), row.get("decision")
+        if (type(row.get("slot")) is not int or type(record.get("slot")) is not int
+                or row["slot"] != base["slot"] or record["slot"] != base["slot"]
+                or not _fingerprint(inputs) or not _fingerprint(decision)
+                or record.get("inputs") != inputs or record.get("decision") != decision
+                or decision in seen):
+            return False
+        seen.add(decision)
+        source = record.get("source")
+        if source == "baseline":
+            if inputs != base["inputs"] or decision != base["decision"]:
+                return False
+        elif source not in ("fresh", "host") or decision in prior:
+            return False
+    return True
+
+
 def evaluate(evidence):
     from analysis.scenario_twin import matches_baseline
     missing = [name for name in CHECKS if evidence.get(name) is not True]
@@ -76,6 +111,8 @@ def evaluate(evidence):
         missing.append("baseline_contract")
     if not baseline_matches(evidence.get("baseline_trade_parity")):
         missing.append("baseline_trade_parity")
+    elif not candidate_matches(evidence["baseline_trade_parity"], evidence.get("candidate_decisions")):
+        missing.append("candidate_decisions")
     # The floor belongs to the registered research environment, not the
     # candidate's own result packet. Missing configuration cannot promote.
     try:

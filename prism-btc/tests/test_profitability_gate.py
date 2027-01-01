@@ -28,7 +28,11 @@ def evidence():
     from tests.test_scenario_operational_twin import deployment, observed_settings
     bundle = dict(start_ms=1800000000000, end_ms=1800000300000, data_hash="f"*64)
     contract = contract_for(bundle, "OHLC", 1., 10000., deployment=deployment(observed_settings()))
-    return {**dict.fromkeys(CHECKS, True), "baseline_contract": contract, "baseline_trade_parity": baseline(), "oos_closed_trades": 100,
+    parity = baseline()
+    replay = [{k: r[k] for k in ("slot", "inputs", "decision")} for r in parity["observed"]]
+    candidate = dict(replayed=replay, records=[dict(r, source="baseline") for r in replay])
+    return {**dict.fromkeys(CHECKS, True), "baseline_contract": contract, "baseline_trade_parity": parity,
+            "candidate_decisions": candidate, "oos_closed_trades": 100,
             "oos_net_return": .08, "oos_net_payoff": 3.,
             "forward_confirmed_trades": 30, "oos_net_return_delta": .05,
             "paired_return_delta_ci95_lower": .01, "baseline_mtm_mdd": .2,
@@ -139,3 +143,44 @@ def test_synthetic_sparse_or_stale_baseline_is_insufficient(damage):
     result = evaluate(packet)
     assert result["status"] == "INSUFFICIENT"
     assert "baseline_contract" in result["reasons"]
+
+
+def test_baseline_only_cannot_certify_candidate_decisions():
+    packet = evidence()
+    packet.pop("candidate_decisions", None)
+    assert evaluate(packet)["status"] == "INSUFFICIENT"
+
+
+@pytest.mark.parametrize("source", ["fresh", "host"])
+def test_candidate_branch_needs_its_own_matching_record(source):
+    from backtest.scenario_tape import digest
+    packet = evidence()
+    proof = packet["candidate_decisions"]
+    change = dict(inputs=digest("changed account"), decision=digest("new decision"))
+    proof["replayed"][1].update(change)
+    assert evaluate(packet)["status"] == "INSUFFICIENT"
+    proof["records"][1].update(change, source=source)
+    assert evaluate(packet)["status"] == "REVIEW_READY"
+
+
+@pytest.mark.parametrize("fault", ["gap", "source", "stale", "copied", "alias", "duplicate", "order"])
+def test_invalid_candidate_coverage(fault):
+    from backtest.scenario_tape import digest
+    packet = evidence()
+    proof = packet["candidate_decisions"]
+    records, replay = proof["records"], proof["replayed"]
+    if fault == "gap":
+        records.pop()
+    elif fault == "source":
+        records[0].update(source="price_only")
+    elif fault in ("stale", "copied"):
+        replay[1]["inputs"] = records[1]["inputs"] = digest("different balance")
+        if fault == "copied":
+            records[1]["source"] = "fresh"
+    elif fault == "alias":
+        proof["replayed"] = records
+    elif fault == "duplicate":
+        records[1]["decision"] = replay[1]["decision"] = records[0]["decision"]
+    else:
+        records.reverse()
+    assert evaluate(packet)["status"] == "INSUFFICIENT"
