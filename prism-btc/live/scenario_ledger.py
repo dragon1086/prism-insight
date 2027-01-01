@@ -67,10 +67,12 @@ def summarize(kind, body):
     if kind == "child_lookup_gap":
         return lookup_summary(body.get("child_kind"), body.get("lookup_issue"))
     if kind == "decision_input":
+        from engine.scenario_entry_regime import entry_profile
         context = body.get("context") or {}
         snapshot = body.get("snapshot") or {}
         status = context.get("accounting_status")
-        return {"day": context.get("day"),
+        return {**entry_profile(snapshot, context),
+                "day": context.get("day"),
                 "ledger_status": status if isinstance(status, str) and status in {
                     "available", "pending", "unknown", "unavailable", "confirmed"} else None,
                 "daily_net_pnl": context.get("daily_net_pnl"),

@@ -1,9 +1,12 @@
+from copy import deepcopy
 import json
 import sqlite3
 
 import pytest
 
 from live import scenario_ledger as ledger
+from engine.scenario_entry_regime import entry_profile
+from engine.scenario_snapshot import TIMEFRAME_MS
 from live import scenario_provenance as audit
 
 RAW_ORDER_ID = "9beaf4a1-3aef-4965-9c20-935543830f8a"
@@ -103,3 +106,72 @@ def test_child_lookup_gap_filters_untrusted_values(value):
     assert ledger.summarize("child_lookup_gap", {
         "child_kind": value, "lookup_issue": value, "orderId": RAW_ORDER_ID,
     }) == {"child_kind": "other", "lookup_issue": "other"}
+
+
+FLAT = dict(positions=[], pending_entries=[], scenario_id=None)
+
+
+def regime_snapshot(direction=1, phase="BREAKOUT"):
+    at = 1_800_000_000_000
+    result = dict(valid=True, as_of_ms=at, timeframes={})
+    for name in ("1h", "30m"):
+        width = TIMEFRAME_MS[name]
+        points = []
+        for i, price in enumerate((100, dict(BREAKOUT=103, TREND=101, WEAKENING=98, RANGE=100)[phase])):
+            end = at + (i - 1) * width
+            close = 100 + direction * (price - 100)
+            points.append(dict(open_time_ms=end-width, close_time_ms=end, is_confirmed=True,
+                               low=close-1, high=close+1, open=close, close=close,
+                               ma10=100+direction if phase == "RANGE" else 100-direction,
+                               ma35=100-2*direction))
+        result["timeframes"][name] = dict(status="ok", ma_path=dict(
+            status="available", version=1, duration_ms=width, as_of_ms=at, confirmed_points=points))
+    return result
+
+
+@pytest.mark.parametrize("direction", [-1, 1])
+@pytest.mark.parametrize("phase", ["BREAKOUT", "TREND", "WEAKENING", "RANGE"])
+def test_mirrored_confirmed_regimes(direction, phase):
+    s = regime_snapshot(direction, phase)
+    original = deepcopy(s)
+    expected = dict(entry_phase=phase, entry_direction=(
+        "NONE" if phase == "RANGE" else "UP" if direction > 0 else "DOWN"))
+    assert entry_profile(s, FLAT) == expected
+    assert s == original
+    s["timeframes"]["30m"]["ma_path"]["forming_point"] = dict(close=0)
+    s["timeframes"]["15m"] = {"status": "invalid"}
+    assert entry_profile(s, FLAT) == expected
+
+
+@pytest.mark.parametrize("change", [{"close_time_ms": 1}, {"open_time_ms": 0}, {"close": float("nan")},
+                                    {"is_confirmed": False}, {"observation_kind": "synthetic_boundary"},
+                                    {"high": 99}, {"ma10": None}])
+def test_gaps_and_invalid_bars_are_not_range(change):
+    s = regime_snapshot()
+    s["timeframes"]["1h"]["ma_path"]["confirmed_points"][-1].update(change)
+    assert entry_profile(s, FLAT)["entry_phase"] == "UNKNOWN"
+
+
+def test_conflicting_timeframes_and_inconsistent_clock():
+    s = regime_snapshot()
+    bar = s["timeframes"]["30m"]["ma_path"]["confirmed_points"][-1]
+    bar.update(ma10=110, ma35=120)
+    assert entry_profile(s, FLAT)["entry_phase"] == "MIXED"
+    bar.update(close=102)
+    assert entry_profile(s, FLAT)["entry_phase"] == "UNKNOWN"
+
+
+def test_clickstack_and_replay_agree_without_counting_holdings():
+    from analysis.scenario_replay import entry_phase_counts
+    from live.scenario_review_storage import snapshot_storage
+
+    s = regime_snapshot()
+    live = ledger.summarize("decision_input", dict(context=FLAT, snapshot=s))
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE llm_scenario_decisions(snapshot, context, proposal)")
+    for context in (FLAT, dict(FLAT, positions=[{}]), dict(FLAT, pending_entries=[{}])):
+        db.execute("INSERT INTO llm_scenario_decisions VALUES(?,?,?)",
+                   (snapshot_storage(json.dumps(s)), json.dumps(context), '{"action":"WAIT"}'))
+    assert entry_phase_counts(db) == [dict(phase=live["entry_phase"], direction=live["entry_direction"],
+                                           proposal="WAIT", count=1)]
+    db.close()

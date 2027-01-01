@@ -208,6 +208,15 @@ def test_database_review_is_read_only_and_bounded(tmp_path):
     assert not later["missing"] and len(later["steps"]) == 2
     assert early["steps"] == later["steps"][:1]
     assert path.read_bytes() == original
+    with sqlite3.connect(path) as edit:
+        edit.execute("UPDATE llm_scenario_decisions SET proposal=NULL, outcome=NULL WHERE slot>=?", (SLOT,))
+    edit.close()
+    without_model = path.read_bytes()
+    offline = review(path, SLOT - 10, SLOT + 6, slippage_bps=5, mechanical=True)
+    assert offline["steps"] == later["steps"]
+    assert offline["orders_submitted"] == 0 and not offline["execution_authorized"]
+    assert not review(path, SLOT - 10, SLOT + 6, slippage_bps=5)["steps"]
+    assert path.read_bytes() == without_model
 
 
 def trial(d=1):
@@ -555,3 +564,18 @@ def test_native_wait_only_after_validation_and_durable_on_restart(tmp_path):
         state = json.loads(reopened.execute("SELECT body FROM llm_scenario_state").fetchone()[0])
         assert state["residual_protection_attempt"]["status"] == "CONFIRMED"
         assert state["active"]["hard_stop"] == 94.9
+
+
+@pytest.mark.parametrize("side", [-1, 1])
+def test_mechanical_residual_level_and_execution_permission_are_separate(side):
+    from live.scenario_residual_protection import evaluate_residual
+
+    snap, ctx, p, check, now, fills = sample(side)
+    expected = evaluate_wait(snap, ctx, p, check, now, fills, slippage_bps=5)
+    assert expected is not None
+    assert evaluate_residual(snap, ctx, check, now, fills, slippage_bps=5) == expected
+    with pytest.raises(ValueError, match="not_wait"):
+        evaluate_wait(snap, ctx, dict(p, action="EXIT"), check, now, fills, slippage_bps=5)
+    check["breaker"]["blocked"] = True
+    with pytest.raises(ValueError, match="blocked"):
+        evaluate_residual(snap, ctx, check, now, fills, slippage_bps=5)

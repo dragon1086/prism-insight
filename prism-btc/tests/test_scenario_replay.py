@@ -53,6 +53,8 @@ def test_full_runtime_record_and_frozen_replay_same_hash(tmp_path):
     assert blocked==[]
     assert first['model_decisions']==2 and first['economic']['net_change']==0
     assert first['result_hash']==replay['result_hash']
+    assert first['entry_phase_counts'] == replay['entry_phase_counts']
+    assert sum(row['count'] for row in first['entry_phase_counts']) == 2
     assert first['mode']=='SYNTHETIC_FIXTURE'
     assert replay['execution_metadata']['actual_model_calls']==0
     assert first['economic']['halted_field_basis']=='HISTORICAL_BREAKER_LATCH_NOT_EFFECTIVE_ENTRY_PERMISSION'
