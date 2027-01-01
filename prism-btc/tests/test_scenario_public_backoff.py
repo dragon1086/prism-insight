@@ -172,11 +172,11 @@ def test_persistent_limit_aborts_collection_before_other_timeframes_or_model(tra
     import live.scenario_preview as preview_module
     calls, sleeps, replies = transport
     model_calls = []
-    replies.extend([response(10006)] * 3)
+    replies.extend([response(10006)] * 4)
     monkeypatch.setattr(preview_module, "propose", lambda *_a, **_kw: model_calls.append(True))
     with pytest.raises(ValueError, match="^public_rate_limited$"):
         collect_snapshot(clock=lambda: 1800000100.)
-    assert len(calls) == 3 and sleeps == [1, 2] and not model_calls
+    assert len(calls) == 4 and sleeps == [1, 2, 4] and not model_calls
 
 
 def test_snapshot_paces_reads_and_stops_at_boundary(monkeypatch):
@@ -209,3 +209,64 @@ def test_snapshot_never_retries_after_exhausting_collection_time(monkeypatch):
     with pytest.raises(ValueError, match="collection_too_slow"):
         collect_snapshot(clock=lambda: now[0])
     assert len(calls) == 1
+
+
+def test_rate_limited_frame_can_recover_without_restarting_snapshot(transport, monkeypatch):
+    from live import scenario_preview
+    from live.scenario_analysis_frames import ANALYSIS_FRAMES
+    from engine.config import TF_INTERVAL_MAP
+    from engine.scenario_snapshot import TIMEFRAME_MS, candle_start
+
+    calls, sleeps, replies = transport
+    monkeypatch.setattr(scenario_preview, "time", SimpleNamespace(sleep=lambda _: None))
+    now = 1800000100
+    for tf in ANALYSIS_FRAMES:
+        if tf == ANALYSIS_FRAMES[-1]:
+            replies.extend([response(10006)] * 3)
+        width = TIMEFRAME_MS[tf]
+        opened = candle_start(now * 1000, width)
+        replies.append(response(rows=[[str(opened-i*width), "100", "101", "99", "100", "10", "1000"]
+                                      for i in range(193 if tf == "30m" else 100)]))
+    assert collect_snapshot(clock=lambda: now)["valid"]
+    frames = [TF_INTERVAL_MAP[tf] for tf in ANALYSIS_FRAMES]
+    assert [c[1]["params"]["interval"] for c in calls] == frames + [frames[-1]] * 3
+    assert sleeps == [1, 2, 4]
+
+
+def test_extra_retry_is_shared_and_never_overdraws_snapshot(transport):
+    calls, sleeps, replies = transport
+    budget = public.SnapshotBackoff(5, 3)
+
+    def fetch(tf):
+        return public._get_klines(tf, retries=3, retry_rate_limit_only=True,
+                                  time_left=lambda: 60, snapshot_backoff=budget)
+
+    replies.extend([response(10006)] * 3 + [response()] + [response(10006)] * 3)
+    assert fetch("60") == [["ok"]]
+    with pytest.raises(ValueError, match="public_rate_limited"):
+        fetch("30")
+    assert len(calls) == 7 and sleeps == [1, 2, 4, 1, 2]
+
+
+def test_late_rate_limit_does_not_expand_total_wait(transport):
+    calls, sleeps, replies = transport
+    budget = public.SnapshotBackoff(5, 3)
+    for tf in ("60", "30", "240", "D"):
+        replies.extend([response(10006), response(10006), response()])
+        public._get_klines(tf, retries=3, retry_rate_limit_only=True,
+                           time_left=lambda: 60, snapshot_backoff=budget)
+    replies.extend([response(10006)] * 3)
+    with pytest.raises(ValueError, match="public_rate_limited"):
+        public._get_klines("W", retries=3, retry_rate_limit_only=True,
+                           time_left=lambda: 60, snapshot_backoff=budget)
+    assert len(calls) == 15 and sum(sleeps) == 15
+
+
+@pytest.mark.parametrize("remaining,reset", [(4, None), (60, "1800000004001")])
+def test_no_extra_retry_when_deadline_or_reset_prevents_it(transport, remaining, reset):
+    calls, sleeps, replies = transport
+    replies.extend([response(10006), response(10006), response(10006, reset=reset)])
+    with pytest.raises(ValueError, match="public_rate_limited"):
+        public._get_klines("60", retries=3, retry_rate_limit_only=True,
+                           time_left=lambda: remaining, snapshot_backoff=public.SnapshotBackoff(5, 3))
+    assert len(calls) == 3 and sleeps == [1, 2]

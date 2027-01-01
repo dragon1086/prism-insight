@@ -121,14 +121,18 @@ def collect_snapshot(*, fetch=None, clock=time.time):
         return min(60 - (now - started), boundary - now)
 
     if fetch is None:
-        from collector.bybit_public import _get_klines
+        from collector.bybit_public import SnapshotBackoff, _get_klines
         from engine.config import BYBIT_SLEEP_BETWEEN_REQUESTS, TF_INTERVAL_MAP
+
+        attempts = 3
+        backoff = SnapshotBackoff(len(ANALYSIS_FRAMES), attempts)
 
         def fetch(tf):
             if tf != ANALYSIS_FRAMES[0]:
                 time.sleep(BYBIT_SLEEP_BETWEEN_REQUESTS)
             return _get_klines(TF_INTERVAL_MAP[tf], limit=193 if tf=="30m" else 100,
-                               retries=3, retry_rate_limit_only=True, time_left=time_left)
+                               retries=attempts, retry_rate_limit_only=True, time_left=time_left,
+                               snapshot_backoff=backoff)
     frames = {}
     received = {}
     for tf in ANALYSIS_FRAMES:
