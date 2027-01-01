@@ -1,11 +1,14 @@
 """Model-free broker reconciliation for the demo runner and isolated replay."""
 from live.entry_reservations import LockBusy
-from live.shared_entry_coordinator import mutation_lock
+from live.scenario_runtime import bounded_mutation_lock
 
 
 def reconcile_protection(conn, broker, *, queue_notices=False):
     """Reconcile under the trading lock, retaining notices only for the demo runner."""
-    with mutation_lock(conn):
+    budget = getattr(broker, "protection_admission", None)
+    if budget is not None:
+        broker.protection_admission = None  # Only the first cycle shares the constructor wait.
+    with bounded_mutation_lock(conn, budget if budget is not None else {}):
         evidence = broker.reconcile()
         if queue_notices:
             _retain_notices(conn, evidence)

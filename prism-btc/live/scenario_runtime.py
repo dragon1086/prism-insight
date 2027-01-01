@@ -61,9 +61,9 @@ def _fresh_safety_field(code):
 
 
 @contextmanager
-def _snapshot_mutation_lock(conn, diagnostics):
-    """Wait only for OS-lock acquisition, never retry input persistence work."""
-    started = None
+def bounded_mutation_lock(conn, diagnostics):
+    """Retry only OS-lock acquisition. A shared budget spans one protection tick."""
+    started = diagnostics.get("lock_wait_started")
     with ExitStack() as stack:
         while True:
             if started is not None:
@@ -79,6 +79,7 @@ def _snapshot_mutation_lock(conn, diagnostics):
                     raise
                 if started is None:
                     started = time.monotonic()
+                    diagnostics["lock_wait_started"] = started
                 diagnostics["contended"] = True
                 remaining = 20-(time.monotonic()-started)
                 if remaining <= 0:
@@ -913,7 +914,7 @@ class ScenarioRuntime:
                     logging.getLogger(__name__).warning("pre_target_protection_mark_unavailable")
             input_id = str(uuid.uuid4())
             stage = "snapshot_persist"
-            with _snapshot_mutation_lock(self.conn, snapshot_lock):
+            with bounded_mutation_lock(self.conn, snapshot_lock):
                 current = self.state()
                 now = self.clock()
                 account_at = ctx.get("account_captured_at")
