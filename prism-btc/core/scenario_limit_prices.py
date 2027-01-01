@@ -6,6 +6,7 @@ import math
 from core.llm_scenario import ScenarioValidationError, validate_scenario
 
 POLICY_VERSION = "round-limit-v1"
+QUOTE_MAX_AGE_SECONDS = 10
 
 
 def _decimal(value):
@@ -114,7 +115,7 @@ def _validate_execution_prices(payload, context, *, quote_reference_now=None):
         quotes = context["limit_price_quotes"]
         bid, ask = _decimal(quotes["bid"]), _decimal(quotes["ask"])
         age = _decimal(context["now"] if quote_reference_now is None else quote_reference_now) - _decimal(quotes["captured_at"])
-        if tick <= 0 or not 0 < bid < ask or not 0 <= age <= 10:
+        if tick <= 0 or not 0 < bid < ask or not 0 <= age <= QUOTE_MAX_AGE_SECONDS:
             prerequisites = "invalid_or_stale_quote_or_tick"
         elif not all(math.isfinite(float(v)) for v in (tick, bid, ask)):
             prerequisites = "invalid_or_stale_quote_or_tick"

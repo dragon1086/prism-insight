@@ -1174,3 +1174,52 @@ def test_closed_backlog_requires_its_own_recorded_totals(setup, monkeypatch, bad
     broker.evidence["notices"] = [closed]
     run_protection_cycle(runtime.conn, broker)
     assert notices == [closed]
+
+
+@pytest.mark.parametrize('change', ['fresh', 'live', 'expired', 'fenced', 'blocked', 'version', 'slot', 'position', 'pending'])
+def test_flat_review_uses_one_consistent_quote_after_slow_snapshot(setup, change):
+    runtime, broker, now, _ = setup
+    start = now[0]
+    broker.ctx.update(prepared_entry_plans_version=1, accounting_status='confirmed',
+                      account_captured_at=start, limit_price_quotes=dict(captured_at=start, bid=99, ask=101))
+    calls, inputs = [], []
+
+    def context():
+        calls.append(now[0])
+        result = dict(broker.ctx)
+        if len(calls) == 2:
+            result.update(mark_price=104, account_captured_at=now[0],
+                          limit_price_quotes=dict(captured_at=now[0], bid=103, ask=105))
+            result.update({
+                'fenced': dict(legacy_fenced=True), 'blocked': dict(new_risk_blocked=True),
+                'version': dict(account_version='other'), 'position': dict(positions=[dict(price=100, quantity=1)]),
+                'pending': dict(pending_entries=[dict(id='new')]),
+            }.get(change, {}))
+            now[0] += {'expired': 11, 'slot': 300}.get(change, 0)
+        return result
+
+    def snapshot():
+        now[0] += 10 if change == 'live' else 11
+        return dict(valid=True, as_of_ms=now[0]*1000)
+
+    def review(snap, ctx, **kwargs):
+        inputs.append(ctx)
+        raise RuntimeError('end_at_review_boundary')
+
+    runtime.calculated_review_enabled = True
+    runtime.calculated_review_propose = review
+    broker.context = context
+    runtime.snapshot = snapshot
+    result = runtime.tick()
+    assert not broker.executed
+    assert len(calls) == (1 if change == 'live' else 2)
+    if change in ('live', 'fresh'):
+        ctx, = inputs
+        assert ctx['mark_price'] == (100 if change == 'live' else 104)
+        assert ctx['limit_price_quotes']['bid'] == (99 if change == 'live' else 103)
+        assert ctx['account_captured_at'] == ctx['limit_price_quotes']['captured_at']
+        assert ctx['input_captured_at'] == start + (10 if change == 'live' else 11)
+        saved = runtime.conn.execute("SELECT context FROM llm_scenario_decisions").fetchone()[0]
+        assert json.loads(saved) == ctx
+    else:
+        assert not inputs and result['status'] == 'stale_proposal'
