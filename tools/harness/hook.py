@@ -6,24 +6,25 @@ folder also has ``tools/harness/hook.py``, it receives the same arguments and st
 does nothing. It never blocks a session and is not used by the application.
 """
 import os
-import subprocess
+import runpy
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def main(argv):
+def main():
     script = (ROOT / "CLAUDE.local.md").resolve().parent / "tools/harness/hook.py"
     if script == Path(__file__).resolve() or not script.is_file():
         return 0
+    os.environ["PRISM_HARNESS_ROOT"] = str(ROOT)
     try:
-        subprocess.run([sys.executable, str(script), *argv[1:]], timeout=8, check=False,
-                       env={**os.environ, "PRISM_HARNESS_ROOT": str(ROOT)})
-    except (OSError, subprocess.SubprocessError) as exc:
-        print(f"local hook skipped: {exc!r}", file=sys.stderr)
+        runpy.run_path(str(script), run_name="__main__")  # reads the same argv and stdin
+    except (Exception, SystemExit) as exc:
+        if not isinstance(exc, SystemExit):
+            print(f"local hook skipped: {exc!r}", file=sys.stderr)
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main())
