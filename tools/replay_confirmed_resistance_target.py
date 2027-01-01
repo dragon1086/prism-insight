@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline replay for docs/entry-quality-experiments/confirmed-resistance-target-v1.md.
+"""Offline replay for confirmed-resistance-target-v1.
 
 Research only: never imported by the trading path, never places orders.
 

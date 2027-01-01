@@ -1,4 +1,4 @@
-"""K8b US regime label (SHADOW only, H-1110-us-regime-v3).
+"""K8b US regime label (SHADOW only).
 
 Synthetic series cover every stage branch and the missing-data paths; the
 research-label match runs only where the local research data exists.

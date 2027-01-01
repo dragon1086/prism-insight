@@ -524,7 +524,7 @@ def _effective_buy_score(
 
     effective_score = buy_score + macro_adjustment, as the BUY instruction defines it and as KR
     computes it (stock_tracking_enhanced_agent._kr_effective_score). The journal adjustment is
-    reference-only (user decision 2026-10-19): returned for observability, never added.
+    reference-only: returned for observability, never added.
     """
     buy_score = _safe_number((scenario or {}).get("buy_score"))
     macro_adjustment = _safe_number((scenario or {}).get("macro_adjustment"))

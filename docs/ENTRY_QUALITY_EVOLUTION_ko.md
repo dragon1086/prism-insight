@@ -17,7 +17,7 @@
 
 ## 1. 이 문서가 우선하는 결정
 
-2026-09-16 사용자 승인으로 [US 후보 감시 × 초분할 연계 SHADOW](ONEIL_WATCHLIST_MICRO_SPLIT_SHADOW_ko.md)를
+2026-09-16 사용자 승인으로 US 후보 감시 × 초분할 연계 SHADOW를
 별도 사전등록 정책으로 시작한다. 기존 JSONL·shipper를 재사용하며, 기술적 READY와 실제
 기존 BUY 적격 0→10% 투영의 정확한 교집합만 기록한다. 기존 CAPTURE/초분할 표본을
 덮어쓰거나 최종 BUY·SELL·주문을 바꾸지 않는다. 현재 BUY의 즉시 진입/미진입 계약도

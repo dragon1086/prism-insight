@@ -528,7 +528,7 @@ _ABOVE_SLOT_MAX = 1.5  # an above_slot ADD may lift a row over one slot, never o
 
 
 def _follow_adds_enabled() -> bool:
-    """Kill switch SUBSCRIBER_FOLLOW_ADDS (default on, user decision 2026-10-05)."""
+    """Kill switch SUBSCRIBER_FOLLOW_ADDS (default on)."""
     return os.getenv("SUBSCRIBER_FOLLOW_ADDS", "true").strip().lower() not in ("0", "false", "no", "off")
 
 

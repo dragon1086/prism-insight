@@ -1,4 +1,4 @@
-"""52-week new-high re-entry rule NH52 (KR stop exits, user decision 2026-12-07; REENTRY_V3_NH52_LIVE_MARKETS)."""
+"""52-week new-high re-entry rule NH52 (KR stop exits; REENTRY_V3_NH52_LIVE_MARKETS)."""
 import json
 import sqlite3
 

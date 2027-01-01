@@ -489,9 +489,6 @@ def combine_us_pulse(spx_state: str, nasdaq_state: Optional[str]) -> str:
     CORRECTION only when the S&P 500 and the NASDAQ Composite are both in
     CORRECTION; exactly one in CORRECTION reads as UNDER_PRESSURE; otherwise
     the weaker of the two. A missing NASDAQ state keeps the S&P 500 state.
-    Pre-registered replay 2019-07..2026-06 (issue #822 follow-up): released
-    171 of 419 S&P-only CORRECTION days, whose picks averaged +3.03% vs -0.53%
-    on the days both indexes stayed in CORRECTION, in both halves.
     """
     if nasdaq_state is None:
         return spx_state

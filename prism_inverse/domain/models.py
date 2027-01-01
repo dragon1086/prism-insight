@@ -9,7 +9,7 @@ from typing import Optional
 # Actions a decision can carry.
 ENTER, HOLD, EXIT, SKIP = "ENTER", "HOLD", "EXIT", "SKIP"
 
-# Lanes are judged separately (user decision 2026-11-09): index/sector vs single stock.
+# Lanes are judged separately: index/sector vs single stock.
 LANE_INDEX, LANE_STOCK = "index", "stock"
 
 

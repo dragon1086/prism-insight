@@ -1,22 +1,21 @@
 """Is the previous completed session a bull label that is narrow (KR) or already extended (US)?
 
-Pure functions for two regular-first-buy pauses (user-approved LIVE 2026-12-06):
+Pure functions for two regular-first-buy pauses:
 - KR narrow bull: bull label and market breadth (prism_core.market_breadth) below the limit;
-- US extended bull: bull label and the S&P 500 far above its 200-session average (since 2026-12-12; before that,
-  and with BUY_GATE_EXTENDED_BULL_MEASURE=return120, its price return over the last 120 sessions above the limit).
+- US extended bull: bull label and the S&P 500 far above its 200-session average (or, with
+  BUY_GATE_EXTENDED_BULL_MEASURE=return120, its price return over the last 120 sessions above the limit).
 The label is the production regime of that session, from the same builders as
 prism_core.sideways_from_bull. ``None`` means unknown: the buy gate records it and does not block.
 
-Also the index state of the US long-bear first buy (user-approved LIVE 2026-12-07; the research record is
-kept privately): the S&P 500 price index closed below its 200-session average and that average is lower
+Also the index state of the US long-bear first buy: the S&P 500 price index closed below its 200-session average and that average is lower
 than 20 sessions earlier. No regime label is read. prism_core.micro_split_live.long_bear_first_size sizes
 the regular first buy at the factor; unknown never resizes. Rollback: empty LONG_BEAR_FIRST_BUY_HALF_MARKETS.
 
-And the US bear-rally first-buy pause (user-approved LIVE 2026-12-09; the research record is kept privately):
+And the US bear-rally first-buy pause:
 the previous session is a bull label while the same 200-session average is lower than 20 sessions earlier,
 i.e. a rally inside a falling long-term trend. cores.buy_gate refuses the regular first buy (BUY_GATE_BEAR_RALLY_MARKETS).
 
-And the US sustained-bear pause (user-approved LIVE 2026-12-12): the long-bear state above has held for 40
+And the US sustained-bear pause: the long-bear state above has held for 40
 sessions in a row and the index closed at a 252-session low within the last 40 sessions. cores.buy_gate refuses
 regular first buys and re-entry buys (BUY_GATE_SUSTAINED_BEAR_MARKETS); adds are not touched.
 """
@@ -27,7 +26,7 @@ from prism_core.sideways_from_bull import BULL
 NARROW_BULL_MAX_BREADTH = 0.54     # default of BUY_GATE_NARROW_BULL_MAX_BREADTH
 EXTENDED_BULL_MIN_RETURN = 0.07    # default of BUY_GATE_EXTENDED_BULL_MIN_RETURN
 EXTENDED_BULL_SESSIONS = 120
-EXTENDED_BULL_MIN_MA200_GAP = 0.088   # default of BUY_GATE_EXTENDED_BULL_MIN_MA200_GAP (user-approved 2026-12-12)
+EXTENDED_BULL_MIN_MA200_GAP = 0.088   # default of BUY_GATE_EXTENDED_BULL_MIN_MA200_GAP
 LONG_BEAR_SWITCH, LONG_BEAR_DEFAULT_MARKETS = "LONG_BEAR_FIRST_BUY_HALF_MARKETS", "US"
 LONG_BEAR_FACTOR = 0.5             # default of LONG_BEAR_FIRST_BUY_FACTOR
 LONG_BEAR_MA_SESSIONS = 200        # simple average of the S&P 500 price index closes

@@ -1,4 +1,4 @@
-"""prism_core.us_regime_k8b: the shared K8b label and the bull-age replay (H-1110)."""
+"""prism_core.us_regime_k8b: the shared K8b label and the bull-age replay."""
 import numpy as np
 
 from prism_core import us_regime_k8b as K

@@ -1,9 +1,8 @@
-"""Live lane slots (S19, user decision 2026-11-11): one account slot, split into ``slots`` parts.
+"""Live lane slots: one account slot, split into ``slots`` parts.
 
-KR: one position at a time (S19 one-slot: payoff 2.33 find / 2.22 confirm). US: the slot split in
-three, at most three sectors, only sectors with a liquid real inverse product (S19 9-sector run:
-payoff 2.27 / 3.23). Swapping a losing position for a new signal had no effect there, so there is
-no swap. A product already held (or ordered) is never bought twice; the sell at the next open does
+KR: one position at a time. US: the slot split in
+three, at most three sectors, only sectors with a liquid real inverse product.
+A losing position is never swapped for a new signal. A product already held (or ordered) is never bought twice; the sell at the next open does
 not free the slot for a buy at that same open (the research ``busy`` rule).
 """
 
@@ -29,7 +28,7 @@ KR_POOL_LANE = LaneRules(slots=2, timeout_days=21)   # shared pool: one position
 
 @dataclass(frozen=True)
 class Pool:
-    """Shared stock pool (H-1129-inverse-kr-pool, user decision 2026-11-29): an inverse product is bought with the
+    """Shared stock pool: an inverse product is bought with the
     stock account's own slots, ``per_product`` slots each, only while the account's holdings leave that much free."""
     per_product: float = 1.0
     max_slots: float = 10.0   # MAX_SLOTS of the stock trackers

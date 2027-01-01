@@ -1,7 +1,7 @@
 """Scenario-based micro-split add plans (KR/US): schema, validator and evaluator. Pure, no I/O.
 
 The BUY agent writes ``add_plan`` with the entry and the holdings review rewrites
-it for the next session (docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md). The LLM
+it for the next session. The LLM
 decides where, on which conditions and up to which allocation; this module only
 checks a closed condition vocabulary and executes it deterministically. The code
 safety rails cannot be exceeded by any scenario: one slot cap, 5%p grid, at most
@@ -10,8 +10,8 @@ safety rails cannot be exceeded by any scenario: one slot cap, 5%p grid, at most
 volume pace >= 1.5x, decided by code, never by the scenario label), the risk clip
 versus the current stop on the initial-entry basis, profitable positions only, a
 chase limit versus the trigger price, a plan valid for one session, and no add on
-a sell/stop day. There is deliberately no market-regime ban (user decision, 2026-10-02).
-The US bull add rail (prism_core/rail_add.py, 2026-12-03) is a separate add with its own bull trigger.
+a sell/stop day. There is deliberately no market-regime ban.
+The US bull add rail (prism_core/rail_add.py) is a separate add with its own bull trigger.
 """
 from __future__ import annotations
 
@@ -34,8 +34,7 @@ CONFIRMS = ("5m_close", "daily_close")
 GRID = Decimal("0.05")
 MAX_STEP = Decimal("0.25")
 MAX_CHASE_PCT = Decimal("2.0")
-# 2026-11-08 (user): AI-written limits of 0.3-1% blocked strong add days; 1.5% was positive in the
-# 2026 spring replay with no drawdown change (RESEARCH_LESSONS 11-08). Lower values are raised to it.
+# AI-written limits below this block strong add days, so lower values are raised to it.
 MIN_CHASE_PCT = Decimal("1.5")
 MIN_SCENARIOS, MAX_SCENARIOS = 2, 4
 HISTORY_LIMIT = 30
@@ -44,7 +43,7 @@ ZONE_WINDOW = 10  # completed sessions searched for the pullback touch
 DRY_UP_WINDOW = 5  # completed sessions searched for the volume dry-up
 AVERAGE_WINDOW = 20
 MIN_PACE_SAMPLES = 10
-# Acceleration rail (2026-10-04, user-approved design 2): a confirmed runner may add twice in
+# Acceleration rail: a confirmed runner may add twice in
 # one session so it can reach one slot in about three sessions instead of one small step per
 # session. Decided by code from price and volume only; every other rail still applies.
 ACCELERATION = "ACCELERATION"
@@ -424,8 +423,7 @@ def risk_clip(*, legs, target, price, initial_entry, initial_stop, current_stop,
     The effective stop is max(initial stop, the holding's current stop_loss). The review
     ratchet only raises the row stop; the runner rule may reset a higher trailing stop down to
     the entry, which max() keeps at or above the initial stop, so a runner whose stop was raised can
-    reach one slot while the total risk stays within the initial one-slot budget (user decision,
-    2026-10-04).
+    reach one slot while the total risk stays within the initial one-slot budget.
 
     Same ledger math as ``oneil_adaptive_policy.evaluate_target`` (B3 risk clip).
     """

@@ -1,4 +1,4 @@
-"""Core long-term holding rule and its record-only observer (H-1023-corehold, 2026-10-23)."""
+"""Core long-term holding rule and its record-only observer."""
 import json
 import sqlite3
 from datetime import date, timedelta

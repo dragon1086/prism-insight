@@ -1,4 +1,4 @@
-"""Bull add rail (US, user decision 2026-12-03): a deterministic add next to the AI add plans. Pure, no I/O.
+"""Bull add rail (US): a deterministic add next to the AI add plans. Pure, no I/O.
 
 Per held row (a regular first entry or a re-entry; never a pyramid row, which is itself an add),
 ``k`` counts the row's rail triggers. In the close phase of session D (that price counts as D's

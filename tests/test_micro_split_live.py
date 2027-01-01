@@ -456,7 +456,7 @@ def test_buy_prompt_block_states_the_frame_and_what_it_supersedes(live_on):
     assert "re-caught only when the re-entry rule fires" in en
     assert "cannot be recovered" not in en and "all-in/all-out" not in en and "parabolic" not in en
     assert "no-entry reason 1" not in en and "effective_score >= 5" in en
-    # 2026-11-11 prompt diet (audit M7, user decision): the LLM-only 7-holdings "buy_score >= 6" rule is gone
+    # 2026-11-11 prompt diet (audit M7): the LLM-only 7-holdings "buy_score >= 6" rule is gone
     # from the shared prompt and from this frame.
     assert "7개 이상" not in ko and "7 or more holdings" not in en
     assert live.buy_prompt_block("US", "ko") == ko  # US Korean prompt gets the same block
@@ -695,7 +695,7 @@ def test_reentry_bull_full_size_only_in_bull(live_on, monkeypatch, regime, cash,
 
 @pytest.mark.parametrize("regime", ["strong_bull", "sideways", "strong_bear", None])
 def test_ma20r_reentry_takes_the_full_size_in_every_regime(live_on, monkeypatch, regime):
-    # H-1116 LIVE (user decision 2026-11-16): the MA20 recovery re-entry keeps the full B3 initial.
+    # the MA20 recovery re-entry keeps the full B3 initial.
     monkeypatch.delenv("REENTRY_V3_BULL_FULL_SIZE", raising=False)
     monkeypatch.setenv("REENTRY_V3_FIRST_SIZE_FACTOR", "0.5")
     scenario = {"stop_loss": 9300, "reentry": {"version": "reentry_v3", "signal": "MA20R"}}
@@ -737,7 +737,7 @@ def test_regular_entry_ignores_the_bull_full_size(live_on, monkeypatch):
 @pytest.mark.parametrize("flag,market,factor", [("KR", "KR", "1"), ("KR", "US", "0.5"), ("kr,us", "US", "1"),
                                                 ("true", "US", "1"), ("false", "KR", "0.5")])
 def test_reentry_bull_full_size_market_list(monkeypatch, flag, market, factor):
-    # 2026-11-10 user decision: US bull re-entries back to the half size, KR keeps the full B3 initial.
+    # US bull re-entries back to the half size, KR keeps the full B3 initial.
     monkeypatch.setenv("REENTRY_V3_BULL_FULL_SIZE", flag)
     monkeypatch.setenv("REENTRY_V3_FIRST_SIZE_FACTOR", "0.5")
     scenario = {"reentry": {"version": "reentry_v3"}, "_deterministic_market_regime": "strong_bull"}

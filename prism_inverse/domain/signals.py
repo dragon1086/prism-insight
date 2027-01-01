@@ -1,7 +1,5 @@
-"""Inverse signals (S4 KQ_F1, S6 driver sector, S11 KQ_X10, S17/S18 crash switch), ported from the research engine.
+"""Inverse signals (S4 KQ_F1, S6 driver sector, S11 KQ_X10, S17/S18 crash switch).
 
-Source: tasks/research-20261109/inverse-s3/s4_track.py (``ind``, ``second_breaks``),
-s6_driver.py (``group_frame``, KR driver selection) and s17_wait.py (``latch``, ``events``).
 Daily series aligned to one calendar, oldest first; ``None`` is pandas' NaN (unknown), so every
 comparison with it is False.
 """
@@ -134,8 +132,7 @@ def kq_fr(a: dict, rally_atr: float = 2.0) -> list[int]:
 def kq_rally_fail(a: dict) -> list[int]:
     """S20 'RF ma20 d5' (2026-11-14, observe only): inside the crash switch, while the 20-day line is falling
     (below its value 5 sessions ago), the close rallies off the switch low to within 1 ATR of the line (touch);
-    the next close under both the previous high and the previous close fires. The low resets after a fire.
-    Research: tasks/research-20261114/inverse-improve/c3_rally_fail.py ``rally_fail`` (dry=0, slope='d5', align=0)."""
+    the next close under both the previous high and the previous close fires. The low resets after a fire."""
     c, h, at, ma, sw = a["c"], a["h"], a["atr"], a["ma20"], crash_switch(a)
     out, low, touched = [], None, False
     for i in range(len(c)):

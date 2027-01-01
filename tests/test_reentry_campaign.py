@@ -497,7 +497,7 @@ def test_pivot_control_is_recorded_without_a_market_ban():
 
 
 def test_ma20_recovery_control_records_the_first_cross_with_volume_and_skips_kr_non_bull():
-    # 2026-11-16 (H-1116-reentry-ma20r-observe): day 70 closes back over the 20-session average on volume == avg.
+    # 2026-11-16: day 70 closes back over the 20-session average on volume == avg.
     bars = yc_bars()
     us = C.replay(yc_setup(bars), bars, 69, market="US")["controls"]["MA20R"]
     assert us["status"] == "OK" and us["first_trigger"]["date"] == bars[70]["date"]
@@ -514,7 +514,7 @@ def test_ma20_recovery_control_records_the_first_cross_with_volume_and_skips_kr_
 
 
 def test_ma20r_is_the_traded_rule_only_where_the_market_flag_names_it(monkeypatch):
-    # H-1116 LIVE (user decision 2026-11-16): US trades the MA20 recovery rule (no pullback to L needed); KR keeps L97.
+    # US trades the MA20 recovery rule (no pullback to L needed); KR keeps L97.
     bars = yc_bars()
     monkeypatch.setenv("REENTRY_V3_MA20R_LIVE_MARKETS", "US")
     assert C.policy_for("KR") is C.POLICY and "MA20R" not in C.replay(yc_setup(bars), bars, 69, market="KR")["campaigns"]

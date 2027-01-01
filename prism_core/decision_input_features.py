@@ -133,8 +133,8 @@ def compute(bars, *, market, observed_at, current_price=None, scenario=None):
 
 # --- BUY prompt facts (decision_inputs_v1) -------------------------------------------------
 # Only completed-session and dated reference facts reach the prompt. The intraday volume
-# estimate and the accumulation proxy stay SHADOW-only: the 2026-09-27 volume contract
-# (docs/VOLUME_PROMPT_REVIEW_20260927_ko.md) forbids comparing intraday with full-session
+# estimate and the accumulation proxy stay SHADOW-only: the volume contract
+# forbids comparing intraday with full-session
 # volume and inferring institutional accumulation from volume alone.
 RVOL = 2.0
 CHASE_PCT = 5.0            # O'Neil buy zone: up to 5% above the pivot (20-day high as a proxy)

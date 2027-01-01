@@ -316,7 +316,7 @@ Rentabilidad realizada de una **cuenta simulada** dividida en 10 posiciones igua
 
 Las operaciones con ETF inversos para mercados débiles se gestionan aparte.
 
-Notas de versión (en coreano): [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md). Notas de diseño (en coreano): [dirección](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [prioridad de disparadores](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [primera compra pequeña](docs/micro-split/B3_LIVE_ko.md) · [escenarios de ampliación](docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md) · [mantener a los líderes](docs/RUNNER_HOLD_RULE_ko.md) · [reentrada](docs/REENTRY_V3_LIVE_ko.md) · [informe semanal](docs/WEEKLY_RUNNER_REPORT_ko.md) · [revisión a dos semanas](docs/TWO_WEEK_REVIEW_ko.md)
+Notas de versión (en coreano): [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md). Notas de diseño (en coreano): [dirección](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [prioridad de disparadores](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [mantener a los líderes](docs/RUNNER_HOLD_RULE_ko.md) · [informe semanal](docs/WEEKLY_RUNNER_REPORT_ko.md) · [revisión a dos semanas](docs/TWO_WEEK_REVIEW_ko.md)
 
 ---
 
@@ -365,10 +365,7 @@ Registro completo (en coreano): [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESS
 | [docs/TRADING_CHANGE_REVIEW_HARNESS.md](docs/TRADING_CHANGE_REVIEW_HARNESS.md) | Dirección de inversión y lista de revisión para cambios de trading (coreano) |
 | [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md) | Registro de lecciones: qué se probó, adoptó y descartó (coreano) |
 | [docs/TRIGGER_QUALITY_PRIORITY_ko.md](docs/TRIGGER_QUALITY_PRIORITY_ko.md) | Prioridad de disparadores según el historial de PRISM (coreano) |
-| [docs/micro-split/B3_LIVE_ko.md](docs/micro-split/B3_LIVE_ko.md) | Primera compra pequeña y construcción de posiciones en real (coreano) |
-| [docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md](docs/micro-split/ADD_SCENARIOS_DESIGN_ko.md) | Escenarios de ampliación con IA y ampliaciones rápidas (coreano) |
 | [docs/RUNNER_HOLD_RULE_ko.md](docs/RUNNER_HOLD_RULE_ko.md) | Regla para mantener a los líderes (coreano) |
-| [docs/REENTRY_V3_LIVE_ko.md](docs/REENTRY_V3_LIVE_ko.md) | Reglas de reentrada (coreano) |
 | [docs/WEEKLY_RUNNER_REPORT_ko.md](docs/WEEKLY_RUNNER_REPORT_ko.md) | Informe semanal de líderes (coreano) |
 | [docs/TWO_WEEK_REVIEW_ko.md](docs/TWO_WEEK_REVIEW_ko.md) | Revisión a dos semanas de los cambios de octubre (coreano) |
 

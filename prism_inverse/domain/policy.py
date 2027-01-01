@@ -1,7 +1,7 @@
 """Every number the lane uses, in one frozen object.
 
 The defaults are S1 placeholders so the skeleton runs end to end. They are NOT tuned
-and NOT the book's percentages: stage S2 (pre-registered H-1108-inverse-lane) picks
+and NOT the book's percentages: stage S2 picks
 them on the development period only. Nothing may trade on ``POLICY_VERSION`` "s1-*".
 """
 
