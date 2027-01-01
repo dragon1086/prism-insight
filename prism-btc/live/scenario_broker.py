@@ -194,7 +194,7 @@ class ScenarioDemoBroker(ScenarioExecution):
     capabilities: frozenset[str] = frozenset()
     execution_blockers = ("explicit_execution_enablement_required",)
 
-    def __init__(self, conn, *, session=None, expected_main_uid, clock=time.time, execution_enabled=False, convergence_entry_enabled=False, entry_economics_enabled=False, entry_fee_reference_enabled=False, prepared_entry_plans_enabled=False):
+    def __init__(self, conn, *, session=None, expected_main_uid, clock=time.time, execution_enabled=False, convergence_entry_enabled=False, entry_economics_enabled=False, entry_fee_reference_enabled=False, prepared_entry_plans_enabled=False, protect_only=False):
         if type(prepared_entry_plans_enabled) is not bool or (prepared_entry_plans_enabled and not entry_economics_enabled):
             raise ValueError('prepared_plans_require_entry_economics')
         self.prepared_entry_plans_enabled = prepared_entry_plans_enabled
@@ -219,7 +219,10 @@ class ScenarioDemoBroker(ScenarioExecution):
             raise BrokerNotReady("demo_endpoint_required")
         self.conn, self.session = conn, session
         self.expected_main_uid, self.clock = expected_main_uid, clock
-        with mutation_lock(conn):
+        from live.scenario_runtime import bounded_mutation_lock
+        self.protection_admission = {} if protect_only else None
+        lock = bounded_mutation_lock(conn, self.protection_admission) if protect_only else mutation_lock(conn)
+        with lock:
             conn.execute("""CREATE TABLE IF NOT EXISTS llm_scenario_broker_evidence (
                 kind TEXT NOT NULL, captured_at REAL NOT NULL, body TEXT NOT NULL)""")
             conn.execute("CREATE INDEX IF NOT EXISTS llm_scenario_broker_evidence_kind ON llm_scenario_broker_evidence(kind)")

@@ -176,7 +176,7 @@ def test_late_lock_acquisition_releases_without_running_body(monkeypatch,lock_cl
     monkeypatch.setattr(module,'mutation_lock',delayed)
     diagnostics={}
     with pytest.raises(LockBusy):
-        with module._snapshot_mutation_lock(conn,diagnostics):
+        with module.bounded_mutation_lock(conn,diagnostics):
             pytest.fail('late acquisition must not run model or persistence body')
     assert released==[True] and diagnostics['lock_wait_seconds']==20
 
@@ -192,7 +192,7 @@ def test_contention_never_sleeps_inside_database_transaction(monkeypatch,lock_cl
         yield
     monkeypatch.setattr(module,'mutation_lock',busy)
     with pytest.raises(LockBusy):
-        with module._snapshot_mutation_lock(conn,{}):
+        with module.bounded_mutation_lock(conn,{}):
             pytest.fail('no body')
     assert not lock_clock[1]
     conn.rollback()
@@ -296,3 +296,86 @@ def test_other_process_can_protect_while_history_is_read(setup, monkeypatch):  #
             process.join()
         parent.close()
         child.close()
+
+
+def test_protection_gets_one_turn_after_transient_contention(setup, monkeypatch, lock_clock):
+    from live.scenario_protection_cycle import run_protection_cycle
+    r, b, _, _ = setup
+    elapsed, sleeps = lock_clock
+    original = module.mutation_lock
+    calls = []
+
+    @contextmanager
+    def lock(conn):
+        if elapsed[0] < .5:
+            raise LockBusy('competing snapshot')
+        with original(conn):
+            yield
+
+    monkeypatch.setattr(module, 'mutation_lock', lock)
+    b.reconcile = lambda: calls.append(True) or dict(protection_confirmed=True)
+    result = run_protection_cycle(r.conn, b)
+    assert result['status'] == 'protection_checked'
+    assert sum(sleeps) == .5 and calls == [True] and not b.executed
+
+
+def test_protection_never_retries_inside_reconciliation(setup, lock_clock):
+    from live.scenario_protection_cycle import run_protection_cycle
+    r, b, _, _ = setup
+    calls = []
+
+    def reconcile():
+        calls.append(True)
+        raise LockBusy('after admission')
+
+    b.reconcile = reconcile
+    assert run_protection_cycle(r.conn, b)['status'] == 'lock_busy'
+    assert calls == [True] and not lock_clock[1] and not b.executed
+
+
+def test_protect_only_broker_and_first_cycle_share_deadline(setup, monkeypatch, lock_clock):
+    from types import SimpleNamespace
+    from live.scenario_broker import ScenarioDemoBroker
+    from live.scenario_protection_cycle import run_protection_cycle
+
+    r, _, _, _ = setup
+    elapsed, sleeps = lock_clock
+    original = module.mutation_lock
+    busy_until = [19.75]
+    calls = []
+
+    @contextmanager
+    def lock(conn):
+        if elapsed[0] < busy_until[0]:
+            raise LockBusy('competing decision')
+        with original(conn):
+            yield
+
+    monkeypatch.setattr(module, 'mutation_lock', lock)
+    broker = ScenarioDemoBroker(r.conn, expected_main_uid='123', protect_only=True,
+                                session=SimpleNamespace(endpoint='https://api-demo.bybit.com'))
+    broker.reconcile = lambda: calls.append(True) or dict(protection_confirmed=True)
+    assert elapsed[0] == 19.75
+    busy_until[0] = 30
+    assert run_protection_cycle(r.conn, broker)['status'] == 'lock_busy'
+    assert sum(sleeps) == 20 and not calls
+    elapsed[0] = 60
+    assert run_protection_cycle(r.conn, broker)['status'] == 'protection_checked'
+    assert calls == [True]
+
+
+def test_protection_does_not_sleep_inside_transaction(setup, monkeypatch, lock_clock):
+    from live.scenario_protection_cycle import run_protection_cycle
+
+    r, b, _, _ = setup
+    r.conn.execute("BEGIN")
+
+    @contextmanager
+    def lock(conn):
+        raise LockBusy('contended')
+        yield
+
+    monkeypatch.setattr(module, 'mutation_lock', lock)
+    assert run_protection_cycle(r.conn, b)['status'] == 'lock_busy'
+    assert not lock_clock[1] and b.reconciles == 0
+    r.conn.rollback()
