@@ -151,7 +151,7 @@ def test_stop_raise_rules_match_the_code_in_every_prompt(prompts):
 
 def test_system_50_day_exit_is_named_and_reentry_is_not_a_reason(prompts):
     # TIER1.5_MA50 (losing position below the 50-day MA) is run by tools/trend_exit_seller.py, not the AI.
-    # Re-entry v3 only watches stop-outs, so "re-entry cost" is not a reason to hold (user decision 10/19).
+    # Re-entry v3 only watches stop-outs, so "re-entry cost" is not a reason to hold.
     for key, text in prompts.items():
         assert ("50일선×0.995" in text) or ("50-day MA × 0.995" in text), key
         # tools/trend_exit_seller.py ma50_exit_armed: bought below the line -> exempt until a close above it (10/29).
@@ -208,14 +208,14 @@ def test_kr_ai_fallback_uses_oneil_rules_not_target_or_time_sells():
 
 
 def test_no_opportunity_cost_time_sell(prompts):
-    # User decision 10/19 (audit F3-1, US #17): "poor performance after a long hold -> sell on opportunity cost"
+    # "poor performance after a long hold -> sell on opportunity cost"
     # contradicted "time is not a sell trigger"; US had already dropped it.
     for key, text in prompts.items():
         assert "기회비용 관점에서 전량 매도" not in text and "opportunity cost view" not in text, key
 
 
 def test_no_discretionary_sharp_decline_or_market_shock_sell(prompts):
-    # User decision 10/19 (audit F3-2): never the deciding reason in 62 replayed or 18 logged AI sells;
+    # These were never the deciding reason;
     # sells fire only via the stop / trailing / trend-weakness tiers.
     for key, text in prompts.items():
         assert "-5% 이상" not in text and "(-5%+)" not in text, key

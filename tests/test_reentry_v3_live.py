@@ -1059,7 +1059,7 @@ def test_a_signal_without_a_buy_target_is_skipped_not_an_order_error(tmp_path, l
     assert executor.calls == []
 
 
-# ---------------------------------------------------------------- H-1110 KR 50-day line gate
+# ---------------------------------------------------------------- KR 50-day line gate
 def test_ma50_with_price_uses_the_decision_price_as_today_close():
     bars = [{"close": 100.0}] * 49
     assert LIVE.ma50_with_price(bars, 150.0) == 101.0
@@ -1087,7 +1087,7 @@ def test_ma50_gate_off_for_us_and_by_default(monkeypatch):
     assert LIVE.below_ma50("KR", item) and not LIVE.below_ma50("US", item)
 
 
-# ---------------------------------------------------------------- H-1110 US K8b early-bull gate
+# ---------------------------------------------------------------- US K8b early-bull gate
 def test_k8b_early_bull_gate_blocks_us_in_the_first_20_bull_sessions(tmp_path, monkeypatch, live_on):
     monkeypatch.setenv("REENTRY_V3_K8B_EARLY_BULL_MARKETS", "US")
     early = dict(_item(1), k8b={"label": "strong_bull", "bull_age": 5, "asof": "2026-10-06"})
@@ -1105,7 +1105,7 @@ def test_k8b_early_bull_gate_blocks_us_in_the_first_20_bull_sessions(tmp_path, m
     assert LIVE.build_scenario(early, _record(1), "US")["reentry"]["k8b"]["bull_age"] == 5
 
 
-# ---------------------------------------------------------------- H-1126 US stop-exit source only
+# ---------------------------------------------------------------- US stop-exit source only
 def test_stop_source_only_gate_blocks_heldoff_watches_in_the_listed_market(monkeypatch, live_on):
     monkeypatch.setenv("REENTRY_V3_STOP_SOURCE_ONLY_MARKETS", "US")
     stop = dict(_item(1), source="STOP_EXIT")

@@ -316,7 +316,7 @@ PRISM-INSIGHT 是一个面向 **韩国（KOSPI/KOSDAQ）** 和 **美国（NYSE/N
 
 用于弱势市场的反向 ETF 交易单独运行。
 
-更新记录（韩文）：[v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md)。设计文档（韩文）：[投资方向](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [触发器优先级](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [领涨股持有](docs/RUNNER_HOLD_RULE_ko.md) · [每周报告](docs/WEEKLY_RUNNER_REPORT_ko.md) · [两周复盘](docs/TWO_WEEK_REVIEW_ko.md)
+更新记录（韩文）：[v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md)。
 
 ---
 
@@ -347,8 +347,6 @@ PRISM 在修改规则之前，会先用自己过去的候选股和交易重放�
 - **每个观察期最多 3 次再入场**。原来的“只能再入场一次”限制，切掉了本可盈利的再入场（韩国 7 笔中的 4 笔，美国 43 笔中的 13 笔）。
 - **按 PRISM 自身记录设定触发器优先级**，并把成交量激增触发器修正为只在股价上涨时触发。
 
-完整经验台账（韩文）：[docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md)
-
 ---
 
 ## 文档
@@ -360,12 +358,6 @@ PRISM 在修改规则之前，会先用自己过去的候选股和交易重放�
 | [docs/PIPELINE_ARCHITECTURE_ko.md](docs/PIPELINE_ARCHITECTURE_ko.md) | 筛选 → 分析 → 交易 → 反馈的设计（韩文） |
 | [docs/TRIGGER_BATCH_ALGORITHMS.md](docs/TRIGGER_BATCH_ALGORITHMS.md) | 异动发现算法 |
 | [docs/TRADING_JOURNAL.md](docs/TRADING_JOURNAL.md) | 交易记忆系统 |
-| [docs/TRADING_CHANGE_REVIEW_HARNESS.md](docs/TRADING_CHANGE_REVIEW_HARNESS.md) | 投资方向与交易规则变更审查流程（韩文） |
-| [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md) | 研究经验台账：验证、采用与放弃的记录（韩文） |
-| [docs/TRIGGER_QUALITY_PRIORITY_ko.md](docs/TRIGGER_QUALITY_PRIORITY_ko.md) | 基于 PRISM 自身记录的触发器优先级（韩文） |
-| [docs/RUNNER_HOLD_RULE_ko.md](docs/RUNNER_HOLD_RULE_ko.md) | 领涨股持有规则（韩文） |
-| [docs/WEEKLY_RUNNER_REPORT_ko.md](docs/WEEKLY_RUNNER_REPORT_ko.md) | 每周领涨股报告（韩文） |
-| [docs/TWO_WEEK_REVIEW_ko.md](docs/TWO_WEEK_REVIEW_ko.md) | 10 月调整的两周复盘（韩文） |
 
 ---
 

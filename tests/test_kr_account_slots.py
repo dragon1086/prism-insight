@@ -46,7 +46,7 @@ def test_malformed_switch_warns_and_keeps_the_default(monkeypatch, caplog, raw):
 
 
 def test_derived_values_follow_the_engine_formulas():
-    # full-ops account stage: names cap CN*16//10, new row SLN/CN, reserve (0.2*SLN, 0.8*CN), sector (3*CN//10, 4*CN//10)
+    # Account formulas: names cap CN*16//10, new row SLN/CN, reserve (0.2*SLN, 0.8*CN), sector (3*CN//10, 4*CN//10)
     assert (ON.row_cap, ON.new_row_room, ON.pyramid_reserve, ON.sector) == (32, 0.75, (3.0, 16.0), (6, 8))
     assert (DEFAULT.row_cap, DEFAULT.new_row_room, DEFAULT.pyramid_reserve, DEFAULT.sector) == (16, 1.0, (2.0, 8.0), (3, 4))
 

@@ -158,7 +158,7 @@ def fetch_exact_daily_bars(request: Callable, exchanges: dict, date: str, *,
     """Return the ``date`` (YYYYMMDD) OHLCV bar for each ``{symbol: excd}``.
 
     Only a single row dated exactly ``date`` with finite positive prices is
-    accepted (split-adjusted, ``MODP=1``). ~0.19 s per symbol on db-server
+    accepted (split-adjusted, ``MODP=1``). ~0.19 s per symbol on the batch host
     (2026-10-22: 1,038 symbols in 199 s). Symbols are requested in the given
     order, so a budget or failure stop drops only the tail. Never raises on an
     API error: the caller keeps whatever it had for the unfilled symbols.

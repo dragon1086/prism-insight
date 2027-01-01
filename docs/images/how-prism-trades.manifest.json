@@ -13,12 +13,7 @@
     "docs/RELEASE_NOTES_v2.25.0.md",
     "docs/RELEASE_NOTES_v2.26.0.md",
     "docs/RELEASE_NOTES_v2.27.0.md",
-    "docs/TRADING_CHANGE_REVIEW_HARNESS.md (North star)",
-    "docs/TRIGGER_QUALITY_PRIORITY_ko.md",
-    "cores/agents/trading_agents.py (buy_score rubric)",
-    "docs/RUNNER_HOLD_RULE_ko.md",
-    "docs/WEEKLY_RUNNER_REPORT_ko.md",
-    "docs/TWO_WEEK_REVIEW_ko.md"
+    "cores/agents/trading_agents.py (buy_score rubric)"
   ],
   "caveat": "Rules as of December 2026. Not investment advice."
 }

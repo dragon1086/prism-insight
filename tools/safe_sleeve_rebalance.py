@@ -3,7 +3,6 @@
 
 Buys only for accounts named in SAFE_SLEEVE_LIVE_ACCOUNTS while SAFE_SLEEVE_MODE=live. For any other
 account that still holds sleeve units it only sells, so keep the schedule until the sleeve is empty.
-Procedure: docs/SAFE_SLEEVE_LIVE_ko.md
 
     python tools/safe_sleeve_rebalance.py --market kr|us [--dry-run]
 """

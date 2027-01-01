@@ -1,5 +1,5 @@
 """Micro-split and runner events land on the position's trade trace, and the first size keeps its
-inputs (user request 2026-10-21). Observation only."""
+inputs. Observation only."""
 import hashlib
 import json
 

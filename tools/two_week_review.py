@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Two-week review of the changes that went LIVE on 2026-10-02..10-04 (KR and US).
+"""Two-week review of recent trading rule changes (KR and US).
 
 One report, one section per change, in plain investor Korean: how often each rule fired,
 what happened, the counterfactual where the evidence allows it, failures/anomalies, and
-the north-star scorecard (docs/TRADING_CHANGE_REVIEW_HARNESS.md). What is read and why
-is documented in docs/TWO_WEEK_REVIEW_ko.md.
+the north-star scorecard.
 
 Read-only: the tracking DB and the B3 store are opened with ``mode=ro``; the event spool
 (logs/prism_events.jsonl), runtime state files and logs are only read. Price lookups use

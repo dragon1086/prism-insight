@@ -166,7 +166,7 @@ python -m kakao_bot.runtime.campaign_smoke_main --confirm-enqueue
 
 ## 6. systemd
 
-템플릿 (prism-backend 운영 유닛과 동일한 내용):
+템플릿:
 
 - `deploy/systemd/prism-kakao-gateway.service.example`
 - `deploy/systemd/prism-kakao-analysis.service.example`
@@ -201,7 +201,7 @@ start-new다.
 `kakao_bot.sqlite`는 CWD 기준 상대경로로 열린다. analysis worker가 gateway와
 **다른 빈 DB**를 폴링하게 되고, 할 일이 없으니 로그도 남기지 않는다.
 프로세스는 살아 있고 gateway는 접수 응답까지 정상으로 보내는데 분석 결과만
-영영 오지 않는다. 2026-08-07 장애가 정확히 이 경로였다.
+영영 오지 않는다.
 
 점검 방법:
 

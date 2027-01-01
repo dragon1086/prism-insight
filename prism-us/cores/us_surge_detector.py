@@ -371,7 +371,7 @@ def get_snapshot(trade_date: str, tickers: List[str] = None) -> pd.DataFrame:
         raise ValueError(f"Failed to get snapshot for {trade_date}: {exc}") from exc
 
 
-# Measured on db-server: ~14 s per 50-symbol chunk and more threads did not add
+# Measured on the batch host: ~14 s per 50-symbol chunk and more threads did not add
 # throughput, so keep the request rate and give the full universe (~102 chunks) time.
 DEFAULT_SNAPSHOT_THREADS = 2
 DEFAULT_SNAPSHOT_BUDGET_SECONDS = 1800

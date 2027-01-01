@@ -3,8 +3,7 @@
 Book example bars are NASDAQ Composite / S&P 500 daily bars from yfinance. The 2nd-read chart
 examples (pp.322-333) replay ``tests/fixtures/drk_book_nasdaq_spx_2007_2009.csv`` from 2007-09-04
 (the same events as a replay from 1984-11). Examples that do not reproduce on this data are pinned
-as recorded mismatches (user decisions 2026-11-22 and 11-29: keep the book's numbers, do not bend
-rules to the data).
+as recorded mismatches (keep the book's numbers, do not bend rules to the data).
 """
 import ast
 import csv

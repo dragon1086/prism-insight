@@ -170,7 +170,7 @@ env -i date                    # 셸 TZ 오염 없이 시스템 시간 확인
    ```
 
 세부 튜닝(`FILL_CHASER_GRACE_SEC`, `FILL_CHASER_BUY_MAX_PREMIUM_PCT` 등)은
-[docs/FEATURE_FLAGS.md](../../docs/FEATURE_FLAGS.md)와 `tools/fill_chaser.py` 상단 주석 참고.
+`tools/fill_chaser.py` 상단 주석 참고.
 `FILL_CHASER_ENABLED=false` 는 킬스위치다.
 
 **[검증 게이트]** 장중 크론틱 후 `logs/fill_chaser.log`에 `Fill-chaser done ... mode=LIVE`.

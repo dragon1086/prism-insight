@@ -16,9 +16,9 @@ Weekly Firecrawl Intelligence — 품질 자동 점검
 사람이 매주 들여다볼 필요가 없게 만드는 것이 목적이다.
 
 크론 (별도 항목 추가 없이 기존 줄 뒤에 이어붙임):
-  0 11 * * 0 cd /root/prism-insight && python weekly_firecrawl_intelligence.py \
+  0 11 * * 0 cd /path/to/prism-insight && python weekly_firecrawl_intelligence.py \
       >> logs/weekly_firecrawl_intelligence.log 2>&1; \
-      cd /root/prism-insight && python tools/firecrawl_quality_check.py \
+      cd /path/to/prism-insight && python tools/firecrawl_quality_check.py \
       >> logs/firecrawl_quality.log 2>&1
 
 사용:

@@ -24,7 +24,6 @@ In both phases the intraday hard stop (row stop_loss) is the initial entry: it i
 to the entry when the runner is found, even when an earlier AI trailing raise had put
 it higher (the one explicit exception to the one-way stop ratchet).
 Confirmed corporate events (KIS status TIER0, prompt core-0 tender offer/delisting) stay valid exits.
-Design: docs/RUNNER_HOLD_RULE_ko.md.
 """
 from __future__ import annotations
 

@@ -30,7 +30,7 @@ from cores.llm.ports import AgentSpec, LLMBackend, LLMResult
 class McpAgentBackend(LLMBackend):
     """LLMBackend adapter that delegates to the mcp-agent framework.
 
-    Must be run in the environment where mcp-agent is installed (db-server).
+    Must be run in the environment where mcp-agent is installed (batch host).
     Calling ``run()`` when mcp-agent is absent raises a clear RuntimeError;
     the constructor itself never fails.
     """

@@ -4,7 +4,7 @@ for KR, every stock at or above the screening market-cap floor.
 
 Read-only: one quotation TR per ticker, appended to logs/orderbook/<market>_<YYYYMMDD>.jsonl
 (the market's own session date). Nothing here decides, trades or sends. Unknown values stay null.
-Not scheduled by this file; see docs/PRISM_OBSERVABILITY.md ("Order book snapshots").
+Not scheduled by this file.
 
   python tools/record_orderbook_snapshot.py --market kr --dry-run   # list targets only
   python tools/record_orderbook_snapshot.py --market us

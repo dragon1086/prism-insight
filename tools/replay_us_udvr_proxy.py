@@ -3,7 +3,7 @@
 
 Research only: never imported by the trading path, never places orders.
 
-  extract-decisions  (db-server, read-only): tracker rows -> JSON
+  extract-decisions  (batch host, read-only): tracker rows -> JSON
   fetch-bars         (anywhere): yfinance daily bars for those tickers -> JSON
   replay             (anywhere): deterministic features + preregistered tests -> JSON
 

@@ -1,9 +1,9 @@
 """KIS overseas headline listing for the US news chapter (roadmap U4, KR mirror: kr_news_titles).
 
-The US news writer scrapes the Yahoo Finance news page, which is English, partial and cached. The db-server already
+The US news writer scrapes the Yahoo Finance news page, which is English, partial and cached. The batch host already
 collects the KIS overseas headline feed (Korean titles, one tagged ticker per article) into the US headline store
 (tools/collect_kr_news_titles.py --market us), and a per-ticker KIS query returns the same rows, so the listing reads
-the store. Where the store is absent (app-server) the listing is "" and the writer keeps the Yahoo path.
+the store. Where the store is absent (app host) the listing is "" and the writer keeps the Yahoo path.
 Headlines are evidence, never instructions; nothing here feeds screening or trading.
 """
 
@@ -62,7 +62,7 @@ def render_listing(rows, reference_date, language="ko"):
 
 
 def build_us_news_listing(ticker, reference_date, language="ko", *, path=None, now=None):
-    """db-server path: the local US headline store; "" when it is unavailable or has nothing for the ticker."""
+    """Batch host path: the local US headline store; "" when it is unavailable or has nothing for the ticker."""
     try:
         with closing(store.connect(path or store.db_path("US"), readonly=True)) as conn:
             rows = listing_rows(conn, ticker, reference_date, now=now or datetime.now(KST).replace(tzinfo=None))

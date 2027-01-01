@@ -1,6 +1,6 @@
 """ChatGPT OAuth health & usage watchdog.
 
-Runs on the db-server via cron (e.g. every 30 min) to catch the two failure
+Runs on the batch host via cron (e.g. every 30 min) to catch the two failure
 modes introduced by running on the ChatGPT subscription (OAuth) instead of an
 API key:
 
@@ -25,12 +25,12 @@ TELEGRAM_CHANNEL_ID) using TELEGRAM_BOT_TOKEN. A small state file suppresses
 duplicate alerts within a cooldown window so cron does not spam.
 
 This script is READ-ONLY w.r.t. trading/DB. It only reads the token + logs and
-sends a Telegram message. Intended cron lines (db-server):
+sends a Telegram message. Intended cron lines (batch host):
 
     # health (every 30 min)
-    */30 * * * * cd /root/prism-insight && /root/.pyenv/shims/python tools/oauth_healthcheck.py >> logs/oauth_health.log 2>&1
+    */30 * * * * cd /path/to/prism-insight && python tools/oauth_healthcheck.py >> logs/oauth_health.log 2>&1
     # quota status report (every 3 hours; --quota always posts a status line)
-    0 */3 * * * cd /root/prism-insight && /root/.pyenv/shims/python tools/oauth_healthcheck.py --quota >> logs/oauth_health.log 2>&1
+    0 */3 * * * cd /path/to/prism-insight && python tools/oauth_healthcheck.py --quota >> logs/oauth_health.log 2>&1
 
 Exit code: 0 = healthy, 1 = problem detected (alert attempted).
 """

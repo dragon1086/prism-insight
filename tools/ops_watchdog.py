@@ -577,7 +577,7 @@ def disk_used_pct():
 
 
 def disk_alert(state, now_kst):
-    """A full disk stopped Codex and MCP startups for a day (db-server, 2026-10-28): warn before that."""
+    """A full disk stopped Codex and MCP startups for a day: warn before that."""
     pct = disk_used_pct()
     last = state.get("disk_alert")
     if pct < DISK_ALERT_PCT:

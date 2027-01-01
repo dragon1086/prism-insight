@@ -2,7 +2,7 @@
 
     python tools/replay_reentry_llm_recheck.py --market KR --triggers pivotp_KR.jsonl \
         --bars bars_KR.json --bench bench_KR.json --bench-code 1001 \
-        --reports-root /root/prism-insight --out recheck_KR.jsonl
+        --reports-root /path/to/prism-insight --out recheck_KR.jsonl
 
 For every closed pivot trigger from tools/replay_pivot_reentry.py, the BUY agent (current
 instruction plus a re-entry recheck section) sees: the latest report written on or before

@@ -1,7 +1,7 @@
 """Fail-open evidence for degraded trading paths (AI sell fallback, KIS rate limits).
 
 These paths used to leave only free-text log lines (or a stdout print), which the
-two-week review (docs/TWO_WEEK_REVIEW_ko.md) cannot count reliably once dated logs
+periodic review cannot count reliably once dated logs
 are compressed or truncated. Each helper appends one event and returns its input
 unchanged, so call sites keep their behavior.
 """

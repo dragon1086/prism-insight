@@ -104,7 +104,7 @@ def _startup_slots() -> int:
 
 
 # Each Codex process boots four MCP servers before its first event. On the
-# 1-vCPU db-server, three parallel BUY analyses booted twelve servers at once and
+# 1-vCPU batch host, three parallel BUY analyses booted twelve servers at once and
 # the 15s `time` handshake timed out (US batches since 2026-09-22). Only the boot
 # phase is serialized; model turns still run in parallel.
 _STARTUP_GATE = threading.BoundedSemaphore(_startup_slots())
