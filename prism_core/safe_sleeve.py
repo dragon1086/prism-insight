@@ -33,10 +33,17 @@ def live_accounts(market: str, raw: Optional[str] = None) -> Tuple[str, ...]:
     return tuple(name.strip() for m, _, name in pairs if m.strip().upper() == market.upper() and name.strip())
 
 
-def max_share(raw: Optional[str] = None) -> float:
-    """Ceiling on these funds as a share of account value (``SAFE_SLEEVE_MAX_SHARE``); unset or malformed is 0, no buys."""
+def max_share(market: str, raw: Optional[str] = None) -> float:
+    """Ceiling on these funds as a share of account value, from ``SAFE_SLEEVE_MAX_SHARE``: ``0.05`` for both markets
+    or ``KR:0.4,US:0.05``. A market that is unset, malformed or named twice gets 0, no buys."""
+    if raw is None:
+        raw = os.environ.get("SAFE_SLEEVE_MAX_SHARE", "")
+    if ":" in raw:
+        named = [value for m, _, value in (item.partition(":") for item in raw.split(","))
+                 if m.strip().upper() == market.upper()]
+        raw = named[0] if len(named) == 1 else ""
     try:
-        value = float(os.environ.get("SAFE_SLEEVE_MAX_SHARE", "") if raw is None else raw)
+        value = float(raw)
     except ValueError:
         return 0.0
     return value if 0 < value <= 1 else 0.0

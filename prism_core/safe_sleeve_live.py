@@ -393,7 +393,7 @@ def _decide(conn, trader, market: str, live: bool, products, resolved: bool):
     total, cash = account
     parked = sum(qty * prices[code] for code, qty in owned.items())
     # The ceiling counts every unit of these funds in the account, so a lost ledger or order cannot exceed it.
-    ceiling = safe_sleeve.max_share() * total
+    ceiling = safe_sleeve.max_share(market) * total
     everything = sum(int(row["quantity"]) * prices[code] for code, row in broker.items())
     plan = safe_sleeve.plan(total, cash, parked, products, min_yield=safe_sleeve.MIN_YIELD[market],
                             room=ceiling - everything)

@@ -145,8 +145,9 @@ def test_a_failed_or_blank_broker_answer_means_no_order(break_it, reason):
     assert run(broker)["reason"] == reason and broker.calls == []
 
 
-def test_small_start_ceiling(monkeypatch):
-    monkeypatch.setenv("SAFE_SLEEVE_MAX_SHARE", "0.05")
+@pytest.mark.parametrize("ceiling", ["0.05", "KR:0.05,US:1"])
+def test_small_start_ceiling(ceiling, monkeypatch):
+    monkeypatch.setenv("SAFE_SLEEVE_MAX_SHARE", ceiling)
     broker = Broker()
     run(broker)
     assert owned(broker) == {A: 49}

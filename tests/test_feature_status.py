@@ -361,6 +361,8 @@ def test_safe_sleeve_is_live_only_with_a_named_account_and_its_job():
     assert state(live) == "LIVE" and "secret" not in fs._decide_safe_sleeve(live, cron)[1]
     assert state(live, "") == "미스케줄" and state({**live, "SAFE_SLEEVE_MAX_SHARE": ""}) == "OFF"
     assert state({"SAFE_SLEEVE_MODE": "live"}) == "OFF" and state({}) == "OFF"
+    by_market = lambda cap: state({**live, "SAFE_SLEEVE_MAX_SHARE": cap})  # noqa: E731
+    assert (by_market("KR:0.4,US:0.05"), by_market("US:0.05")) == ("LIVE", "OFF")   # the account is Korean
 
 
 def test_first_buy_pause_switches_default_live_and_empty_is_off():

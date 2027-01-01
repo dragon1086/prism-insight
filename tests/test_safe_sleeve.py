@@ -1,3 +1,5 @@
+import pytest
+
 from prism_core import safe_sleeve as s
 
 LIQ = [("A", 1000.0, 0.03), ("B", 400.0, 0.03)]
@@ -51,8 +53,19 @@ def test_switch_defaults_off(monkeypatch):
 
 def test_a_missing_or_malformed_ceiling_buys_nothing(monkeypatch):
     monkeypatch.delenv("SAFE_SLEEVE_MAX_SHARE", raising=False)
-    assert s.max_share() == 0.0
-    assert [s.max_share(raw) for raw in ("", " ", "5%", "5", "-1", "nan", "0.05", "1")] == [0, 0, 0, 0, 0, 0, 0.05, 1]
+    assert s.max_share("KR") == 0.0
+    for market in ("KR", "US"):                                        # one number covers both markets
+        assert [s.max_share(market, raw) for raw in ("", " ", "5%", "5", "-1", "nan", "0.05", "1")] == [0, 0, 0, 0, 0, 0, 0.05, 1]
+
+
+@pytest.mark.parametrize("raw, kr, us", [
+    ("KR:0.4,US:0.05", 0.4, 0.05), (" us:0.05 , kr:0.4 ", 0.4, 0.05), ("KR:0.4", 0.4, 0),
+    ("KR:0.4,US:5", 0.4, 0), ("KR:0.4,US:", 0.4, 0), ("KR:0,4,US:0.05", 0, 0.05),
+    ("KR:0.4,KR:0.05", 0, 0), ("0.05,KR:0.4", 0.4, 0), ("KR:0.4 US:0.05", 0, 0), ("0.4,0.05", 0, 0), ("KR=0.4,US=0.05", 0, 0),
+])
+def test_each_market_can_have_its_own_ceiling(monkeypatch, raw, kr, us):
+    monkeypatch.setenv("SAFE_SLEEVE_MAX_SHARE", raw)
+    assert (s.max_share("KR"), s.max_share("US")) == (kr, us)
 
 
 def test_observe_tool_writes_one_row_and_no_order(tmp_path, monkeypatch):
