@@ -1,4 +1,4 @@
-"""Evidence added for the two-week review (docs/TWO_WEEK_REVIEW_ko.md): no behavior change, fail-open."""
+"""Evidence added for the two-week review: no behavior change, fail-open."""
 import json
 import os
 import sys

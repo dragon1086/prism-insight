@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Read-only PRISM ClickStack lookup for trade reviews (2026-10-18).
 
-One ``trace_id`` ties a decision end to end (docs/PRISM_OBSERVABILITY.md "Trace linkage"):
+One ``trace_id`` ties a decision end to end:
 screening -> candidate.evaluated -> entry -> fill -> every holding.evaluated -> exit -> exit fill.
 
     clickstack_query.py ticker LLY --days 60     # recent traces for a ticker, newest first
@@ -9,15 +9,15 @@ screening -> candidate.evaluated -> entry -> fill -> every holding.evaluated -> 
     clickstack_query.py events --days 7          # event counts (coverage check)
     clickstack_query.py sql "SELECT ..."         # ad-hoc read-only query, JSON lines
 
-The query runs on prism-backend, where ClickHouse listens on 127.0.0.1:18123, reached from
-here through db-server (``PRISM_DB_SSH``, default ssh alias ``prism-db``) and the backend
-host in db-server's /etc/prism-observability/tunnel.env. It logs in as the SELECT-only
+The query runs on the backend host, where ClickHouse listens on 127.0.0.1:18123, reached from
+here through the batch host (``PRISM_DB_SSH``) and the backend host in its
+/etc/prism-observability/tunnel.env. It logs in as the SELECT-only
 ``prism_reader`` account from the backend's /etc/prism-observability/reader.env; credentials never
 leave the backend. Every request is ``readonly=1`` with
 time and row limits. ``--local`` queries ``CLICKHOUSE_HTTP_ENDPOINT`` directly (on backend).
 
 For cohort statistics or SHADOW/LIVE judgments use the Evidence Packet workflow
-(skills/prism-entry-quality-analysis) instead of ad-hoc counts from this tool.
+(tools/build_entry_quality_evidence_packet.py) instead of ad-hoc counts from this tool.
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ from typing import Any
 
 LIMITS = {"readonly": "1", "max_execution_time": "30", "max_result_rows": "20000"}
 
-# Runs on prism-backend with the observability env loaded. Kept stdlib-only.
+# Runs on the backend host with the observability env loaded. Kept stdlib-only.
 REMOTE = r'''
 import http.client, json, os, sys, urllib.parse
 def run(payload):

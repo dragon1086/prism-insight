@@ -41,7 +41,7 @@ def test_usage_line_shows_rows_and_weighted_slots(language, needle):
 
 
 @pytest.mark.parametrize("path, hard_checks", [
-    # 2026-11-21 (H-1121 bull money slots): the hard cap goes through _rows_full (MAX_SLOTS rows unless
+    # Bull money slots: the hard cap goes through _rows_full (MAX_SLOTS rows unless
     # BULL_MONEY_SLOT_MARKETS is on in a bull regime); the weighted AI cap comparison is unchanged.
     ("stock_tracking_agent.py", ("if self._rows_full(current_slots, scenario):",)),
     ("prism-us/us_stock_tracking_agent.py", ("if self._rows_full(current_slots, scenario):",

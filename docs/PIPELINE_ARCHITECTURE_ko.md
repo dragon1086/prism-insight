@@ -18,7 +18,6 @@
 - [후보 선별·배치 알고리즘](TRIGGER_BATCH_ALGORITHMS.md)
 - [AI 에이전트 시스템](CLAUDE_AGENTS_ko.md)
 - [매매일지·메모리](TRADING_JOURNAL.md)
-- [기능 플래그와 운영 상태](FEATURE_FLAGS.md)
 
 ## 전체 흐름
 

@@ -2,7 +2,7 @@
 """Market Pulse V1 backtest — 6y index replay + pre-registered auto-judgment.
 
 Replays :class:`cores.market_pulse.MarketPulse` over KOSPI (^KS11 via yfinance,
-the same fetch tools/regime_backtest.py uses successfully on db-server) and
+the same fetch tools/regime_backtest.py uses successfully on the batch host) and
 S&P 500 (^GSPC via yfinance), applying the IDENTICAL O'Neil rules to both
 markets (no per-market tuning = robustness evidence).
 
@@ -16,7 +16,7 @@ Usage:
     .venv/bin/python tools/market_pulse_backtest.py [--market {kr,us,both}]
                                                      [--years N] [--out PATH]
 
-The heavy 6y data replay is intended to run on db-server (network for yfinance).
+The heavy 6y data replay is intended to run on the batch host (network for yfinance).
 Importing this module performs no I/O beyond dotenv; data fetch is lazy.
 """
 

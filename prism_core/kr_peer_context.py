@@ -86,7 +86,7 @@ def peer_context(conn, name, reference_date, *, now=None):
 
 
 def build_peer_context(name, reference_date):
-    """db-server path: read the local headline store; "" when it is unavailable."""
+    """Batch host path: read the local headline store; "" when it is unavailable."""
     try:
         with closing(store.connect(readonly=True)) as conn:
             return peer_context(conn, name, reference_date)

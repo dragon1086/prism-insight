@@ -422,7 +422,7 @@ git fetch origin --tags
 git show --no-patch --oneline v2.22.0
 ```
 
-- 실제 배포는 `docs/SERVER_GIT_OPERATIONS_ko.md`에 따라 clean 대상에 확인한 commit을
+- 실제 배포는 clean 대상에 확인한 commit을
   fast-forward하고 변경 범위별 검증을 수행합니다. 이 명령 예시는 자동 업그레이드 스크립트가 아닙니다.
 - 한국 데이터 경로에는 유효한 KIS 설정이 필요합니다. 기존 KRX/FDR/Naver fallback에 의존한
   배포는 새 자료 계약을 확인해야 합니다. 원격 앱 경로는 기존 인증/터널과 출처 의미를 보존해야 합니다.

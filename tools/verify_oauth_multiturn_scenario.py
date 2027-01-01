@@ -8,7 +8,7 @@ scenario JSON (not the default_scenario fallback) and that no
 "No tool call found for function call output" / 400 occurs under store=False.
 
 Run on the server (OAuth account active):
-    /root/.pyenv/shims/python tools/verify_oauth_multiturn_scenario.py
+    python tools/verify_oauth_multiturn_scenario.py
 """
 import asyncio
 import json

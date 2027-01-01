@@ -1,4 +1,4 @@
-"""Buy decisions keep structured evidence for later analysis (user request 2026-10-21): stable skip
+"""Buy decisions keep structured evidence for later analysis: stable skip
 codes with the gate numbers, the decision snapshot on the decision's own trace. Observation only."""
 import ast
 import hashlib

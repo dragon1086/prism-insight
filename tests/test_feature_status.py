@@ -1,7 +1,6 @@
 """
 Tests for tools/feature_status.py — mock-only, no real crontab or .env reads.
 
-Cross-reference: docs/FEATURE_FLAGS.md (intended state registry)
 """
 import json
 import sys

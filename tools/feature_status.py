@@ -2,9 +2,8 @@
 Feature gate runtime status reporter — reads actual .env + crontab to determine
 LIVE / SHADOW / OFF state for each feature gate in prism-insight.
 
-Intended-state registry (source of truth): docs/FEATURE_FLAGS.md
-This script reports ACTUAL runtime state so it can be cross-checked against that
-document.
+This script reports ACTUAL runtime state so it can be cross-checked against the
+intended settings.
 
 Usage:
     python tools/feature_status.py           # aligned text table (default)

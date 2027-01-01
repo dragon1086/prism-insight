@@ -1761,7 +1761,7 @@ def select_final_tickers(
         # Hard cap and score basis, read by the optional steady-leader live merge.
         selection_diagnostics["max_selections"] = max_selections
         selection_diagnostics["score_column"] = score_column
-        # Evidence only (docs/TWO_WEEK_REVIEW_ko.md): candidates that lost the guaranteed pick.
+        # Evidence only: candidates that lost the guaranteed pick.
         selection_diagnostics["trigger_quality"] = trigger_quality.selection_record(
             trigger_candidates, phase2_order, before_guarantee, selected_tickers, fill_picks,
             trigger_weights, score_column, max_selections=max_selections)

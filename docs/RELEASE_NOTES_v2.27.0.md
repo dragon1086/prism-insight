@@ -19,7 +19,7 @@
 - **52주 신고가 다시 타기(실전)**: 한국 손절 종목은 다시 사는 신호를 "종가로 52주 신고가를 다시 넘는 첫날(전 거래일 강세일 때만)"로 바꿨습니다(12/7).
   미국은 20일선 회복 신호에 신고가 신호를 더했습니다(12/9). 같은 종목이 또 손절되면 감시를 새로 엽니다(KR·US, 12/14~15).
 - **한국 계좌 칸 재설계(실전)**: 한국 계좌의 돈 칸 수와 종목 수 기준을 설정으로 정할 수 있게 하고, 칸을 늘려 더 많은 종목을 담습니다(12/14).
-  코스피 시가총액 1~2위 종목은 정규 첫 매수를 2배로 사고 종목당 상한이 2칸이 됩니다(12/6, 위험 한도 변경, 사용자 승인).
+  코스피 시가총액 1~2위 종목은 정규 첫 매수를 2배로 사고 종목당 상한이 2칸이 됩니다(12/6, 위험 한도 변경).
 - **매도·보유(실전)**: 수익 보호선을 시장별로 다르게 잡습니다. 한국은 진입 뒤 고점을 그날 장중 고가로 올리고 강세장 보호 폭을 넓혔고,
   미국은 강세가 아닌 장의 보호 폭을 넓혔습니다(11/28). 장기 보유 승격 자리와 단계적 신뢰 조건을
   시장별로 정합니다. 미국은 보유 점검이 올린 손절선을 장중 터치가 아니라 장 마감 직전 점검에서만 판단합니다(12/15).
@@ -27,7 +27,7 @@
   추격 한도 조건을 빼되 첫 비중을 절반으로 시작합니다(12/2).
 - **스크리닝**: 역발상 가치주 트리거를 끄고 매수 지시문의 해당 문장도 뺐습니다(12/5). "시총 대비 자금 유입" 트리거는 금액이 아니라 비율로 줄을 세우고
   하락한 날은 뺍니다(12/9). 리포트의 분산일 숫자를 매수 관문이 보는 값과 맞췄습니다(11/28).
-- **인버스 ETF 레인**: 전용 1칸 대신 주식 계좌의 칸을 함께 씁니다(한국·미국, 운영 켜짐). 실계좌 동작은 유지보수 방에 알립니다(12/17).
+- **인버스 ETF 레인**: 전용 1칸 대신 주식 계좌의 칸을 함께 씁니다(한국·미국). 실계좌 동작은 유지보수 방에 알립니다(12/17).
 - **ETF 보고서·/etf 질문 응답기(새로 생김)**: `/report`·`/us_report`가 ETF·ETN도 기업 보고서와 같은 양식으로 씁니다. `/etf`는 한국·미국 ETF 질문에
   자료를 근거로 답하고 매수 판단은 하지 않습니다(12/9).
 - **기록·운영**: 매도 체결 확정 기록, 스크리닝 입력 저장(재현용), 호가 잔량 기록기, 가상 대형 계좌 장부(가상 기록만)를 넣었습니다. 야간 DB 백업의
@@ -115,7 +115,7 @@
 - 미국은 20일선 회복 신호를 그대로 두고 같은 신고가 신호를 하나 더 붙였습니다(#1483). 같은 종목이 다시 사서 또 손절되면 감시를 새로 엽니다(#1512, #1516).
 - 미국 보유 종목은 첫 체결가보다 계단식으로 오르고 전날 강세였으면 다음 날 마감 단계에서 한 계단 더 삽니다(#1452). AI 증액 계획은 그대로 돕니다.
 - 강세장에서 52주 고가를 이미 많이 넘은 돌파는 목표로 인정하되 첫 비중을 절반으로 시작합니다(#1451).
-- 코스피 시가총액 1~2위 종목은 정규 첫 매수를 2배로 사고, 종목당 상한이 1칸에서 2칸(계좌의 약 20%)이 됩니다(#1474). 한 종목 비중 한도를 올린 위험 한도 변경으로 사용자 승인을 받았습니다.
+- 코스피 시가총액 1~2위 종목은 정규 첫 매수를 2배로 사고, 종목당 상한이 1칸에서 2칸(계좌의 약 20%)이 됩니다(#1474). 한 종목 비중 한도를 올린 변경입니다.
 
 ### 한국 계좌: 칸 늘리기
 
@@ -321,7 +321,7 @@ PR 없는 직접 커밋 21개:
 | [#1473](https://github.com/dragon1086/prism-insight/pull/1473) | feat: 속기 쉬운 강세에서 정규 첫 매수 쉼 (한국 좁은 강세·미국 늦은 강세) | 매수 관문·첫 비중·칸 | 19 files, +970/−14 |
 | [#1474](https://github.com/dragon1086/prism-insight/pull/1474) | feat: 코스피 시가총액 1~2위 종목의 정규 첫 매수 2배 (KR, 종목 상한 2칸) | 매수 관문·첫 비중·칸 | 14 files, +558/−31 |
 | [#1475](https://github.com/dragon1086/prism-insight/pull/1475) | feat: 미국 긴 약세장 보험 — 내려가는 200일선 아래에서는 정규 첫 매수 절반 | 매수 관문·첫 비중·칸 | 10 files, +409/−9 |
-| [#1476](https://github.com/dragon1086/prism-insight/pull/1476) | feat(reentry): 한국 손절 종목 재진입 신호를 52주 신고가 첫날로 교체 (NH52, 사용자 승인 LIVE) | 재진입 | 16 files, +520/−43 |
+| [#1476](https://github.com/dragon1086/prism-insight/pull/1476) | feat(reentry): 한국 손절 종목 재진입 신호를 52주 신고가 첫날로 교체 (NH52) | 재진입 | 16 files, +520/−43 |
 | [#1480](https://github.com/dragon1086/prism-insight/pull/1480) | fix: rank the value-to-cap trigger by ratio and drop down days | 스크리닝·국면·시장 데이터 | 4 files, +77/−14 |
 | [#1479](https://github.com/dragon1086/prism-insight/pull/1479) | feat: rest US regular first buys in a bull-labelled session while the S&P 500 200-session average falls | 매수 관문·첫 비중·칸 | 9 files, +192/−6 |
 | [#1481](https://github.com/dragon1086/prism-insight/pull/1481) | feat: ETF/ETN reports for /report and /us_report | ETF 보고서·/etf | 13 files, +691/−12 |
@@ -340,7 +340,7 @@ PR 없는 직접 커밋 21개:
 | [#1494](https://github.com/dragon1086/prism-insight/pull/1494) | fix: give the nightly DB snapshot two hours on slower backup storage | 운영·백업·알림 | 1 files, +1/−1 |
 | [#1495](https://github.com/dragon1086/prism-insight/pull/1495) | fix: pin one read snapshot so live writes cannot restart the nightly DB copy | 운영·백업·알림 | 2 files, +32/−0 |
 | [#1496](https://github.com/dragon1086/prism-insight/pull/1496) | fix: run the nightly snapshot's random-read checks on the local disk | 운영·백업·알림 | 3 files, +112/−8 |
-| [#1498](https://github.com/dragon1086/prism-insight/pull/1498) | fix: keep nightly DB backups on db-server block storage only | 운영·백업·알림 | 4 files, +26/−126 |
+| [#1498](https://github.com/dragon1086/prism-insight/pull/1498) | fix: keep nightly DB backups on block storage only | 운영·백업·알림 | 4 files, +26/−126 |
 | [#1499](https://github.com/dragon1086/prism-insight/pull/1499) | Keep BTC review evidence consistent across live and replay checks | BTC 데모 | 12 files, +107/−15 |
 | [#1500](https://github.com/dragon1086/prism-insight/pull/1500) | Make BTC holding guidance and optional layout selection symmetric | BTC 데모 | 5 files, +92/−13 |
 | [#1497](https://github.com/dragon1086/prism-insight/pull/1497) | feat: keep each trigger batch's market frames for screening replay | 분석 원장·관측 기록 | 5 files, +56/−0 |
@@ -402,7 +402,7 @@ git fetch origin --tags
 git show --no-patch --oneline v2.27.0
 ```
 
-- 실제 배포는 `docs/SERVER_GIT_OPERATIONS_ko.md`에 따라 clean 대상에 확인한 commit을 fast-forward하고 변경 범위별 검증을 합니다. 위 명령은 자동 업그레이드가 아닙니다.
+- 실제 배포는 clean 대상에 확인한 commit을 fast-forward하고 변경 범위별 검증을 합니다. 위 명령은 자동 업그레이드가 아닙니다.
 - 새 매매 규칙 중 일부는 코드 기본값이 켜짐이고 일부는 설정으로 켭니다. 각자 환경에서 켤지 여부와 값은 직접 판단합니다.
 - 일부 새 기능(시세 미리 채우기, 구간 알림, ETF 자료 갱신 등)은 예약 작업 등록이 필요합니다.
 

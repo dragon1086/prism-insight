@@ -166,7 +166,7 @@ def test_movers_guard() -> None:
           bool(ok) and not all("+0.0%" in ln for ln in ok),
           " | ".join(ok))
 
-    # Latency guard. movers costs 63.0s on app-server against 0.3s for the other
+    # Latency guard. movers costs 63.0s on the app host against 0.3s for the other
     # two blocks combined; leaving it on made KR grounding miss the timeout every
     # time, so the interactive path must never request it.
     fast = wmf.build_kr_facts(

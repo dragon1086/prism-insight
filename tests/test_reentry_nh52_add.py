@@ -1,5 +1,5 @@
-"""US stop exits add a watch pinned to the 52-week new-high rule next to MA20R (user decision 2026-12-09;
-REENTRY_V3_NH52_ADD_MARKETS, default US). The runtime tests replay the US set-up on the KR fixture of
+"""US stop exits add a watch pinned to the 52-week new-high rule next to MA20R
+(REENTRY_V3_NH52_ADD_MARKETS). The runtime tests replay the US set-up on the KR fixture of
 test_reentry_nh52 (MA20R as the stop's own rule plus the pinned NH52 watch)."""
 import hashlib
 import json

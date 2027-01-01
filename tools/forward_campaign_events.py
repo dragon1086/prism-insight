@@ -1,6 +1,6 @@
-"""Forward queued campaign events from db-server to the Kakao bot host.
+"""Forward queued campaign events from the batch host to the Kakao bot host.
 
-Run from db-server's crontab a few minutes after each orchestrator slot:
+Run from the batch host's crontab a few minutes after each orchestrator slot:
 
     40 09 * * *   KR morning   (orchestrator 09:30)
     56 14 * * *   KR afternoon (orchestrator 14:46)

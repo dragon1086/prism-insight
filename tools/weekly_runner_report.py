@@ -2,7 +2,7 @@
 """Weekly leader-stock ("주도주") report for the owner's private alert chat (KR and US).
 
 Reads the tracking DB read-only and reviews recent entries and holdings against the
-north star in docs/TRADING_CHANGE_REVIEW_HARNESS.md: big-winner capture and staircase
+north star: big-winner capture and staircase
 growth, loss and drawdown, trade frequency versus stop drag, and screening precision.
 
 Prices for the max favorable excursion (MFE) come from the repo's existing data paths

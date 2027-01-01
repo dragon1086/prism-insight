@@ -1,6 +1,6 @@
 """After-close re-entry SHADOW runner (KR/US). Research only; never orders or LLM calls.
 
-Usage (db-server cron, after the market close):
+Usage (batch host cron, after the market close):
     python tools/run_reentry_shadow.py --market KR
     python tools/run_reentry_shadow.py --market US
     python tools/run_reentry_shadow.py --market KR --dry-run   # no state/event writes

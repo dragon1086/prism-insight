@@ -1,4 +1,4 @@
-"""H-1109-tight-nonbull (2026-11-09): a position bought in a sideways/bear regime trails from +3% at
+"""A position bought in a sideways/bear regime trails from +3% at
 peak x 0.94 (live bull) / x 0.96 (live sideways/bear); bull or unknown buy-time regimes keep +5%, x 0.92 / x 0.95.
 The exit rule, the AI prompt band line and the sell facts must show the same numbers."""
 import json

@@ -279,7 +279,7 @@ SUSTAINED = "sustained_bear_buy"
 
 
 def _engine_sustained_bear(closes):
-    """The research engine's own expression (full-ops BEAR151="f:40:40r"), per session."""
+    """An independent expression of the same rule, per session."""
     import pandas as pd
     index = pd.Series(closes, dtype=float)
     average = index.rolling(200).mean()

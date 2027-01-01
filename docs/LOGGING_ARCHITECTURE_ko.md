@@ -195,14 +195,14 @@ shipper는 원본 sanitized event 전체를 OTLP log body에 JSON으로 담고, 
 
 | 위치 | 구성요소 | 역할 |
 |---|---|---|
-| `db-server` | PRISM pipeline | 매매·분석 수행, 이벤트 append |
-| `db-server` | JSONL spool + checkpoint | 네트워크와 분리된 로컬 완충 원장 |
-| `db-server` | systemd shipper | batch 읽기, OTLP 변환, 성공 checkpoint |
-| `db-server` | SSH local-forward | `127.0.0.1:14318`을 backend의 collector로 연결 |
-| `prism-backend` | 독립 OTel Collector | token 인증 후 ClickHouse로 전달 |
-| `prism-backend` | ClickStack all-in-one | ClickHouse 저장, ClickStack UI와 내부 metadata |
-| `prism-backend` | Nginx `8443` | Basic Auth를 적용한 UI reverse proxy |
-| `app-server` | 정제 snapshot | credential이 없는 `observability_insights.json` 제공 |
+| 배치 서버 | PRISM pipeline | 매매·분석 수행, 이벤트 append |
+| 배치 서버 | JSONL spool + checkpoint | 네트워크와 분리된 로컬 완충 원장 |
+| 배치 서버 | systemd shipper | batch 읽기, OTLP 변환, 성공 checkpoint |
+| 배치 서버 | SSH local-forward | `127.0.0.1:14318`을 backend의 collector로 연결 |
+| 관측 서버 | 독립 OTel Collector | token 인증 후 ClickHouse로 전달 |
+| 관측 서버 | ClickStack all-in-one | ClickHouse 저장, ClickStack UI와 내부 metadata |
+| 관측 서버 | Nginx `8443` | Basic Auth를 적용한 UI reverse proxy |
+| 앱 서버 | 정제 snapshot | credential이 없는 `observability_insights.json` 제공 |
 
 외부에 직접 바인딩하지 않는 포트는 다음과 같습니다.
 
@@ -238,7 +238,7 @@ systemd timer가 5분마다 ClickHouse의 `otel_logs`를 로컬 HTTP endpoint로
 조회 대상은 승인된 여덟 event type뿐이며, 이벤트 body를 다시 JSON으로 읽어
 `observability_insights.json`을 만듭니다.
 
-publisher는 전용 SSH identity로 app-server에 `.tmp` 파일을 복사한 뒤 `install`로
+publisher는 전용 SSH identity로 앱 서버에 `.tmp` 파일을 복사한 뒤 `install`로
 원자적으로 교체합니다. dashboard fetch가 실패하면 관측 패널만 숨깁니다.
 
 ### 7·14·30일: 후보의 지연 성과
@@ -475,4 +475,3 @@ AI는 변경안, 테스트 초안, 예상 영향과 rollback 조건을 만들 �
 - ClickStack container topology: [`deploy/observability/docker-compose.yml`](../deploy/observability/docker-compose.yml)
 - shipper와 tunnel systemd: [`deploy/systemd/`](../deploy/systemd/)
 - dashboard UI: [`examples/dashboard/components/observability-insights-panel.tsx`](../examples/dashboard/components/observability-insights-panel.tsx)
-- 현재 운영 계약: [`PRISM_OBSERVABILITY.md`](PRISM_OBSERVABILITY.md)

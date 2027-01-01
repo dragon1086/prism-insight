@@ -316,7 +316,7 @@ Rentabilidad realizada de una **cuenta simulada** dividida en 10 posiciones igua
 
 Las operaciones con ETF inversos para mercados débiles se gestionan aparte.
 
-Notas de versión (en coreano): [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md). Notas de diseño (en coreano): [dirección](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [prioridad de disparadores](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [mantener a los líderes](docs/RUNNER_HOLD_RULE_ko.md) · [informe semanal](docs/WEEKLY_RUNNER_REPORT_ko.md) · [revisión a dos semanas](docs/TWO_WEEK_REVIEW_ko.md)
+Notas de versión (en coreano): [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md).
 
 ---
 
@@ -349,8 +349,6 @@ Antes de cambiar una regla, PRISM la reproduce sobre sus propios candidatos y op
 - **Hasta 3 intentos de reentrada** en cada periodo de vigilancia. El antiguo límite de un solo intento cortaba reentradas rentables (Corea 4 de 7, EE. UU. 13 de 43).
 - **Prioridad de disparadores según el historial del propio PRISM**, y un disparador de aumento de volumen que ahora exige que el precio suba.
 
-Registro completo (en coreano): [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md)
-
 ---
 
 ## Documentación
@@ -362,12 +360,6 @@ Registro completo (en coreano): [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESS
 | [docs/PIPELINE_ARCHITECTURE_ko.md](docs/PIPELINE_ARCHITECTURE_ko.md) | Diseño selección → análisis → trading → retroalimentación (coreano) |
 | [docs/TRIGGER_BATCH_ALGORITHMS.md](docs/TRIGGER_BATCH_ALGORITHMS.md) | Algoritmos de detección de subidas |
 | [docs/TRADING_JOURNAL.md](docs/TRADING_JOURNAL.md) | Sistema de memoria de trading |
-| [docs/TRADING_CHANGE_REVIEW_HARNESS.md](docs/TRADING_CHANGE_REVIEW_HARNESS.md) | Dirección de inversión y lista de revisión para cambios de trading (coreano) |
-| [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md) | Registro de lecciones: qué se probó, adoptó y descartó (coreano) |
-| [docs/TRIGGER_QUALITY_PRIORITY_ko.md](docs/TRIGGER_QUALITY_PRIORITY_ko.md) | Prioridad de disparadores según el historial de PRISM (coreano) |
-| [docs/RUNNER_HOLD_RULE_ko.md](docs/RUNNER_HOLD_RULE_ko.md) | Regla para mantener a los líderes (coreano) |
-| [docs/WEEKLY_RUNNER_REPORT_ko.md](docs/WEEKLY_RUNNER_REPORT_ko.md) | Informe semanal de líderes (coreano) |
-| [docs/TWO_WEEK_REVIEW_ko.md](docs/TWO_WEEK_REVIEW_ko.md) | Revisión a dos semanas de los cambios de octubre (coreano) |
 
 ---
 

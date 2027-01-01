@@ -4,8 +4,7 @@
 SIMULATED ONLY. Every number written here is a hypothetical fill computed from completed daily bars.
 None is a broker fill or a realised profit, and none may be added to, averaged with or chained to
 real results. Read-only: trade rows from SQLite (mode=ro), daily bars from the existing providers.
-Nothing here decides, trades, sends or is scheduled; see docs/PRISM_OBSERVABILITY.md
-("Virtual capacity ledger").
+Nothing here decides, trades, sends or is scheduled.
 
   python tools/virtual_capacity_ledger.py --market kr --dry-run   # list the target trades only
   python tools/virtual_capacity_ledger.py --market us --since 2026-10-01

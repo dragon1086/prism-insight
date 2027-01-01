@@ -10,7 +10,7 @@ Usage:
 
 # Crontab entry (add to server):
 # 주간 Firecrawl 인텔리전스 (매주 일요일 11:00 KST)
-# 0 11 * * 0 cd /root/prism-insight && /root/.pyenv/shims/python weekly_firecrawl_intelligence.py >> /root/prism-insight/logs/weekly_firecrawl_intelligence.log 2>&1
+# 0 11 * * 0 cd /path/to/prism-insight && python weekly_firecrawl_intelligence.py >> /path/to/prism-insight/logs/weekly_firecrawl_intelligence.log 2>&1
 """
 import argparse
 import asyncio

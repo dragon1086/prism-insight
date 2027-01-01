@@ -316,7 +316,7 @@ PRISM-INSIGHT는 **한국 (코스피/코스닥)** 및 **미국 (NYSE/NASDAQ)** �
 
 약세장용 인버스 ETF 매매는 별도로 운영합니다.
 
-변경 이력: [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md). 설계 문서: [투자 방향](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [트리거 우선순위](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [주도주 보유](docs/RUNNER_HOLD_RULE_ko.md) · [주간 리포트](docs/WEEKLY_RUNNER_REPORT_ko.md) · [2주 점검](docs/TWO_WEEK_REVIEW_ko.md)
+변경 이력: [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md).
 
 ---
 
@@ -350,8 +350,6 @@ PRISM은 규칙을 바꾸기 전에 자신의 과거 후보와 거래로 그 규
 - **재진입은 감시 기간마다 최대 3번**까지 시도합니다. 예전의 1회 제한은 수익이 났던 재진입을 잘라냈습니다(한국 7건 중 4건, 미국 43건 중 13건).
 - **PRISM 자체 기록에 따른 트리거 우선순위**를 쓰고, 거래량 급증 트리거는 주가가 오르는 경우에만 잡도록 고쳤습니다.
 
-전체 교훈 장부: [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md)
-
 ---
 
 ## 문서
@@ -363,12 +361,6 @@ PRISM은 규칙을 바꾸기 전에 자신의 과거 후보와 거래로 그 규
 | [docs/PIPELINE_ARCHITECTURE_ko.md](docs/PIPELINE_ARCHITECTURE_ko.md) | 스크리닝 → 분석 → 매매 → 피드백 설계 |
 | [docs/TRIGGER_BATCH_ALGORITHMS.md](docs/TRIGGER_BATCH_ALGORITHMS.md) | 급등주 포착 알고리즘 |
 | [docs/TRADING_JOURNAL.md](docs/TRADING_JOURNAL.md) | 매매 메모리 시스템 |
-| [docs/TRADING_CHANGE_REVIEW_HARNESS.md](docs/TRADING_CHANGE_REVIEW_HARNESS.md) | 투자 방향과 매매 변경 검토 절차 |
-| [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md) | 연구 교훈 장부: 검증하고, 채택하고, 버린 것 |
-| [docs/TRIGGER_QUALITY_PRIORITY_ko.md](docs/TRIGGER_QUALITY_PRIORITY_ko.md) | PRISM 자체 기록에 따른 트리거 우선순위 |
-| [docs/RUNNER_HOLD_RULE_ko.md](docs/RUNNER_HOLD_RULE_ko.md) | 주도주 보유 규칙 |
-| [docs/WEEKLY_RUNNER_REPORT_ko.md](docs/WEEKLY_RUNNER_REPORT_ko.md) | 주간 주도주 리포트 |
-| [docs/TWO_WEEK_REVIEW_ko.md](docs/TWO_WEEK_REVIEW_ko.md) | 10월 변경의 2주 점검 |
 
 ---
 

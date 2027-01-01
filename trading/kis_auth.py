@@ -871,7 +871,7 @@ def _request_token_with_retry(url: str, params: dict, headers: dict) -> dict:
             return res.json()
 
         # KIS issues one token per app key per minute. The file lock covers this host only; another
-        # host with the same key (app-server dashboard cron, 11:05) may have just issued, and KIS then
+        # host with the same key (a dashboard job) may have just issued, and KIS then
         # returns that same token to us once the minute has passed.
         if res.status_code == 403 and KIS_ISSUE_LIMIT_ERROR in res.text and not waited:
             logging.warning(f"KIS token issue rate-limited ({KIS_ISSUE_LIMIT_ERROR}); "

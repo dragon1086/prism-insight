@@ -324,7 +324,7 @@ async def analyze_us_stock(
             except Exception as e:
                 logger.warning(f"US social sentiment prefetch failed, continuing without it: {e}")
 
-        # KIS overseas headlines from the local US headline store (db-server batch); "" elsewhere.
+        # KIS overseas headlines from the local US headline store (batch job); "" elsewhere.
         try:
             from prism_core.us_news_titles import build_us_news_listing
             prefetched['news_listing'] = await asyncio.to_thread(build_us_news_listing, ticker, reference_date, language)
@@ -452,7 +452,7 @@ async def analyze_us_stock(
         shared_market = market_report_context(macro_context, language)
         if shared_market:
             section_reports["market_index_analysis"] = section_reports.get("market_index_analysis", "") + shared_market
-        # Today's theme flow from the precomputed US theme map flow (db-server batch); "" elsewhere.
+        # Today's theme flow from the precomputed US theme map flow (batch job); "" elsewhere.
         from prism_core.us_theme_flow import build_report_block
         theme_flow = build_report_block(reference_date, language)
         if theme_flow:

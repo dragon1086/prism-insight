@@ -46,7 +46,7 @@ seed를 직접 수정하지 않으며, 첫 저장부터 지정한 runtime 파일
 - 기본 경로: `runtime/kr_news_titles.sqlite` (Git ignored). 경로 override: `PRISM_KR_NEWS_DB`.
 - 내용: KIS 국내 종합 시황/공시 제목 피드(`FHKST01011800`) 전체 시장분. 제목·제공처·시각·KIS 태그 종목만 있고 본문·URL은 없습니다.
 - `stock_tracking_db.sqlite`에 넣지 않습니다. 그 DB는 하루 여러 번 다른 서버로 복사됩니다.
-- 수집: `tools/collect_kr_news_titles.py` (db-server cron, 읽기 전용 KIS 호출)
+- 수집: `tools/collect_kr_news_titles.py` (읽기 전용 KIS 호출)
   - `live`: 5분마다 최신 페이지부터 저장된 시각까지 (보통 1~3회 호출)
   - `backfill --until YYYYMMDD`: 저장된 가장 오래된 제목에서 과거로. 거래일 하루 약 8천 건, 약 200회 호출·2분
   - `prune --keep-days 400`: 오래된 제목 삭제 후 VACUUM
@@ -72,8 +72,8 @@ seed를 직접 수정하지 않으며, 첫 저장부터 지정한 runtime 파일
 
 ## US 테마 흐름 (얼럿용)
 
-- 경로: `runtime/us_theme_flow.json` (Git ignored). `tools/build_us_theme_flow.py --mode morning|afternoon`이 US 배치 몇 분 전
-  (db-server cron, 뉴욕 시간 10:09·14:24) 테마 지도(`runtime/us_theme_map_vN.json` 최신판) 구성 종목 시세를 yfinance로 받아
+- 경로: `runtime/us_theme_flow.json` (Git ignored). `tools/build_us_theme_flow.py --mode morning|afternoon`이 US 배치 몇 분 전에
+  테마 지도(`runtime/us_theme_map_vN.json` 최신판) 구성 종목 시세를 yfinance로 받아
   테마별 중앙값 등락·상승 비율·대표 종목·관련 제목 1건을 저장합니다(약 3분, 모델 호출 없음).
 - US 시그널 얼럿은 이 파일이 같은 거래일·30분 이내면 "오늘 테마 흐름"을 붙이고, 아니면 업종 ETF 한 줄로 대신합니다.
 
@@ -89,6 +89,3 @@ git status --short
 `prism-us/trading/data/exchange_cache.json`이 변경되면 안 됩니다. 기존 운영
 서버에서 seed가 이미 바뀌어 있다면 내용을 먼저 보존한 뒤 runtime 파일로
 복사하고, tracked seed는 Git 버전으로 복구합니다.
-
-운영 서버의 pull·backup·rollback 절차는
-[`SERVER_GIT_OPERATIONS_ko.md`](SERVER_GIT_OPERATIONS_ko.md)를 따릅니다.

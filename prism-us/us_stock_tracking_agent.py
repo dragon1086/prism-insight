@@ -320,7 +320,7 @@ def _us_codex_runtime_enabled() -> bool:
 
 
 def _resolve_us_trading_analysis_concurrency(environ=None) -> int:
-    """Bound concurrent US buy-scenario analyses without overloading db-server."""
+    """Bound concurrent US buy-scenario analyses without overloading the batch host."""
     environ = os.environ if environ is None else environ
     raw = environ.get(
         "US_TRADING_ANALYSIS_CONCURRENCY",
@@ -3906,7 +3906,7 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
 
                 stock['current_price'] = current_price
 
-                # Runner hold rule (docs/RUNNER_HOLD_RULE_ko.md): detect/persist the runner and its
+                # Runner hold rule (prism_core/runner_hold.py): detect/persist the runner and its
                 # breakeven stop first; a verified runner exit sells deterministically, and any other
                 # sell of a protected runner is turned into a hold after the decision.
                 runner_exit = None

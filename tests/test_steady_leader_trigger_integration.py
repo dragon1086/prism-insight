@@ -204,7 +204,7 @@ def _run(tmp_path, market, mode, shape="flat", detect_fail=False, pilot=False, s
                TEST_SL_SESSION_OPEN=str(session_open).lower())
     if tb_tickers:
         env["TEST_SL_TB"] = tb_tickers
-    # The batches call load_dotenv(); keep a host .env (db-server enables trigger observe modes and
+    # The batches call load_dotenv(); keep a host .env (batch host enables trigger observe modes and
     # market-participation metadata) out of these fixture runs.
     env["PYTHON_DOTENV_DISABLED"] = "1"
     env.pop("STEADY_LEADER_TRIGGER_MODE", None)
@@ -217,7 +217,7 @@ def _run(tmp_path, market, mode, shape="flat", detect_fail=False, pilot=False, s
     assert proc.returncode == 0, proc.stdout[-4000:] + proc.stderr[-4000:]
     payload = json.loads(output.read_text())
     payload["metadata"].pop("run_time", None)
-    # Wall-clock capture time; present when the host .env enables market participation (db-server).
+    # Wall-clock capture time; present when the host .env enables market participation (batch host).
     (payload["metadata"].get("market_participation") or {}).pop("captured_at", None)
     (payload["metadata"].get("steady_leader") or {}).get("coverage", {}).pop("elapsed_seconds", None)
     selected = json.loads(proc.stdout.strip().splitlines()[-1])

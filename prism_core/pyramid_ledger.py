@@ -1,6 +1,6 @@
 """ClickStack ledger for #288 pyramid decisions, KR/US (2026-11-08). Observation only, fail-open.
 
-Events (docs/PRISM_OBSERVABILITY.md "Pyramid rows"):
+Events:
 - ``pyramid.gate_evaluated``: every time an already-held ticker reaches the pyramid gate, on the
   trace of the ticker's first row. Inputs that are unknown stay null, never 0.
 - ``pyramid.row_opened``: a pyramid row was recorded; on the new row's own trace with

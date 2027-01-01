@@ -1,6 +1,6 @@
 """Read-only deployment smoke for the Telegram -> DB KIS data path.
 
-Run from the app-server checkout: python tools/check_report_remote_data.py --mcp
+Run from an app checkout: python tools/check_report_remote_data.py --mcp
 No orders, report generation, Telegram messages, or credential output.
 """
 

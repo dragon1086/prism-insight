@@ -54,17 +54,17 @@ INSIGHT_DAILY_LIMIT=20
 
 ### 양 서버 모드 전용
 
-db-server `.env`:
+DB 서버 `.env`:
 ```bash
 ARCHIVE_API_KEY=<openssl rand -hex 32>
 ARCHIVE_API_HOST=127.0.0.1          # 외부 노출 금지, SSH 터널만 허용
 ARCHIVE_API_PORT=8765
 ```
 
-app-server `.env`:
+앱 서버 `.env`:
 ```bash
 ARCHIVE_API_URL=http://127.0.0.1:8765   # SSH 터널 경유
-ARCHIVE_API_KEY=<db-server와 동일 값>
+ARCHIVE_API_KEY=<DB 서버와 동일 값>
 ```
 
 ### API 키 (선택 파일)
@@ -197,13 +197,13 @@ PRISM-INSIGHT 본 배포가 양 서버를 쓸 때 사용. archive DB의 디스�
 ### 아키텍처
 
 ```
-[사용자] ──TLS──► [app-server 텔레그램 봇]
+[사용자] ──TLS──► [앱 서버 텔레그램 봇]
                        │
                        ▼ (SSH 터널 :8765)
-                  [db-server archive_api + archive.db + cron]
+                  [DB 서버 archive_api + archive.db + cron]
 ```
 
-### 4-1. db-server 설정
+### 4-1. DB 서버 설정
 
 Step 1~4는 단일 서버 모드와 동일. 이후:
 
@@ -218,29 +218,29 @@ EOF
 # archive_api 상주 실행 (단일 서버 모드에서는 텔레그램 봇이 직접 import하므로 불필요)
 #
 # ⚠️ nohup 으로 띄우지 말 것. 2026-07-21 호스팅사 리부트로 archive_api 와
-#    app-server 터널이 동시에 사라졌고, 되살리는 주체가 없어 /insight 가
+#    앱 서버 터널이 동시에 사라졌고, 되살리는 주체가 없어 /insight 가
 #    20일간 조용히 죽어 있었다. 반드시 systemd 로 상주시킨다.
 cat > /etc/systemd/system/prism-archive-api.service <<'EOF'
 [Unit]
-Description=PRISM Archive API (serves /insight to app-server over SSH tunnel)
+Description=PRISM Archive API (serves /insight to the app server over SSH tunnel)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
 User=root
-WorkingDirectory=/root/prism-insight
-Environment=PYTHONPATH=/root/prism-insight
+WorkingDirectory=/path/to/prism-insight
+Environment=PYTHONPATH=/path/to/prism-insight
 Environment=PYTHONUNBUFFERED=1
 # ⚠️ PATH 를 반드시 명시한다. systemd 기본 PATH 에는 pyenv 와 ~/.local/bin 이
 # 없어서 MCP 서버가 조용히 죽는다 — kospi_kosdaq 은 `command: python3` 이라
 # /usr/bin/python3 로 해석돼 모듈을 못 찾고, yahoo_finance 는 uvx 를 못 찾는다.
 # 무료 도구가 사라지면 에이전트가 유료 도구(perplexity·firecrawl)로 밀린다.
 # 증상이 "동작하지만 비싸고 느리다" 라서 알아채기 어렵다(§6 참조).
-Environment=PATH=/root/.pyenv/plugins/pyenv-virtualenv/shims:/root/.pyenv/shims:/root/.pyenv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/root/.local/bin:/root/.cargo/bin
+Environment=PATH=/path/to/python/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/path/to/home/.local/bin
 # bash -c 래핑 이유: systemd 239(RHEL 8)는 StandardOutput=append: 를 모른다
 # (그대로 쓰면 status=209/STDOUT 으로 죽는다).
-ExecStart=/bin/bash -c "exec /root/.pyenv/versions/3.11.11/bin/python /root/prism-insight/archive_api.py >> /root/prism-insight/logs/archive_api.log 2>&1"
+ExecStart=/bin/bash -c "exec /path/to/python /path/to/prism-insight/archive_api.py >> /path/to/prism-insight/logs/archive_api.log 2>&1"
 Restart=always
 RestartSec=5
 
@@ -261,13 +261,13 @@ ss -tln | grep 8765
 # LISTEN 0  2048  127.0.0.1:8765  0.0.0.0:*
 ```
 
-### 4-2. app-server 설정
+### 4-2. 앱 서버 설정
 
 ```bash
 # 1. 앱 서버에 prism 유저 SSH 키 있는지 확인 (없으면 생성)
 sudo -u prism ssh-keygen -t ed25519 -f ~prism/.ssh/id_ed25519 -N ""
 
-# 2. prism 공개 키를 db-server에 등록 (포트 포워드 전용 권한)
+# 2. prism 공개 키를 DB 서버에 등록 (포트 포워드 전용 권한)
 PRISM_PUB=$(sudo cat /home/prism/.ssh/id_ed25519.pub)
 ssh root@DB_SERVER_IP "echo 'command=\"echo tunnel-only\",no-pty,no-X11-forwarding,no-agent-forwarding,no-user-rc,permitopen=\"127.0.0.1:8765\" $PRISM_PUB' >> ~/.ssh/authorized_keys"
 
@@ -275,7 +275,7 @@ ssh root@DB_SERVER_IP "echo 'command=\"echo tunnel-only\",no-pty,no-X11-forwardi
 #      bin/archive_tunnel.sh 의 while 루프는 systemd Restart=always 가 대체한다.
 cat > /etc/systemd/system/prism-archive-tunnel.service <<'EOF'
 [Unit]
-Description=PRISM Archive API SSH tunnel (app-server -> db-server:8765)
+Description=PRISM Archive API SSH tunnel (app server -> DB server:8765)
 After=network-online.target
 Wants=network-online.target
 
@@ -294,10 +294,10 @@ EOF
 systemctl daemon-reload && systemctl enable --now prism-archive-tunnel.service
 systemctl is-active prism-archive-tunnel.service
 
-# 5. .env에 app-server 설정 추가
+# 5. .env에 앱 서버 설정 추가
 sudo -u prism tee -a /home/prism/prism-insight/.env <<EOF
 ARCHIVE_API_URL=http://127.0.0.1:8765
-ARCHIVE_API_KEY=<db-server와 동일 값>
+ARCHIVE_API_KEY=<DB 서버와 동일 값>
 INSIGHT_DAILY_LIMIT=20
 EOF
 
@@ -305,7 +305,7 @@ EOF
 sudo -u prism curl -s http://127.0.0.1:8765/health
 ```
 
-### 4-3. app-server 봇 실행 (login shell PATH 필수)
+### 4-3. 앱 서버 봇 실행 (login shell PATH 필수)
 
 ```bash
 sudo -iu prism bash -c '
@@ -319,7 +319,7 @@ sudo -iu prism bash -c '
 
 ### 4-4. 프로덕션 추천 — systemd 서비스
 
-`/etc/systemd/system/prism-archive-api.service` (db-server):
+`/etc/systemd/system/prism-archive-api.service` (DB 서버):
 ```ini
 [Unit]
 Description=PRISM Archive API
@@ -327,9 +327,9 @@ After=network.target
 
 [Service]
 User=root
-WorkingDirectory=/root/prism-insight
-EnvironmentFile=/root/prism-insight/.env
-ExecStart=/root/prism-insight/bin/python archive_api.py
+WorkingDirectory=/path/to/prism-insight
+EnvironmentFile=/path/to/prism-insight/.env
+ExecStart=/path/to/prism-insight/bin/python archive_api.py
 Restart=always
 RestartSec=5
 
@@ -337,10 +337,10 @@ RestartSec=5
 WantedBy=multi-user.target
 ```
 
-`/etc/systemd/system/archive-tunnel.service` (app-server):
+`/etc/systemd/system/archive-tunnel.service` (앱 서버):
 ```ini
 [Unit]
-Description=SSH tunnel to archive-api on db-server
+Description=SSH tunnel to archive-api on the DB server
 After=network-online.target
 
 [Service]
@@ -360,8 +360,8 @@ WantedBy=multi-user.target
 
 ```bash
 systemctl daemon-reload
-systemctl enable --now prism-archive-api           # db-server
-systemctl enable --now archive-tunnel              # app-server
+systemctl enable --now prism-archive-api           # DB 서버
+systemctl enable --now archive-tunnel              # 앱 서버
 ```
 
 ---
@@ -371,7 +371,7 @@ systemctl enable --now archive-tunnel              # app-server
 - [ ] `ARCHIVE_API_KEY` 32자 이상의 무작위 토큰 (`openssl rand -hex 32`)
 - [ ] `ARCHIVE_API_HOST=127.0.0.1` — 공용 인터넷 노출 금지
 - [ ] `ss -tln | grep 8765`로 바인드 확인
-- [ ] db-server `authorized_keys`에서 app-server 키에 `command="echo tunnel-only", permitopen="127.0.0.1:8765"` 제한 적용
+- [ ] DB 서버 `authorized_keys`에서 앱 서버 키에 `command="echo tunnel-only", permitopen="127.0.0.1:8765"` 제한 적용
 - [ ] Telegram 봇 토큰 `.env`에만 저장 (git ignored)
 - [ ] `mcp_agent.secrets.yaml` git ignored
 - [ ] `.gitignore`에 `archive.db*`, `*.db`, `logs/`, `.env` 포함
@@ -389,21 +389,21 @@ systemctl enable --now archive-tunnel              # app-server
   사용자에게는 "🛠 인사이트 서비스가 일시적으로 중단되어 있습니다" 가 나간다.
 
   ```bash
-  # app-server: 터널
+  # 앱 서버: 터널
   systemctl status prism-archive-tunnel.service
   ss -tln | grep 8765
   sudo -u prism curl -s http://127.0.0.1:8765/health
 
-  # db-server: API 본체
+  # DB 서버: API 본체
   systemctl status prism-archive-api.service
   curl -s http://127.0.0.1:8765/health
-  tail -50 /root/prism-insight/logs/archive_api.log
+  tail -50 /path/to/prism-insight/logs/archive_api.log
   ```
 
   둘 중 하나라도 `enabled` 가 아니면 재부팅 때 다시 죽는다:
   ```bash
-  systemctl is-enabled prism-archive-tunnel.service   # app-server
-  systemctl is-enabled prism-archive-api.service      # db-server
+  systemctl is-enabled prism-archive-tunnel.service   # 앱 서버
+  systemctl is-enabled prism-archive-api.service      # DB 서버
   ```
 
 ### `/insight` 가 느리고 유료 도구만 쓴다 (무료 MCP 서버 조용한 죽음)

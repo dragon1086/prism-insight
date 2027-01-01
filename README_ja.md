@@ -316,7 +316,7 @@ PRISM-INSIGHTは、**韓国（KOSPI/KOSDAQ）** と **米国（NYSE/NASDAQ）** 
 
 弱い相場向けのインバースETF売買は別に運用しています。
 
-変更履歴（韓国語）: [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md)。設計ドキュメント（韓国語）: [投資の方向性](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [トリガー優先順位](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [主導株の保有](docs/RUNNER_HOLD_RULE_ko.md) · [週次レポート](docs/WEEKLY_RUNNER_REPORT_ko.md) · [2週間レビュー](docs/TWO_WEEK_REVIEW_ko.md)
+変更履歴（韓国語）: [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md)。
 
 ---
 
@@ -349,8 +349,6 @@ PRISMはルールを変える前に、自らの過去の候補と取引でその
 - **再エントリーは監視期間ごとに最大3回** まで。以前の1回制限は、利益の出た再エントリーを切り捨てていました（韓国 7件中4件、米国 43件中13件）。
 - **PRISM自身の記録に基づくトリガーの優先順位** を導入し、出来高急増トリガーは株価が上昇している場合のみ拾うように修正しました。
 
-教訓台帳の全文（韓国語）: [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md)
-
 ---
 
 ## ドキュメント
@@ -362,12 +360,6 @@ PRISMはルールを変える前に、自らの過去の候補と取引でその
 | [docs/PIPELINE_ARCHITECTURE_ko.md](docs/PIPELINE_ARCHITECTURE_ko.md) | スクリーニング → 分析 → 売買 → フィードバックの設計（韓国語） |
 | [docs/TRIGGER_BATCH_ALGORITHMS.md](docs/TRIGGER_BATCH_ALGORITHMS.md) | 急騰検出アルゴリズム |
 | [docs/TRADING_JOURNAL.md](docs/TRADING_JOURNAL.md) | 売買メモリシステム |
-| [docs/TRADING_CHANGE_REVIEW_HARNESS.md](docs/TRADING_CHANGE_REVIEW_HARNESS.md) | 投資の方向性と売買ルール変更のレビュー手順（韓国語） |
-| [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md) | 研究の教訓台帳: 検証・採用・見送りの記録（韓国語） |
-| [docs/TRIGGER_QUALITY_PRIORITY_ko.md](docs/TRIGGER_QUALITY_PRIORITY_ko.md) | PRISM自身の記録に基づくトリガーの優先順位（韓国語） |
-| [docs/RUNNER_HOLD_RULE_ko.md](docs/RUNNER_HOLD_RULE_ko.md) | 主導株の保有ルール（韓国語） |
-| [docs/WEEKLY_RUNNER_REPORT_ko.md](docs/WEEKLY_RUNNER_REPORT_ko.md) | 週次の主導株レポート（韓国語） |
-| [docs/TWO_WEEK_REVIEW_ko.md](docs/TWO_WEEK_REVIEW_ko.md) | 10月の変更に対する2週間レビュー（韓国語） |
 
 ---
 

@@ -316,7 +316,7 @@ Realized returns of a **simulated account** split into 10 equal slots. Closed tr
 
 Inverse ETF trades for weak markets run separately.
 
-Release notes (Korean): [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md). Design notes (Korean): [direction](docs/TRADING_CHANGE_REVIEW_HARNESS.md) · [trigger priority](docs/TRIGGER_QUALITY_PRIORITY_ko.md) · [leader hold](docs/RUNNER_HOLD_RULE_ko.md) · [weekly report](docs/WEEKLY_RUNNER_REPORT_ko.md) · [two-week review](docs/TWO_WEEK_REVIEW_ko.md)
+Release notes (Korean): [v2.25](docs/RELEASE_NOTES_v2.25.0.md) · [v2.26](docs/RELEASE_NOTES_v2.26.0.md) · [v2.27](docs/RELEASE_NOTES_v2.27.0.md).
 
 ---
 
@@ -349,8 +349,6 @@ Before a rule changes, PRISM replays it on its own past candidates and trades, a
 - **Up to 3 re-entry attempts** in each watch period. The old one-time limit had cut off profitable re-entries (Korea 4 of 7, US 13 of 43).
 - **Trigger priority from PRISM's own record**, and a volume-surge trigger that now requires a rising price.
 
-Full ledger (Korean): [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md)
-
 ---
 
 ## Documentation
@@ -362,12 +360,6 @@ Full ledger (Korean): [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md)
 | [docs/PIPELINE_ARCHITECTURE_ko.md](docs/PIPELINE_ARCHITECTURE_ko.md) | Screening → analysis → trading → feedback design (KO) |
 | [docs/TRIGGER_BATCH_ALGORITHMS.md](docs/TRIGGER_BATCH_ALGORITHMS.md) | Surge detection algorithms |
 | [docs/TRADING_JOURNAL.md](docs/TRADING_JOURNAL.md) | Trading memory system |
-| [docs/TRADING_CHANGE_REVIEW_HARNESS.md](docs/TRADING_CHANGE_REVIEW_HARNESS.md) | Investment direction and the review checklist for trading changes (KO) |
-| [docs/RESEARCH_LESSONS_ko.md](docs/RESEARCH_LESSONS_ko.md) | Research lessons ledger: what was tested, kept, and dropped (KO) |
-| [docs/TRIGGER_QUALITY_PRIORITY_ko.md](docs/TRIGGER_QUALITY_PRIORITY_ko.md) | Trigger priority from PRISM's own record (KO) |
-| [docs/RUNNER_HOLD_RULE_ko.md](docs/RUNNER_HOLD_RULE_ko.md) | Leader hold rule (KO) |
-| [docs/WEEKLY_RUNNER_REPORT_ko.md](docs/WEEKLY_RUNNER_REPORT_ko.md) | Weekly leader report (KO) |
-| [docs/TWO_WEEK_REVIEW_ko.md](docs/TWO_WEEK_REVIEW_ko.md) | Two-week review of the October changes (KO) |
 
 ---
 

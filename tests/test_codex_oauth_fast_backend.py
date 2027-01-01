@@ -454,7 +454,7 @@ def _gated_stream():
 
 def test_mcp_boot_is_serialized_until_first_event(monkeypatch, _trusted_codex, tmp_path) -> None:
     """A second Codex process may only boot its MCP servers after the first
-    reports its first event; model turns then overlap (1-vCPU db-server)."""
+    reports its first event; model turns then overlap (1-vCPU batch host)."""
     import subprocess
     import threading
 
