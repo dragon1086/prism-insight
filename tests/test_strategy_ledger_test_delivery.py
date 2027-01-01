@@ -1,7 +1,10 @@
 """No Telegram calls: every HTTP session is a test double."""
 import asyncio
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 from unittest.mock import MagicMock
 
 import pytest
@@ -10,11 +13,17 @@ from prism_core.strategy_ledger import StrategyLedger
 from prism_core.strategy_ledger_outbox import StrategyLedgerOutbox
 from prism_core import strategy_ledger_test_delivery as delivery
 
+ROOT = Path(__file__).resolve().parents[1]
 TOKEN = "123456:CANARY_NOT_A_REAL_TELEGRAM_TOKEN_12345"
-CHAT = delivery.AUTHORIZED_TEST_CHAT_ID
+CHAT = 123456789
 T0 = "2026-09-10T00:00:00Z"
 T1 = "2026-09-10T01:00:00Z"
 T2 = "2026-09-10T02:00:00Z"
+
+
+@pytest.fixture(autouse=True)
+def authorized_chat(monkeypatch):
+    monkeypatch.setattr(delivery, "AUTHORIZED_TEST_CHAT_ID", CHAT)
 
 
 @pytest.fixture(autouse=True)
@@ -129,6 +138,26 @@ async def test_frozen_slots_text_and_exact_destination_ack_once_then_restart(box
 @pytest.mark.asyncio
 @pytest.mark.parametrize("chat", [None, str(CHAT), True, 0, -CHAT, CHAT + 1, "@broadcast"])
 async def test_wrong_chat_blocks_before_claim_or_transport(box, deny_real_http, chat):
+    outbox, notice = box
+    assert (await send(outbox, notice, chat_id=chat))["reason"] == "UNAUTHORIZED_TEST_CHAT"
+    assert outbox.status(notice["notice_id"])["status"] == "READY"
+    deny_real_http.assert_not_called()
+
+
+@pytest.mark.parametrize("value, expected", [(None, None), ("", None), ("0", None), (str(CHAT), CHAT)])
+def test_authorized_chat_comes_from_environment(value, expected):
+    env = {k: v for k, v in os.environ.items() if k != "TELEGRAM_TEST_CHAT_ID"}
+    if value is not None:
+        env["TELEGRAM_TEST_CHAT_ID"] = value
+    code = "from prism_core import strategy_ledger_test_delivery as d; print(d.AUTHORIZED_TEST_CHAT_ID)"
+    out = subprocess.run([sys.executable, "-c", code], env=env, cwd=ROOT, capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == str(expected)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("chat", [None, 0, CHAT])
+async def test_no_authorized_chat_blocks_every_destination(box, deny_real_http, monkeypatch, chat):
+    monkeypatch.setattr(delivery, "AUTHORIZED_TEST_CHAT_ID", None)
     outbox, notice = box
     assert (await send(outbox, notice, chat_id=chat))["reason"] == "UNAUTHORIZED_TEST_CHAT"
     assert outbox.status(notice["notice_id"])["status"] == "READY"
