@@ -34,6 +34,18 @@ def _object(properties):
                 additionalProperties=False)
 
 
+def flat_wait_only(context):
+    """Narrow the flat review only. Execution still checks fresh state independently."""
+    if (context.get('scenario_id') is not None or context.get('positions') != []
+            or context.get('pending_entries') != []):
+        return False
+    convergence = context.get('entry_convergence')
+    return (context.get('new_risk_blocked') is True
+            or (context.get('recovery') or {}).get('first_observation') is True
+            or ('entry_convergence' in context and
+                (not isinstance(convergence, dict) or convergence.get('status') != 'ALLOWED')))
+
+
 def response_schema(context):
     properties = {key: {"type": "integer" if type(value) is int else "string",
                         "enum": [value]} for key, value in identity_fields(context).items()}
@@ -98,6 +110,8 @@ def response_schema(context):
             "invalidation": {"type": "string"}}), {"type": "null"}]}
         if recovery.get("phase") == "OBSERVING" and recovery.get("first_observation") is True:
             properties["action"]["enum"] = ["WAIT"]
+    if flat_wait_only(context):
+        properties["action"]["enum"] = ["WAIT"]
     if context.get("entry_contract_version") in (1, 2):
         from live.scenario_entry_contract import assessment_schema, entry_contract_schema
         properties["entry_contract"] = {"anyOf": [entry_contract_schema(context['entry_contract_version']), {"type": "null"}]}

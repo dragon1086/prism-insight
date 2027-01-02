@@ -12,6 +12,8 @@ from live.scenario_demo_policy import SETTING_KEYS, validate_replay_settings
 def source_digest(root):
     package = root / "prism-btc"
     files = list((root / "utils").glob("btc*.py"))
+    # Live review recording and verification import this shared implementation.
+    files.append(package / "analysis" / "scenario_review_tape.py")
     for name in ("live", "engine", "core", "collector", "backtest"):
         files.extend((package / name).rglob("*.py"))
     hashes = {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -59,6 +61,10 @@ def verify(root, deployment):
         if module is not None and (not getattr(module, "__file__", None) or
                                    Path(module.__file__).resolve().parent != root / "prism-btc" / name):
             raise ValueError("mixed_replay_source")
+    tape = sys.modules.get("analysis.scenario_review_tape")
+    if tape is not None and (not getattr(tape, "__file__", None) or
+            Path(tape.__file__).resolve() != root / "prism-btc" / "analysis" / "scenario_review_tape.py"):
+        raise ValueError("mixed_replay_source")
     if deployment["source"] != source_digest(root):
         raise ValueError("demo_source_mismatch")
     return validate_replay_settings(deployment["settings"])

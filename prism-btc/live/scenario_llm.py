@@ -41,7 +41,7 @@ Partial SL is optional: reduce on evidenced weakening, not routine entry noise.
 """
 
 
-MA_STRUCTURE_PROMPT = """Use 1h for primary direction and 30m for entry timing and price/volume follow-through. Priority is 1h > 30m > 4h > 1d > 1w; 1h dominates. The minimum analysis timeframe is 30m; no shorter-frame or 12h judgment. Higher frames provide broader direction and material obstacles, not unanimous entry requirements. Host recovery and price authority stay binding. Forming bars are provisional. current_primary_frame_facts contains forming Last endpoints; confirmed closes come from timestamped recent_confirmed_bars or CONFIRMED ma_structure points, not an invented confirmed.close. Keep each frame, phase and timestamp separate.
+MA_STRUCTURE_PROMPT = """Use 1h for primary direction and 30m for entry timing and price/volume follow-through. Priority is 1h > 30m > 4h > 1d > 1w; 1h dominates. The minimum analysis timeframe is 30m; no shorter-frame or 12h judgment. Higher frames provide broader direction and material obstacles, not unanimous entry requirements. Host recovery and price authority stay binding. Forming bars are provisional. When supplied, current_primary_frame_facts contains forming Last endpoints; confirmed closes come from timestamped recent_confirmed_bars or CONFIRMED ma_structure points, not an invented confirmed.close. Keep each frame, phase and timestamp separate.
 
 Price above/below MA10/MA35 describes location, not direction. Use supplied close sequences, MA slopes, relative_crossings and absolute gap transitions to distinguish progress, compression, convergence and expansion; do not transfer one frame's state to another. A changing MA line passing a flat price is not a price breakout. Read gap states from ma_structure confirmed_gap/forming_gap; normalized distance is not the direction of gap change. relative_crossings gives close-to-close side changes, not intrabar order; separate price and MA movement. Curb new risk during convergence; watch sustained narrowing then rapid widening with price/volume progress. A widening gap alone is not a strong trend. Lower-priority disagreement is not an automatic veto. Follow the host convergence restriction rather than inventing a stricter veto.
 
@@ -166,7 +166,7 @@ is not proof targets are live. No risk-budget credit; FAILED still requires full
 HOLDING_MANAGEMENT_PROMPT = """For verified holdings compare the original thesis, current 1h direction and 30m progress/reaction timing and participation with prior actions in this same scenario. No sub30m Mark-speed trend judgment; current Mark remains execution/protection input. Holding is not a fresh-entry test. SUSTAINED DIRECTION: preserve meaningful exposure through normal pullbacks; {continuation} Compare the supplied 1h MA10/ATR TREND reference. Do not ratchet protection on every tick.
 WEAKENING/RANGE: compare protected WAIT, permitted stop revision, a realistic nearer partial TP, conditional partial SL/reduction and full EXIT using supplied whole-trade outcomes. After partial profit compare net at mark versus the current stop and renewed 30m/1h progress: an intact slower-frame direction does not require retaining all remaining exposure. Consider the 30m-ATR REACTION reference after meaningful favorable progress. This is not an automatic breakeven or exit-on-pullback rule; do not choke SL on entry noise or use old losses to justify recovery bets. Faster adverse progress can justify faster action when evidenced in the30m/1h structure; another five-minute slot alone cannot.
 Review permitted reduction, protection or EXIT without waiting for a confirmed 1h MA10 close when current progress deteriorates; hard protection never waits and genuine invalidation never waits for a candle close. Preserve a bounded traversal and the original risk budget. Only an offered stop restoration may widen protection after host validation. Target changes alone do not protect profit; retain native SL. Rounding dust is not a meaningful runner.
-Consider permitted incremental adds only for fresh edge, not unused budget or prior profit. A missing cost-positive stop does not require retaining deteriorating exposure.
+A missing cost-positive stop does not require retaining deteriorating exposure.
 """
 
 
@@ -179,15 +179,23 @@ def holding_management_instructions(text, context):
         'LONG': 'a strong rise can support a LONG runner.',
         'SHORT': 'a strong decline can support a SHORT runner.',
     }.get(context.get('side'), 'a strong trend can support a runner.')
-    return text + HOLDING_MANAGEMENT_PROMPT.format(continuation=continuation)
+    guidance = HOLDING_MANAGEMENT_PROMPT.format(continuation=continuation)
+    if (not context.get('new_risk_blocked') and not context.get('recovery_contract_version')
+            and (context.get('entry_convergence') or {}).get('status', 'ALLOWED') == 'ALLOWED'):
+        guidance += 'Consider permitted incremental adds only for fresh edge, not unused budget or prior profit.\n'
+    return text + guidance
 
 
 def system_instructions(context):
     """One policy source for single-proposal and calculated review callers."""
+    from live.scenario_contract import flat_wait_only
     text = SYSTEM_PROMPT + MA_STRUCTURE_PROMPT
     if ('scenario_id' in context and context['scenario_id'] is None and context.get('positions') == []
             and context.get('pending_entries') == []):
-        text += FLAT_ENTRY_PROMPT
+        if flat_wait_only(context):
+            text += "Flat WAIT only. Explain the restriction and evidence needed for a future review. Do not propose an entry.\n"
+        else:
+            text += FLAT_ENTRY_PROMPT
     if context.get('pending_entries') and context.get('pending_wait_policy_version') == 1:
         text += PENDING_WAIT_PROMPT
     if type(context.get('entry_contract_version')) is int and context['entry_contract_version'] in (1, 2):
@@ -197,9 +205,16 @@ def system_instructions(context):
 absent flags are UNKNOWN. Use OBSERVE with WAIT, PROBE with OPEN when requested.
 Reentry needs independent current evidence and exact changed_evidence paths, not just
 changed numbers or a prior win. No promotion arithmetic or higher cap requests.
-Original-batch-only: zero chase, no later adds; protection survives entry expiry.
+Protection survives entry expiry.
 baseline_kind is historical, not current first_observation. Unsettled exposure grants no attempt.
 """
+        recovery = context.get("recovery") or {}
+        if (context['recovery_contract_version'] == 2 and recovery.get('offered_stage') == 2
+                and (context.get('recovery_normal_permission') is True
+                     or (recovery.get('phase') == 'OBSERVING' and recovery.get('eligible') is True))):
+            text += "Only host-permitted NORMAL actions may use bounded chase or same-scenario additions. Respect schema limits and all guards.\n"
+        else:
+            text += "Original-batch-only: zero chase, no later adds.\n"
     text += convergence_entry_instructions(context)
     text = holding_management_instructions(text, context)
     return immediate_reduce_instructions(text, context)

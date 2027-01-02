@@ -4,6 +4,14 @@ This is the shared guide for coding agents working in this public repository. Co
 Claude Code imports it from `CLAUDE.md`. It holds general development rules only. If your setup loads a
 personal guide (`AGENTS.override.md` or `CLAUDE.local.md`, neither tracked), that guide takes precedence.
 
+## Trading design across KR, US and BTC
+
+Keep policy decisions separate from order I/O and settlement. Reuse the same policy in production
+and replay. Trace callers and consumers before changing behavior. Check actual model messages,
+schemas and final validation together for each position and permission state. Regime guidance
+must stay within the permitted actions. Test unaffected paths, mirrored directions and recovery
+as well as the changed case. Separate behavior-preserving refactors from strategy experiments.
+
 ## Project
 
 PRISM-INSIGHT is an AI stock analysis and automated trading system for Korea (KR) and the US,

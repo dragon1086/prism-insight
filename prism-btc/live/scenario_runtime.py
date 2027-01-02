@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import json
 import logging
+
+from live import scenario_first_break
 import math
 import sqlite3
 import time
@@ -847,6 +849,51 @@ class ScenarioRuntime:
                 exc, BrokerCancellationPending) else 'submission_unknown', model_called=False)
         return dict(status='intent_pending', reason='awaiting_exact_evidence', model_called=False)
 
+    def _restricted_observation(self, current, ctx, snap, slot, now, captured):
+        if (self.calculated_review_enabled and ctx.get('scenario_id') is None
+                and ctx.get('positions') == [] and ctx.get('pending_entries') == []
+                and ctx.get('accounting_status') == 'confirmed'
+                and ctx['entry_convergence']['status'] == 'BLOCKED'
+                and ctx.get('recovery_observing') is True
+                and isinstance(current.get('recovery', {}).get('baseline'), dict)
+                and bool(current['recovery']['baseline'])
+                and isinstance(current['recovery'].get('baseline_input_id'), str)
+                and bool(current['recovery']['baseline_input_id'])
+                and type(current['recovery'].get('baseline_slot')) is int
+                and current['recovery']['baseline_slot'] < slot):
+            # Record bounded public MA facts even while entry is restricted; no model or state promotion.
+            from engine.scenario_ma_context import build_ma_structure_context
+            from live.scenario_analysis_frames import PRIMARY_FRAMES
+            structure = build_ma_structure_context(snap, dict(now=now))
+            observations = dict(scope='PRIMARY_MA_CONTEXT_NOT_MODEL_REVIEW_OR_ORDER_AUTHORITY',
+                snapshot_as_of_ms=snap['as_of_ms'], decision_priority=structure['decision_priority'],
+                entry_convergence=ctx['entry_convergence'],
+                primary={tf:structure['primary'][tf] for tf in PRIMARY_FRAMES})
+            # No entry is legal under the existing gate; do not ask a model to invent one.
+            return dict(status='observation_only', reason='entry_convergence_restricted',
+                        market_observation_facts=observations,
+                        model_called=False, market_observation_only=True,
+                        market_observation_status='observed', verified_flat=True,
+                        observed_at_ms=int(captured*1000))
+
+    def _prepare_review_context(self, current, ctx, snap, slot, now, closed_history):
+        if (self.calculated_review_enabled and 'single' not in self.research_review_mode
+                and ctx.get('scenario_id') is not None and ctx.get('positions')):
+            from live.scenario_explanation import prepare_source
+            if self.holding_comparison_fraction is not None:
+                ctx['holding_comparison_fraction'] = self.holding_comparison_fraction
+            ctx['explanation_contract_version'] = 1
+            prepare_source(snap, ctx)
+        if ctx.get('entry_contract_version') == 2 and ctx.get('scenario_id') is None:
+            ctx['entry_goal_decision_slot'] = slot
+        from live.scenario_entry_goal import prepare_goal_source
+        prepare_goal_source(snap, ctx)
+        from live.scenario_position_flow import build_position_flow
+        ctx["position_flow"] = build_position_flow(self.conn, current["active"], ctx, now, snapshot=snap)
+        ctx['last_closed_trade'] = closed_history
+        if self.first_break:
+            scenario_first_break.present(current['active'], ctx, slot)
+
     def _tick(self, claimed):
         """One synchronous tick; callers may run independent protection separately."""
         slot = int(self.clock() // 300)
@@ -971,48 +1018,10 @@ class ScenarioRuntime:
                     if self.size_trial:
                         from live.scenario_risk_allocation import bind_breakout_cap
                         bind_breakout_cap(self.size_trial, current, snap, ctx, now)
-                    if (self.calculated_review_enabled and ctx.get('scenario_id') is None
-                            and ctx.get('positions') == [] and ctx.get('pending_entries') == []
-                            and ctx.get('accounting_status') == 'confirmed'
-                            and ctx['entry_convergence']['status'] == 'BLOCKED'
-                            and ctx.get('recovery_observing') is True
-                            and isinstance(current.get('recovery', {}).get('baseline'), dict)
-                            and bool(current['recovery']['baseline'])
-                            and isinstance(current['recovery'].get('baseline_input_id'), str)
-                            and bool(current['recovery']['baseline_input_id'])
-                            and type(current['recovery'].get('baseline_slot')) is int
-                            and current['recovery']['baseline_slot'] < slot):
-                        # Record bounded public MA facts even while entry is restricted; no model or state promotion.
-                        from engine.scenario_ma_context import build_ma_structure_context
-                        from live.scenario_analysis_frames import PRIMARY_FRAMES
-                        structure = build_ma_structure_context(snap, dict(now=now))
-                        observations = dict(scope='PRIMARY_MA_CONTEXT_NOT_MODEL_REVIEW_OR_ORDER_AUTHORITY',
-                            snapshot_as_of_ms=snap['as_of_ms'], decision_priority=structure['decision_priority'],
-                            entry_convergence=ctx['entry_convergence'],
-                            primary={tf:structure['primary'][tf] for tf in PRIMARY_FRAMES})
-                        # No entry is legal under the existing gate; do not ask a model to invent one.
-                        return dict(status='observation_only', reason='entry_convergence_restricted',
-                                    market_observation_facts=observations,
-                                    model_called=False, market_observation_only=True,
-                                    market_observation_status='observed', verified_flat=True,
-                                    observed_at_ms=int(captured*1000))
-                if (self.calculated_review_enabled and 'single' not in self.research_review_mode
-                        and ctx.get('scenario_id') is not None and ctx.get('positions')):
-                    from live.scenario_explanation import prepare_source
-                    if self.holding_comparison_fraction is not None:
-                        ctx['holding_comparison_fraction'] = self.holding_comparison_fraction
-                    ctx['explanation_contract_version'] = 1
-                    prepare_source(snap, ctx)
-                if ctx.get('entry_contract_version') == 2 and ctx.get('scenario_id') is None:
-                    ctx['entry_goal_decision_slot'] = slot
-                from live.scenario_entry_goal import prepare_goal_source
-                prepare_goal_source(snap, ctx)
-                from live.scenario_position_flow import build_position_flow
-                ctx["position_flow"] = build_position_flow(self.conn, current["active"], ctx, now, snapshot=snap)
-                ctx['last_closed_trade'] = closed_history
-                if self.first_break:
-                    from live import scenario_first_break
-                    scenario_first_break.present(current['active'], ctx, slot)
+                    observation = self._restricted_observation(current, ctx, snap, slot, now, captured)
+                    if observation is not None:
+                        return observation
+                self._prepare_review_context(current, ctx, snap, slot, now, closed_history)
                 if ctx.get("recovery_observing"):
                     recovery_input_event = recovery.prepare_input(self.conn, current, ctx, snap, slot, self.clock())
                     # Baseline, mandatory INPUT and the full decision input must
