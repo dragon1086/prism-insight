@@ -313,7 +313,10 @@ export interface Season3Block {
   monthly: { month: string; return_pct: number }[]
   risk: { sessions: number; volatility_pct: number; benchmark_volatility_pct: number; beta: number | null } | null
   risk_min_sessions: number
+  /** Trades bought and closed this season */
   simulator_stats: TradeStats
+  /** Trades closed this season but bought in season 2; absent in JSON written before this field */
+  carried_stats?: TradeStats
   previous: TradeStats & { from: string | null; to: string | null }
 }
 

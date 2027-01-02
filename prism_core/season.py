@@ -2,7 +2,8 @@
 
 Two bases, never mixed in one message:
 - Simulator messages (batch Telegram): the strategy ledger. Per-trade statistics only
-  (win rate, average win, average loss, win/loss ratio) for trades closed this season.
+  (win rate, average win, average loss, win/loss ratio) for trades bought and closed this season.
+  Positions carried over from Season 2 are counted apart: their return starts at the old buy price.
 - Account report (18:00 Telegram): the primary account's daily valuation ledger
   (prism_core/account_nav.py) as a time-weighted return against the same-period index.
 
@@ -13,7 +14,7 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 from prism_core import account_nav as nav
@@ -54,19 +55,33 @@ def closed_trade_stats(profit_rates: Iterable[float]) -> Dict[str, Any]:
             "avg_win": avg_win, "avg_loss": avg_loss, "ratio": ratio}
 
 
+def season3_trade_stats(trades: Iterable[Tuple[Any, Any]]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """trades closed this season as (profit_rate, buy_date) -> (bought this season, carried over from Season 2)."""
+    new, carried = [], []
+    for rate, buy_date in trades:
+        (new if str(buy_date or "")[:10] >= SEASON3_START else carried).append(rate)
+    return closed_trade_stats(new), closed_trade_stats(carried)
+
+
 def _pct(value: Optional[float]) -> str:
     return "없음" if value is None else f"{value:+.2f}%"
 
 
-def trade_stats_block(stats: Dict[str, Any]) -> str:
-    head = f"🔸 청산 매매 통계 (시즌3, {SEASON3_START} 이후)\n"
-    if not stats["count"]:
-        return head + "- 아직 청산한 매매가 없습니다.\n\n"
+def _trade_stats_lines(stats: Dict[str, Any]) -> str:
     ratio = "없음" if stats["ratio"] is None else f"{stats['ratio']:.2f}"
-    return (head
-            + f"- {stats['count']}건 · 승률 {stats['win_rate']:.1f}% ({stats['wins']}승 {stats['losses']}패)\n"
-            + f"- 평균 수익 {_pct(stats['avg_win'])} · 평균 손실 {_pct(stats['avg_loss'])} · 손익비 {ratio}\n"
-            + "- 매매별 수익률 통계이며 계좌 수익률과 다릅니다.\n\n")
+    return (f"- {stats['count']}건 · 승률 {stats['win_rate']:.1f}% ({stats['wins']}승 {stats['losses']}패)\n"
+            f"- 평균 수익 {_pct(stats['avg_win'])} · 평균 손실 {_pct(stats['avg_loss'])} · 손익비 {ratio}\n")
+
+
+def trade_stats_block(stats: Dict[str, Any], carried: Dict[str, Any]) -> str:
+    text = f"🔸 청산 매매 통계 (시즌3, {SEASON3_START} 이후 매수)\n"
+    text += _trade_stats_lines(stats) if stats["count"] else "- 아직 청산한 매매가 없습니다.\n"
+    if carried["count"]:
+        text += ("🔸 시즌2에서 넘어온 종목의 청산 (위 통계에서 제외)\n" + _trade_stats_lines(carried)
+                 + "- 시즌2 매수가부터 계산해 시즌2에 오르내린 몫이 들어 있습니다.\n")
+    if stats["count"] or carried["count"]:
+        text += "- 매매별 수익률 통계이며 계좌 수익률과 다릅니다.\n"
+    return text + "\n"
 
 
 def account_performance(rows: List[Dict[str, Any]], index_closes: Dict[str, Dict[str, float]]) -> Optional[Dict[str, Any]]:
@@ -241,7 +256,7 @@ def dashboard_block(conn, market: str, index_closes: Dict[str, Dict[str, float]]
                     now: Optional[dt.datetime] = None) -> Optional[Dict[str, Any]]:
     """Season 3 numbers for the web dashboard; None before the season starts.
     index_closes: {display name: {YYYY-MM-DD: close}}, the first one is the main benchmark.
-    trades: simulator closed trades (sell_date, profit_rate)."""
+    trades: simulator closed trades (buy_date, sell_date, profit_rate)."""
     if not season3_active(now):
         return None
     rows = season_rows(conn, market)
@@ -264,10 +279,12 @@ def dashboard_block(conn, market: str, index_closes: Dict[str, Dict[str, float]]
     def day(trade):
         return str(trade.get("sell_date") or "")[:10]
 
+    stats, carried = season3_trade_stats(
+        (t.get("profit_rate"), t.get("buy_date")) for t in trades if day(t) >= SEASON3_START)
     previous = [t for t in trades if previous_start <= day(t) < SEASON3_START]
     return {"start": SEASON3_START, "index_names": names, "account": perf, "curve": points,
             "monthly": _monthly_returns(curve), "risk": risk, "risk_min_sessions": RISK_MIN_SESSIONS,
-            "simulator_stats": closed_trade_stats(t.get("profit_rate") for t in trades if day(t) >= SEASON3_START),
+            "simulator_stats": stats, "carried_stats": carried,
             "previous": {**closed_trade_stats(t.get("profit_rate") for t in previous),
                          "from": min((day(t) for t in previous), default=None),
                          "to": max((day(t) for t in previous), default=None)}}

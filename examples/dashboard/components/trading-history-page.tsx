@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { HelpCircle } from "lucide-react"
 import type { Trade, Summary, PrismPerformance, MarketCondition, Market, Season3Block } from "@/types/dashboard"
-import { AccountRiskCard, PreviousSeasonCard, Season3Notice } from "@/components/season3-panels"
+import { AccountRiskCard, CarriedTradesCard, PreviousSeasonCard, Season3Notice } from "@/components/season3-panels"
 import { useLanguage } from "@/components/language-provider"
 import { formatCurrency as formatCurrencyUtil } from "@/lib/currency"
 
@@ -15,13 +15,15 @@ interface TradingHistoryPageProps {
   prismPerformance?: PrismPerformance[]
   marketCondition?: MarketCondition[]
   market?: Market
-  /** Season 3: list and statistics cover trades closed since its start; no summed-return curve */
+  /** Season 3: the list covers trades closed since its start, statistics only those also bought since; no summed-return curve */
   season3?: Season3Block | null
 }
 
 export function TradingHistoryPage({ history: allHistory, summary, prismPerformance = [], marketCondition = [], market = "KR", season3 }: TradingHistoryPageProps) {
   const { t, language } = useLanguage()
-  const history = season3 ? allHistory.filter((trade) => (trade.sell_date || "").slice(0, 10) >= season3.start) : allHistory
+  const closed = season3 ? allHistory.filter((trade) => (trade.sell_date || "").slice(0, 10) >= season3.start) : allHistory
+  const isCarried = (trade: Trade) => !!season3 && (trade.buy_date || "").slice(0, 10) < season3.start
+  const history = closed.filter((trade) => !isCarried(trade))
 
   const formatCurrency = (value: number) => {
     return formatCurrencyUtil(value, market, language as "ko" | "en")
@@ -411,8 +413,8 @@ export function TradingHistoryPage({ history: allHistory, summary, prismPerforma
           <p className="text-sm text-muted-foreground">
             {season3
               ? language === "ko"
-                ? `프리즘 시뮬레이터(가상 운용, 자금 10칸 기준)의 시즌3 청산 매매 (${season3.start} 이후). 매매별 수익률이며 계좌 수익률과 다릅니다.`
-                : `PRISM simulator (virtual, 10-slot capital) trades closed in season 3 (since ${season3.start}). Per-trade returns, not an account return.`
+                ? `프리즘 시뮬레이터(가상 운용, 자금 10칸 기준)의 시즌3 청산 매매 (${season3.start} 이후). 통계는 그날 이후 산 종목만 셉니다. 매매별 수익률이며 계좌 수익률과 다릅니다.`
+                : `PRISM simulator (virtual, 10-slot capital) trades closed in season 3 (since ${season3.start}). Statistics count only positions bought since then. Per-trade returns, not an account return.`
               : t("trading.description")}
           </p>
         </div>
@@ -456,6 +458,7 @@ export function TradingHistoryPage({ history: allHistory, summary, prismPerforma
         {kpi(t("trading.avgHoldingDays"), `${(avg_holding_days || 0).toFixed(0)}${t("common.days")}`, "text-foreground", t("trading.daysFromBuyToSell"))}
       </div>
 
+      {season3 && <CarriedTradesCard s3={season3} />}
       {season3 && <AccountRiskCard s3={season3} />}
 
       {/* 위험조정 성과 지표 (알파, 베타, 샤프비율, 정보비율) */}
@@ -572,10 +575,10 @@ export function TradingHistoryPage({ history: allHistory, summary, prismPerforma
 
       {/* 거래 상세 내역 */}
       <Card className="gap-0 py-0 rounded-lg shadow-none">
-        {cardHeader(t("trading.detailedHistory"), `${history.length}${t("trading.tradeCount")}`)}
+        {cardHeader(t("trading.detailedHistory"), `${closed.length}${t("trading.tradeCount")}`)}
         <CardContent className="px-0 pb-0">
           <div className="divide-y divide-border border-t border-border">
-            {history.map((trade) => (
+            {closed.map((trade) => (
               <article key={trade.id} className="px-4 sm:px-5 py-4 space-y-3">
                 {/* 종목 헤더 */}
                 <div className="flex items-start justify-between gap-3">
@@ -583,6 +586,9 @@ export function TradingHistoryPage({ history: allHistory, summary, prismPerforma
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                       <h3 className="font-medium text-foreground">{trade.company_name}</h3>
                       <span className="text-xs text-muted-foreground font-mono">{trade.ticker}</span>
+                      {isCarried(trade) && (
+                        <Badge variant="outline" className="text-[10px] font-normal text-muted-foreground">{language === "ko" ? "시즌2 매수" : "Bought in season 2"}</Badge>
+                      )}
                       {trade.scenario?.sector && (
                         <Badge variant="outline" className="text-[10px] font-normal text-muted-foreground">{trade.scenario.sector}</Badge>
                       )}
@@ -719,7 +725,7 @@ export function TradingHistoryPage({ history: allHistory, summary, prismPerforma
         </CardContent>
       </Card>
 
-      {history.length === 0 && (
+      {closed.length === 0 && (
         <Card className="gap-0 py-0 rounded-lg shadow-none">
           <CardContent className="p-10 text-center">
             <p className="text-sm text-muted-foreground">{t("trading.noData")}</p>

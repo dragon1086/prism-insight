@@ -22,9 +22,21 @@ def test_closed_trade_stats_split_wins_and_losses():
     assert stats["avg_win"] == pytest.approx(9.0)
     assert stats["avg_loss"] == pytest.approx(-2.0)
     assert stats["ratio"] == pytest.approx(4.5)
-    block = season.trade_stats_block(stats)
+    none = season.closed_trade_stats([])
+    block = season.trade_stats_block(stats, none)
     assert "5건 · 승률 40.0% (2승 3패)" in block and "손익비 4.50" in block and "계좌 수익률과 다릅니다" in block
-    assert "아직 청산한 매매가 없습니다" in season.trade_stats_block(season.closed_trade_stats([]))
+    assert "시즌2" not in block
+    assert "아직 청산한 매매가 없습니다" in season.trade_stats_block(none, none)
+
+
+def test_trades_carried_over_from_season2_are_counted_apart():
+    stats, carried = season.season3_trade_stats([
+        (44.6, "2026-11-24 05:32:52"), (-3.0, "2026-12-31 23:59:59"), (8.0, "2027-01-01 00:00:00"), (-5.0, "2027-01-04 10:00:00")])
+    assert (stats["count"], stats["avg_win"], stats["avg_loss"]) == (2, 8.0, -5.0)
+    assert (carried["count"], carried["avg_win"], carried["avg_loss"]) == (2, 44.6, -3.0)
+    only_carried = season.trade_stats_block(season.closed_trade_stats([]), carried)
+    assert "아직 청산한 매매가 없습니다" in only_carried
+    assert "시즌2에서 넘어온 종목의 청산 (위 통계에서 제외)\n- 2건" in only_carried and "+44.60%" in only_carried
 
 
 def _rows():
@@ -75,10 +87,11 @@ def test_kr_simulator_message_season3(monkeypatch):
     conn.row_factory = sqlite3.Row
     conn.execute("CREATE TABLE stock_holdings (ticker, company_name, buy_price, current_price, buy_date, scenario,"
                  " target_price, stop_loss, account_key)")
-    conn.execute("CREATE TABLE trading_history (profit_rate, scenario, account_key, sell_date)")
+    conn.execute("CREATE TABLE trading_history (profit_rate, scenario, account_key, sell_date, buy_date)")
     conn.execute("INSERT INTO stock_holdings VALUES ('005930', '삼성전자', 100, 110, '2027-01-04 10:00:00', '{}', 130, 93, 'k')")
-    conn.executemany("INSERT INTO trading_history VALUES (?, '{}', 'k', ?)",
-                     [(50.0, "2026-12-20 10:00:00"), (10.0, "2027-01-05 10:00:00"), (-5.0, "2027-01-06 10:00:00")])
+    conn.executemany("INSERT INTO trading_history VALUES (?, '{}', 'k', ?, ?)",
+                     [(50.0, "2026-12-20 10:00:00", "2026-12-01 10:00:00"), (10.0, "2027-01-05 10:00:00", "2027-01-04 10:00:00"),
+                      (-5.0, "2027-01-06 10:00:00", "2027-01-04 10:00:00"), (44.0, "2027-01-06 10:00:00", "2026-11-24 10:00:00")])
     agent = StockTrackingAgent.__new__(StockTrackingAgent)
     agent.conn, agent.cursor = conn, conn.cursor()
     agent._account_scope = lambda: ("k", "primary")
@@ -88,6 +101,7 @@ def test_kr_simulator_message_season3(monkeypatch):
     assert "시즌3 · 가상 운용 기록" in text
     assert "목표가" not in text and "손절가: 93원" in text
     assert "2건 · 승률 50.0% (1승 1패)" in text  # the 2026 trade is outside the season
+    assert "제외)\n- 1건 · 승률 100.0% (1승 0패)\n- 평균 수익 +44.00%" in text  # bought in Season 2
     assert "누적 수익률" not in text and "실제 매매와 무관" not in text
     assert "금융투자업자가 아니고" in text
 
@@ -186,7 +200,8 @@ def test_dashboard_block_account_curve_months_and_trade_stats(tmp_path):
     trades = [{"sell_date": "2025-09-28 10:00:00", "profit_rate": 50.0},   # before the previous season
               {"sell_date": "2025-10-02 10:00:00", "profit_rate": 10.0},
               {"sell_date": "2026-12-30 14:00:00", "profit_rate": -5.0},
-              {"sell_date": "2027-01-05 10:00:00", "profit_rate": 8.0}]
+              {"buy_date": "2027-01-04 10:00:00", "sell_date": "2027-01-05 10:00:00", "profit_rate": 8.0},
+              {"buy_date": "2026-12-30 15:08:45", "sell_date": "2027-01-05 10:00:00", "profit_rate": 30.0}]
     block = season.dashboard_block(_nav_conn(tmp_path, rows), "kr", closes, trades, "2025-09-29",
                                    now=dt.datetime(2027, 2, 2, tzinfo=season.KST))
     assert block["index_names"] == ["KOSPI", "KOSDAQ"]
@@ -201,6 +216,7 @@ def test_dashboard_block_account_curve_months_and_trade_stats(tmp_path):
     assert block["monthly"][1]["return_pct"] == pytest.approx(2.0)
     assert block["risk"] is None  # under 60 sessions
     assert (block["simulator_stats"]["count"], block["simulator_stats"]["wins"]) == (1, 1)
+    assert (block["carried_stats"]["count"], block["carried_stats"]["avg_win"]) == (1, 30.0)
     prev = block["previous"]
     assert (prev["count"], prev["from"], prev["to"]) == (2, "2025-10-02", "2026-12-30")
     json.dumps(block)
