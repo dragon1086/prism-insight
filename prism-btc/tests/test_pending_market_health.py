@@ -163,3 +163,18 @@ def test_pending_stop_execution_detail_without_unknown_orders(ident, stamp, body
     assert issue['level'] == 'alert' and issue['code'] == 'execution_stalled'
     assert '미확정 주문 0건' not in issue['msg']
     assert ('손절 주문의 체결 상세' in issue['msg']) == matched
+
+
+@pytest.mark.parametrize('status', ['UNKNOWN', 'LIVE'])
+@pytest.mark.parametrize('ident,stamp,matched', [('r', 2190, True), ('old', 2190, False), ('r', 1000, False)])
+def test_pending_reduce_execution_detail(status, ident, stamp, matched):
+    c = connection()
+    c.execute('UPDATE llm_scenario_children SET status=?', (status,))
+    c.execute('CREATE TABLE llm_scenario_audit_events(kind,observed_at,intent_id,body)')
+    c.execute("INSERT INTO llm_scenario_audit_events VALUES('child_lookup_gap',?,?,?)",
+              (stamp, ident, '{"child_kind":"reduce","lookup_issue":"executions_empty"}'))
+    issue = healthcheck._check_execution_stalled(c, 'demo', datetime.fromtimestamp(2200, timezone.utc))
+    assert issue['level'] == 'alert' and issue['code'] == 'execution_stalled'
+    assert ('감축 주문의 체결 상세' in issue['msg']) == matched
+    assert ('익절 주문' in issue['msg']) == matched
+    assert '미확정 주문 0건' not in issue['msg']
