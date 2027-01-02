@@ -299,3 +299,82 @@ def test_confirmed_wait_consumes_earliest_signal_without_reusing_an_old_mark():
     bounced = _quote(ctx, 31, 60002, 40)
     assert first.waited(active, _snapshot(31, 1), initial, bounced, 31)["last"] == 31
     assert not first.confirmed(initial, bounced, dict(action="REDUCE", reduce_fraction=0.5))
+
+
+def _split_case(sign):
+    import sqlite3
+    import json
+
+    def frame(slot, price):
+        snap = _snapshot(slot, sign)
+        bar = snap['timeframes']['30m']
+        last = bar['ma_path']['confirmed_points'][-1]
+        last.update(high=60010, low=59990, close=60000)
+        bar['forming'] = dict(open_time_ms=7200000, observed_at_ms=snap['as_of_ms']-500,
+                              is_confirmed=False, ohlcv=dict(high=60030, low=59970, close=price))
+        return snap
+
+    conn = sqlite3.connect(':memory:')
+    conn.execute('CREATE TABLE llm_scenario_decisions(slot, snapshot, context)')
+    origin = frame(24, 60000+sign*20)
+    origin['as_of_ms'] -= 15000
+    origin['timeframes']['30m']['forming']['observed_at_ms'] -= 15000
+    opened = dict(scenario_id=None, input_id='original', positions=[], pending_entries=[],
+                  account_captured_at=7204, mark_price=60000)
+    conn.execute("INSERT INTO llm_scenario_decisions VALUES(24,?,?)", (json.dumps(origin), json.dumps(opened)))
+    return conn, frame(25, 60000-sign*20), _quote(_sample(sign), 25, 60000-sign*20)
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_extension_review_only_narrows_reduction_and_keeps_exit(sign):
+    from live import scenario_extension_review as ext
+    conn, snap, ctx = _split_case(sign)
+    before = deepcopy(ctx)
+    ext.present(conn, snap, ctx, 25, .5)
+    assert ctx[ext.KEY]['edge'] == 60000 + sign * 10
+    assert ctx["holding_comparison_fraction"] == .5
+    assert response_schema(ctx) == response_schema(before)
+    fresh = _quote(before, 25, 60000-sign*25, 40)
+    cut = dict(action="REDUCE", reduce_fraction=.5)
+    assert ext.confirmed(ctx, fresh, cut)
+    assert not ext.confirmed(ctx, fresh, dict(cut, reduce_fraction=.6))
+    assert not ext.confirmed(ctx, _quote(before, 25, 60000+sign*20, 40), cut)
+    assert not ext.confirmed(ctx, dict(fresh, positions=[]), cut)
+    assert ext.confirmed(ctx, {}, dict(action="EXIT"))
+    assert ext.confirmed(ctx, {}, dict(action="WAIT"))
+    assert ext.confirmed(before, {}, cut)
+
+
+@pytest.mark.parametrize('case', ['continued', 'next_bar', 'stale', 'changed', 'no_quota',
+                                  'unverified', 'quarantine', 'unprotected', 'failed', 'other_slot'])
+def test_extension_does_not_disturb_normal_or_unverified_holds(case):
+    from live import scenario_extension_review as ext
+    conn, snap, ctx = _split_case(-1)
+    bar = snap['timeframes']['30m']['forming']
+    if case == 'continued':
+        bar['ohlcv']['low'] -= 10
+    elif case == 'next_bar':
+        bar['open_time_ms'] += 1800000
+    elif case == 'stale':
+        bar['observed_at_ms'] -= 300000
+    elif case == 'changed':
+        ctx['current_plan']['input_id'] = 'other'
+    elif case == 'no_quota':
+        ctx['target_status'].clear()
+    elif case == 'unverified':
+        ctx['entry_thesis']['status'] = 'UNKNOWN'
+    elif case == 'quarantine':
+        ctx['management_quarantine'] = True
+    elif case == 'unprotected':
+        ctx['protection_ok'] = False
+    elif case == 'failed':
+        ctx['entry_contract_observation']['status'] = 'FAILED'
+    before = deepcopy(ctx)
+    ext.present(conn, snap, ctx, 26 if case == 'other_slot' else 25, .5)
+    assert ctx == before
+
+
+def test_extension_review_setting_is_optional():
+    for raw in (None, '', '0', '1', 'NaN', 'oops'):
+        assert decision_protection_options({'BTC_EXTENSION_REVIEW_FRACTION': raw})['extension_fraction'] is None
+    assert decision_protection_options({'BTC_EXTENSION_REVIEW_FRACTION': '.5'})['extension_fraction'] == .5

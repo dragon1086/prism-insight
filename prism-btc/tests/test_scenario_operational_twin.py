@@ -16,7 +16,7 @@ from tests.test_scenario_replay import inputs
 
 
 def observed_settings():
-    return dict(zip(SETTING_KEYS, ("1", "0.9", "5", "2", None, None, None, None, None, None), strict=True))
+    return dict(zip(SETTING_KEYS, ("1", "0.9", "5", "2", None, None, None, None, None, None, None), strict=True))
 
 
 def test_twin_contract_uses_live_arguments_and_rejects_implicit_settings():

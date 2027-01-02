@@ -17,6 +17,7 @@ SETTING_KEYS = (
     "BTC_DEMO_OBSERVE_LOSS_STREAK",
     "BTC_FIRST_BREAK_REVIEW",
     "BTC_REGIME_FRAMING",
+    "BTC_EXTENSION_REVIEW_FRACTION",
 )
 
 
@@ -60,12 +61,16 @@ def decision_protection_options(environment):
     if raw not in {str(n) for n in range(7)}:
         raise ValueError("invalid_pre_target_first_close_slots")
     # Invalid optional advice must not prevent the normal protection cycle.
-    try:
-        fraction = float(environment.get("BTC_HOLDING_COMPARISON_FRACTION") or 0)
-    except (TypeError, ValueError, OverflowError):
-        fraction = 0
+    def optional_fraction(key):
+        try:
+            fraction = float(environment.get(key) or 0)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return fraction if 0 < fraction < 1 else None
+
     return dict(
-        holding_comparison_fraction=fraction if 0 < fraction < 1 else None,
+        holding_comparison_fraction=optional_fraction("BTC_HOLDING_COMPARISON_FRACTION"),
+        extension_fraction=optional_fraction("BTC_EXTENSION_REVIEW_FRACTION"),
         first_close_slots=int(raw),
         regime_framing=environment.get("BTC_REGIME_FRAMING") == "true",
         first_break=_first_break(environment.get("BTC_FIRST_BREAK_REVIEW")),
