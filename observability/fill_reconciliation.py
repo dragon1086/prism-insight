@@ -52,7 +52,8 @@ WHERE i.market = ? AND upper(i.side) = 'BUY' AND i.status IN ('SUBMITTED', 'UNKN
   AND i.created_at >= ? AND i.created_at < ?
 ORDER BY i.created_at
 """
-# Sells: the same columns plus the order style and the broker tag; QUEUED / FAILED rows are kept so they are reported.
+# Sells: the same columns plus the order style, the seller's own decision price and the broker tag;
+# QUEUED / FAILED rows are kept so they are reported.
 _EXIT_TARGET_SQL = """
 SELECT i.id, i.market, i.account_id, i.symbol, i.source, i.status, i.quantity, i.limit_price,
        i.source_decision_id, i.source_position_id, i.created_at,
@@ -60,7 +61,8 @@ SELECT i.id, i.market, i.account_id, i.symbol, i.source, i.status, i.quantity, i
         ORDER BY b.submitted_at DESC LIMIT 1) AS order_no,
        (SELECT b.submitted_quantity FROM broker_orders b WHERE b.intent_id = i.id AND b.accepted = 1
         ORDER BY b.submitted_at DESC LIMIT 1) AS submitted_quantity,
-       i.order_style, (SELECT b.broker FROM broker_orders b WHERE b.intent_id = i.id AND b.accepted = 1
+       i.order_style, json_extract(i.raw_request_json, '$.decision_price') AS decision_price,
+       (SELECT b.broker FROM broker_orders b WHERE b.intent_id = i.id AND b.accepted = 1
         ORDER BY b.submitted_at DESC LIMIT 1) AS broker
 FROM order_intents i
 WHERE i.market = ? AND upper(i.side) = 'SELL' AND i.status IN ('SUBMITTED', 'UNKNOWN', 'QUEUED', 'FAILED')
@@ -187,7 +189,8 @@ def load_exit_targets(db_path, market: str, day: str) -> list[dict[str, Any]]:
                     row, side="SELL", source_position_id=position_id, positions_in_order=len(positions) or None,
                     state_key=f"{row['id']}|{position_id or ''}",
                     trace_decision_id=(found["entry_decision_id"] if found else None) or row["source_decision_id"],
-                    decision_sell_price=found["exit_price"] if booked else None,
+                    # no usable position row: the price the seller wrote on its own order (absent = unknown)
+                    decision_sell_price=(found["exit_price"] if booked else None) or row["decision_price"],
                     exit_kind=found["exit_kind"] if booked else None))
     return targets
 

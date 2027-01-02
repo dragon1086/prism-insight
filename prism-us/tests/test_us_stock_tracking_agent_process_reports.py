@@ -232,6 +232,54 @@ async def test_sell_notice_distinguishes_reference_return_and_elapsed_time(
         agent.conn.close()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("journal_fails", [False, True])
+async def test_us_deferred_journal_changes_only_when_it_is_written(journal_fails):
+    async def sell(deferred):
+        agent = USStockTrackingAgent.__new__(USStockTrackingAgent)
+        agent.conn = sqlite3.connect(":memory:")
+        agent.cursor = agent.conn.cursor()
+        agent.conn.executescript("""
+            CREATE TABLE us_stock_holdings (
+                id INTEGER PRIMARY KEY, ticker TEXT, account_key TEXT, buy_price REAL
+            );
+            INSERT INTO us_stock_holdings VALUES (1, 'SNDK', 'TEST', 100);
+            CREATE TABLE us_trading_history (
+                account_key TEXT, account_name TEXT, ticker TEXT, company_name TEXT,
+                buy_price REAL, buy_date TEXT, sell_price REAL, sell_date TEXT,
+                profit_rate REAL, holding_days INTEGER, scenario TEXT,
+                trigger_type TEXT, trigger_mode TEXT, sector TEXT, exit_kind TEXT
+            );
+        """)
+        agent._account_scope = lambda: ("TEST", "test")
+        agent._mirror_position_closed = MagicMock()
+        agent._emit_exit_context_snapshot = MagicMock()
+        agent._get_trigger_win_rate = lambda _: ""
+        agent.enable_journal = True
+        agent.journal_manager = MagicMock()
+        write = agent.journal_manager.create_entry = AsyncMock(
+            side_effect=RuntimeError("journal unavailable") if journal_fails else None)
+        agent.message_queue, agent._msg_types = [], []
+        journals = [] if deferred else None
+        assert await agent.sell_stock({
+            "id": 1, "ticker": "SNDK", "company_name": "SanDisk", "buy_price": 100, "current_price": 92,
+            "buy_date": "2026-07-01 09:00:00", "scenario": json.dumps({"stop_loss": 93}),
+        }, "stop loss", exit_kind="stop", deferred_journals=journals) is True
+        ledger = agent.conn.execute(
+            "SELECT ticker, buy_price, sell_price, profit_rate, holding_days, scenario, exit_kind "
+            "FROM us_trading_history").fetchall()
+        assert agent.conn.execute("SELECT COUNT(*) FROM us_stock_holdings").fetchone() == (0,)
+        if deferred:
+            write.assert_not_awaited()
+            assert len(journals) == 1
+            await journals[0]()  # a failing journal is swallowed here, as it was inline
+        write.assert_awaited_once()
+        agent.conn.close()
+        return ledger, agent.message_queue, write.await_args
+
+    assert await sell(deferred=True) == await sell(deferred=False)
+
+
 @pytest.fixture(autouse=True)
 def isolated_fresh_quotes(monkeypatch):
     import pandas as pd

@@ -293,6 +293,94 @@ def test_live_order_is_sim_then_kis_then_telegram(tmp_db, monkeypatch):
     assert _inflight(tmp_db, "FILLED") == 1
 
 
+class JournalAgent(FakeAgent):
+    """sell_stock as the real agents do it: the journal is handed back, not awaited."""
+
+    journal_timeout = None
+
+    async def sell_stock(self, stock_data, sell_reason, *, deferred_journals, **kwargs):
+        ticker = stock_data["ticker"]
+        self.calls.append(f"sim:{ticker}")
+
+        async def write_journal():
+            self.calls.append(f"journal:{ticker}")
+            if self.journal_timeout is not None:
+                await asyncio.sleep(self.journal_timeout)
+
+        deferred_journals.append(write_journal)
+        return True
+
+
+def _two_stops(tmp_db, monkeypatch, market, *, sell_result=None):
+    from prism_core import time_windows
+
+    monkeypatch.setenv("POSITION_PENDING_KR_ENABLED", "false")
+    monkeypatch.setattr(time_windows, "us_regular_session", lambda: True)
+    monkeypatch.setattr(la, "HARDSTOP_LIVE", True)
+    monkeypatch.setattr(la, "HARDSTOP_ENABLED", True)
+    _seed(tmp_db, [_row(1, "AAA", 100.0), _row(2, "BBB", 100.0)])
+    if market == "US":
+        with sqlite3.connect(tmp_db) as conn:
+            conn.execute("ALTER TABLE stock_holdings RENAME TO us_stock_holdings")
+    calls = []
+    trader = FakeTrader({"AAA": 92.0, "BBB": 91.5}, holding_qty={"AAA": 3, "BBB": 4},
+                        sell_result=sell_result, calls=calls)
+    agent = JournalAgent(calls)
+    _patch(monkeypatch, trader, agent_holder=agent)
+
+    async def publish_loop_sell(**kwargs):
+        calls.append(f"publish:{kwargs['ticker']}:{kwargs['trade_result']['success']}")
+
+    monkeypatch.setattr("sell_broadcast.publish_loop_sell", publish_loop_sell)
+    return agent, calls
+
+
+@pytest.mark.parametrize("market", ["KR", "US"])
+def test_every_order_goes_out_before_any_journal(tmp_db, monkeypatch, market):
+    _agent, calls = _two_stops(tmp_db, monkeypatch, market)
+
+    summary = asyncio.run(la.run_market(market, "run1"))
+
+    assert summary["sold"] == 2
+    assert calls == [
+        "sim:AAA", "kis:AAA:3", "link:1", "tg", "publish:AAA:True",
+        "sim:BBB", "kis:BBB:4", "link:2", "tg", "publish:BBB:True",
+        "tg", "journal:AAA", "journal:BBB",
+    ]
+    # the price each stop was decided on stays with its own order, in both markets
+    with sqlite3.connect(tmp_db) as conn:
+        assert conn.execute(
+            "SELECT symbol, json_extract(raw_request_json, '$.decision_price'), limit_price "
+            "FROM order_intents ORDER BY symbol").fetchall() == [("AAA", "92.0", None), ("BBB", "91.5", None)]
+
+
+@pytest.mark.parametrize("market", ["KR", "US"])
+def test_a_hanging_journal_leaves_finished_orders_behind(tmp_db, monkeypatch, market):
+    agent, calls = _two_stops(tmp_db, monkeypatch, market)
+    agent.journal_timeout = 60
+
+    with pytest.raises(asyncio.TimeoutError):
+        asyncio.run(asyncio.wait_for(la.run_market(market, "run1"), timeout=2))
+
+    assert [c for c in calls if c.startswith("kis:")] == ["kis:AAA:3", "kis:BBB:4"]  # once each
+    assert _inflight(tmp_db, "FILLED") == 2
+    with sqlite3.connect(tmp_db) as conn:  # locks are free, nothing is left mid-sale
+        assert conn.execute("SELECT DISTINCT state, owner_lock FROM loop_a_position_state").fetchall() == [
+            ("SOLD", None)]
+
+
+@pytest.mark.parametrize("market", ["KR", "US"])
+def test_a_refused_order_is_handled_as_before_and_still_gets_its_journal(tmp_db, monkeypatch, market):
+    _agent, calls = _two_stops(tmp_db, monkeypatch, market,
+                               sell_result={"success": False, "message": "rejected by broker"})
+
+    summary = asyncio.run(la.run_market(market, "run1"))
+
+    assert summary["sold"] == 2 and _inflight(tmp_db, "REJECTED") == 2
+    assert [c for c in calls if c.startswith("kis:")] == ["kis:AAA:3", "kis:BBB:4"]  # no second attempt
+    assert "publish:AAA:False" in calls and calls[-2:] == ["journal:AAA", "journal:BBB"]
+
+
 def test_pending_kr_gate_does_not_change_us_legacy_path(tmp_db, monkeypatch):
     monkeypatch.setenv("POSITION_PENDING_KR_ENABLED", "true")
     monkeypatch.setattr(la, "HARDSTOP_LIVE", True)

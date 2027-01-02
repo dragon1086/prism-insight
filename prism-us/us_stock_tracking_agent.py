@@ -3568,7 +3568,8 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
             )
 
     async def sell_stock(self, stock_data: Dict[str, Any], sell_reason: str,
-                         exit_kind: Optional[str] = None) -> bool:
+                         exit_kind: Optional[str] = None,
+                         deferred_journals: Optional[list] = None) -> bool:
         """
         Process stock sale.
 
@@ -3580,6 +3581,8 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                 trend_exit→'trend_exit' (구 loop_a/loop_b)); when None it is inferred from sell_reason. Stored
                 in us_trading_history so the re-entry cooldown treats a stop-out at a
                 marginal profit as churn-risk.
+            deferred_journals: When given, the (slow, LLM-written) journal is appended here as
+                an async callable instead of awaited, so the caller can send the order first.
 
         Returns:
             bool: Sell success status
@@ -3816,21 +3819,27 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
             logger.info(f"{ticker} ({company_name}) sell complete (return: {profit_rate:.2f}%)")
 
             # Create trading journal entry (if enabled)
-            if self.enable_journal and self.journal_manager:
-                try:
-                    from prism_core.micro_split_live import journal_stock_data
-                    await self.journal_manager.create_entry(
-                        # Recorded (cost-weighted) entry and fresh scenario, same as us_trading_history.
-                        stock_data=journal_stock_data(stock_data, buy_price=buy_price, scenario=scenario_json,
-                                                      stop_changes=_stop_changes),
-                        sell_price=current_price,
-                        profit_rate=profit_rate,
-                        holding_days=holding_days,
-                        sell_reason=sell_reason
-                    )
-                    logger.info(f"US Journal entry created for {ticker}")
-                except Exception as journal_err:
-                    logger.warning(f"Failed to create US journal entry: {journal_err}")
+            async def write_journal():
+                if self.enable_journal and self.journal_manager:
+                    try:
+                        from prism_core.micro_split_live import journal_stock_data
+                        await self.journal_manager.create_entry(
+                            # Recorded (cost-weighted) entry and fresh scenario, same as us_trading_history.
+                            stock_data=journal_stock_data(stock_data, buy_price=buy_price, scenario=scenario_json,
+                                                          stop_changes=_stop_changes),
+                            sell_price=current_price,
+                            profit_rate=profit_rate,
+                            holding_days=holding_days,
+                            sell_reason=sell_reason
+                        )
+                        logger.info(f"US Journal entry created for {ticker}")
+                    except Exception as journal_err:
+                        logger.warning(f"Failed to create US journal entry: {journal_err}")
+
+            if deferred_journals is None:
+                await write_journal()
+            else:
+                deferred_journals.append(write_journal)
 
             return True
 
