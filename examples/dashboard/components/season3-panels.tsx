@@ -243,6 +243,20 @@ export function AccountRiskCard({ s3 }: { s3: Season3Block }) {
   )
 }
 
+export function CarriedTradesCard({ s3 }: { s3: Season3Block }) {
+  const ko = useKo()
+  if (!s3.carried_stats?.count) return null
+  return (
+    <TradeStatsCard
+      stats={s3.carried_stats}
+      title={ko ? "시즌2에서 넘어온 종목의 청산 (시즌3 통계에서 제외)" : "Closed positions carried over from season 2 (not in season 3 statistics)"}
+      note={ko
+        ? "시즌2 매수가부터 계산해 시즌2에 오르내린 몫이 들어 있습니다. 계좌 수익률과 다릅니다."
+        : "Measured from the season 2 buy price, so it includes moves made in season 2. Not an account return."}
+    />
+  )
+}
+
 export function PreviousSeasonCard({ s3 }: { s3: Season3Block }) {
   const ko = useKo()
   const p = s3.previous
@@ -303,7 +317,8 @@ export function Season3Dashboard({ data, market, onStockClick }: {
             {ko ? "실계좌와 별개인 가상 운용 기록입니다. 금액·체결이 실계좌와 다를 수 있습니다." : "A virtual record separate from the real account; amounts and fills can differ."}
           </p>
         </div>
-        <TradeStatsCard stats={s3.simulator_stats} title={ko ? `청산 매매 통계 (시즌3, ${s3.start} 이후)` : `Closed-trade statistics (season 3, since ${s3.start})`} />
+        <TradeStatsCard stats={s3.simulator_stats} title={ko ? `청산 매매 통계 (시즌3, ${s3.start} 이후 매수)` : `Closed-trade statistics (season 3, bought since ${s3.start})`} />
+        <CarriedTradesCard s3={s3} />
         <HoldingsTable
           holdings={data.holdings}
           onStockClick={(stock) => onStockClick(stock, false)}

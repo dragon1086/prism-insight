@@ -4306,9 +4306,9 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
             from prism_core import season as season3
             s3 = season3.season3_active()
             if s3:
-                self.cursor.execute("SELECT profit_rate FROM us_trading_history WHERE account_key = ? AND sell_date >= ?",
+                self.cursor.execute("SELECT profit_rate, buy_date FROM us_trading_history WHERE account_key = ? AND sell_date >= ?",
                                     (self._account_scope()[0], season3.SEASON3_START))
-                s3_stats = season3.closed_trade_stats(row[0] for row in self.cursor.fetchall())
+                s3_stats, s3_carried = season3.season3_trade_stats((row[0], row[1]) for row in self.cursor.fetchall())
 
             # Number of trades
             self.cursor.execute("SELECT COUNT(*) FROM us_trading_history WHERE account_key = ?", (self._account_scope()[0],))
@@ -4412,7 +4412,7 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                 logger.warning(f"inverse lane portfolio block skipped: {_inverse_error}")
 
             if s3:
-                message += season3.trade_stats_block(s3_stats)
+                message += season3.trade_stats_block(s3_stats, s3_carried)
                 message += season3.SIMULATOR_DISCLAIMER
             else:
                 # 3. Trading history statistics

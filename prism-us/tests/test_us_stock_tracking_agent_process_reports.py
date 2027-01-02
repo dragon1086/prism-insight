@@ -1580,7 +1580,8 @@ def test_us_portfolio_message_separates_money_slots_from_the_holding_limit(monke
     conn.row_factory = sqlite3.Row
     conn.execute("CREATE TABLE us_stock_holdings (ticker, company_name, buy_price, current_price, buy_date, scenario,"
                  " target_price, stop_loss, sector, account_key)")
-    conn.execute("CREATE TABLE us_trading_history (profit_rate, scenario, account_key, sell_date)")
+    conn.execute("CREATE TABLE us_trading_history (profit_rate, scenario, account_key, sell_date, buy_date)")
+    conn.execute("INSERT INTO us_trading_history VALUES (44.0, '{}', 'k', '2027-01-06 01:00:00', '2026-11-24 05:32:52')")
     agent = USStockTrackingAgent.__new__(USStockTrackingAgent)
     agent.conn, agent.cursor = conn, conn.cursor()
     agent._account_scope = lambda: ("k", "primary")
@@ -1589,6 +1590,7 @@ def test_us_portfolio_message_separates_money_slots_from_the_holding_limit(monke
     text = asyncio.run(agent.generate_report_summary())
     assert "🔸 현재 보유: 0종목 (현재 최대 16종목)\n🔸 사용 자금: 0.0/10칸\n" in text
     assert "현재는 강한 강세장이라 최대 16종목입니다(평소에는 10종목)." in text
+    assert "이후 매수)\n- 아직 청산한 매매가 없습니다.\n🔸 시즌2에서 넘어온 종목의 청산 (위 통계에서 제외)\n- 1건" in text
     agent._stamp_scenario_market_regime = lambda scenario: {"_deterministic_market_regime": None}
     text = asyncio.run(agent.generate_report_summary())
     assert "달라집니다. 현재 최대 10종목입니다(강세장에는 16종목)." in text
