@@ -16,7 +16,7 @@ def test_reviewed_core_policy_versions_are_pinned():
     import hashlib
     from live import scenario_llm, scenario_calculated_review
     # 2026-12-12: mirror the continuation example for the verified holding side.
-    expected = {'SYSTEM_PROMPT': '9df7f82f5511d151edc9ac7e5e46bf92760d0d7ebe275a8a2df3e481be257e67', 'MA_STRUCTURE_PROMPT': '3f266c7a478442ee15e2de5d3f187751ad749292e4868e51881d3c9cc16869e9', 'FLAT_ENTRY_PROMPT': 'c9d0e63711837fa2bda665870581eb1aa1fc9bb6ceed5c90adede9f2632301ca', 'ENTRY_CONTRACT_PROMPT': 'f39ac4ce3692c8738e8380b675c82bc2a6c6dc5112071068361329a2efc601cf', 'HOLDING_MANAGEMENT_PROMPT': 'fd80e71cb5e9c3a2d31850eb914fd74b13b75ffdcb84d870fab0ed6b6f6ff22f', 'PENDING_WAIT_PROMPT': 'e33d342b20482b59ce52ddec0b09969e2dc9439b8b1cf576e39001e4596022a5', 'DRAFT_PROMPT': 'c0d16cfd893edf4a8f6a7acf2ff27e60404a4d240f7238944c59118ba4ccae00', 'SELECT_PROMPT': 'a44f4e8e5f5ed7e0f24824ad88fdeaa56033f661fffe6a51c6d5abe96de5bc83'}
+    expected = {'SYSTEM_PROMPT': '9df7f82f5511d151edc9ac7e5e46bf92760d0d7ebe275a8a2df3e481be257e67', 'MA_STRUCTURE_PROMPT': '612954d9ec4c3a5ee4ee0974a694a075b9e0c78636a3228663101b3072908971', 'FLAT_ENTRY_PROMPT': 'c9d0e63711837fa2bda665870581eb1aa1fc9bb6ceed5c90adede9f2632301ca', 'ENTRY_CONTRACT_PROMPT': 'f39ac4ce3692c8738e8380b675c82bc2a6c6dc5112071068361329a2efc601cf', 'HOLDING_MANAGEMENT_PROMPT': 'aaf674a74bd91dd0a306e29ffbdba6739d8104419a48ea1893fd3da215876b89', 'PENDING_WAIT_PROMPT': 'e33d342b20482b59ce52ddec0b09969e2dc9439b8b1cf576e39001e4596022a5', 'DRAFT_PROMPT': '0509ee2c12df0488f82f31f9bff8a48cde072e30582a1e857afc989f8c3e6b52', 'SELECT_PROMPT': 'a44f4e8e5f5ed7e0f24824ad88fdeaa56033f661fffe6a51c6d5abe96de5bc83'}
     for name, digest in expected.items():
         module = scenario_calculated_review if name in ('DRAFT_PROMPT','SELECT_PROMPT') else scenario_llm
         assert hashlib.sha256(getattr(module,name).encode()).hexdigest() == digest
@@ -447,13 +447,19 @@ def test_assembled_flat_comparison_preserves_real_open_and_halt_guards(side, blo
     p.update(side=side, entries=[dict(id='now-entry', price=60000, quantity=.001)])
     if side == 'SHORT':
         p.update(hard_stop=61000, take_profits=[dict(id='tp', price=59000, fraction=.5)])
-    parsed = propose({'valid': True, 'as_of_ms': 1000000}, ctx,
-                     response_contract(ctx), clock=lambda: 1000,
-                     generate=lambda **kwargs: SimpleNamespace(text=json.dumps(p)))
+    def propose_open():
+        return propose({'valid': True, 'as_of_ms': 1000000}, ctx,
+                       response_contract(ctx), clock=lambda: 1000,
+                       generate=lambda **kwargs: SimpleNamespace(text=json.dumps(p)))
+
     if blocked:
+        from live.scenario_llm import ScenarioModelError
+        with pytest.raises(ScenarioModelError, match='response_contract_mismatch'):
+            propose_open()
         with pytest.raises(ValueError):
-            validate_scenario(parsed, ctx)
+            validate_scenario(p, ctx)
     else:
+        parsed = propose_open()
         accepted = validate_scenario(parsed, ctx)
         assert accepted['side'] == side
         assert accepted['risk']['budget'] == 200

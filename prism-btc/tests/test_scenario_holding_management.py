@@ -193,9 +193,9 @@ def test_compact_confirmed_holding_policy_is_pinned():
                    pending_entries=[], accounting_status='confirmed', protection_ok=True)
     prompt = holding_management_instructions(SYSTEM_PROMPT + MA_STRUCTURE_PROMPT, context)
     # Unspecified direction gets a neutral example. Preserve the existing short instruction.
-    assert hashlib.sha256(prompt.encode()).hexdigest() == 'c070fc9fa39fa472fbe6e57216c082708baf53d952c12395c2b08589c1e2803c'
+    assert hashlib.sha256(prompt.encode()).hexdigest() == 'e6061ab45414c72c1ea5021bf644b9bf739aadb58279b5af9bcdc4c1de99bf9c'
     short = holding_management_instructions(SYSTEM_PROMPT + MA_STRUCTURE_PROMPT, dict(context, side='SHORT'))
-    assert hashlib.sha256(short.encode()).hexdigest() == '743268b7a9940ad8caddf8b9571a88833c6f2149735461bef84965d8a1fbf89a'
+    assert hashlib.sha256(short.encode()).hexdigest() == '20c584cdb3a0dbb4c7081ab55e54e6f45ab079303a022f8be3205e2ca2a1640c'
 
 
 def test_holding_compares_early_reaction_and_whole_trade_giveback_without_forced_exit():

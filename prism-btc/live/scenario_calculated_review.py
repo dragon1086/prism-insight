@@ -26,7 +26,7 @@ from live.scenario_explanation import (enabled as explanation_enabled, rationale
 
 
 DRAFT_PROMPT = """Order-free proposal stage. wait_proposal is the WAIT alternative. FAILED makes it a nonselectable template and requires EXIT candidates. Candidates are mutually exclusive. Offer only supported legal alternatives and explain current evidence, contrary evidence, purpose and invalidation concisely. Missing qualitative evidence permits no candidates; an economic concern with an otherwise grounded plan should reach host calculation.
-The host computes effective prices, quantities, costs and payoff. Do not calculate them. If prepared_entry_plans is supplied, use coherent entry/SL and listed TP prices from one layout; choose TP subset/fractions and any goal-compatible runner. Illustrations fix neither weights nor confidence. Otherwise choose grounded structural prices under the original goal. Use each TP ID once. No output is an order or authority. First recovery observation stays WAIT when the host requires it.
+The host computes effective prices, quantities, costs and payoff. Do not calculate them. For a side with prepared_entry_plans layouts, use coherent entry/SL and listed TP prices from one same-side layout; choose TP subset/fractions and any goal-compatible runner. Illustrations fix neither weights nor confidence. For a side without layouts, choose grounded structural prices only if the schema offers that side. Use each TP ID once. No output is an order or authority. First recovery observation stays WAIT when the host requires it.
 When entry_readiness is requested, SUPPORTED_NOW needs present evidence for this entry; WAIT_FOR_EVIDENCE means another observation is still needed.
 """
 
@@ -887,6 +887,52 @@ def allocation_system_prompt(base):
     return base + ALLOCATION_SINGLE_PROMPT
 
 
+def _draft_inputs(frozen_snapshot, frozen_context, contract, draft_schema, payload, *,
+                  action_contract, prepared_reaction_room_enabled, first_defense_origin,
+                  candidate_schema, wait_only):
+    prepared = None
+    version = frozen_context.get('prepared_entry_plans_version')
+    if (action_contract and type(version) is int and version == 1
+            and frozen_context.get('scenario_id') is None and draft_schema['properties']['candidates']['maxItems']>0):
+        from live.scenario_entry_plans import prepare, constrain
+        menu=prepare(frozen_snapshot,frozen_context,build_ma_structure_context(frozen_snapshot,frozen_context))
+        if menu['status']=='AVAILABLE':
+            offered=deepcopy(draft_schema)
+            offered['properties']['candidates']['items']=constrain(offered['properties']['candidates']['items'],menu)
+            proposed_payload=_model_payload(frozen_snapshot,frozen_context,contract,prepared_plans=menu)
+            if len(_encoded(proposed_payload).encode())<=100_000:
+                draft_schema,payload,prepared=offered,proposed_payload,menu
+    if prepared and prepared_reaction_room_enabled is True:
+        from live.scenario_prepared_entry_room import prepared_reaction_evidence
+        reaction = prepared_reaction_evidence(frozen_snapshot, frozen_context, prepared["layouts"])
+        if reaction:
+            augmented = dict(payload, prepared_reaction_room=dict(layouts=reaction,
+                meaning="The confirmed primary closes agree with this direction, while the hourly MA gap "
+                        "is narrowing and the latest closed 30m volume is below its comparable median. "
+                        "The nearby extreme is a possible reaction, and its cost-aware target has limited room. "
+                        "Assess current follow-through, an existing passive entry alternative, or WAIT. "
+                        "These prices do not change the plan, available actions, or authorization."))
+            if len(_encoded(augmented).encode()) <= 100_000:
+                payload = augmented
+    if (frozen_context.get('holding_comparison_fraction') is not None
+            and draft_schema['properties']['candidates']['maxItems'] > 0 and not wait_only):
+        from live.scenario_holding_choices import holding_choices
+        if (first_defense_origin is not None and action_contract
+                and {"REDUCE", "EXIT"}.issubset(candidate_schema["properties"]["action"]["enum"])):
+            comparison = holding_choices(frozen_context, first_defense_origin=first_defense_origin,
+                                         snapshot=frozen_snapshot)
+            if comparison and "first_defense" in comparison:
+                if len(_encoded(dict(payload, holding_choices=comparison)).encode()) > 100_000:
+                    comparison.pop("first_defense")
+        else:
+            comparison = holding_choices(frozen_context)
+        if comparison:
+            augmented = dict(payload, holding_choices=comparison)
+            if len(_encoded(augmented).encode()) <= 100_000:
+                payload = augmented
+    return payload, draft_schema, prepared
+
+
 def research_review(snapshot, context, response_contract, *, generate, record,
                     clock=time.time, research_mode="legacy", prepared_reaction_room_enabled=False,
                     first_defense_origin=None):
@@ -949,10 +995,7 @@ def research_review(snapshot, context, response_contract, *, generate, record,
         wait_schema["properties"][field]["maxItems"] = 0
     candidate_schema = deepcopy(schema)
     candidate_schema["properties"]["action"]["enum"] = [a for a in candidate_schema['properties']['action']['enum'] if a != 'WAIT']
-    convergence_wait = (frozen_context.get('scenario_id') is None
-        and frozen_context.get('positions') == [] and frozen_context.get('pending_entries') == []
-        and (frozen_context.get('entry_convergence') or {}).get('status') == 'BLOCKED')
-    wait_only = schema["properties"]["action"]["enum"] == ["WAIT"] or convergence_wait
+    wait_only = schema["properties"]["action"]["enum"] == ["WAIT"]
     first_observation = (frozen_context.get("recovery") or {}).get("first_observation") is True
     draft_schema = _object(dict(wait_proposal=wait_schema,
         candidates=dict(type="array", maxItems=0 if wait_only or first_observation else 2,
@@ -1085,45 +1128,10 @@ def research_review(snapshot, context, response_contract, *, generate, record,
             raise ValueError("research_selected_expired")
         return deepcopy(result)
     draft_prompt = DRAFT_PROMPT
-    prepared = None
-    if (action_contract and type(context.get('prepared_entry_plans_version')) is int and context['prepared_entry_plans_version']==1
-            and frozen_context.get('scenario_id') is None and draft_schema['properties']['candidates']['maxItems']>0):
-        from live.scenario_entry_plans import prepare, constrain
-        menu=prepare(frozen_snapshot,frozen_context,build_ma_structure_context(frozen_snapshot,frozen_context))
-        if menu['status']=='AVAILABLE':
-            offered=deepcopy(draft_schema)
-            offered['properties']['candidates']['items']=constrain(offered['properties']['candidates']['items'],menu)
-            proposed_payload=_model_payload(frozen_snapshot,frozen_context,contract,prepared_plans=menu)
-            if len(_encoded(proposed_payload).encode())<=100_000:
-                draft_schema,payload,prepared=offered,proposed_payload,menu
-    if prepared and prepared_reaction_room_enabled is True:
-        from live.scenario_prepared_entry_room import prepared_reaction_evidence
-        reaction = prepared_reaction_evidence(frozen_snapshot, frozen_context, prepared["layouts"])
-        if reaction:
-            augmented = dict(payload, prepared_reaction_room=dict(layouts=reaction,
-                meaning="The confirmed primary closes agree with this direction, while the hourly MA gap "
-                        "is narrowing and the latest closed 30m volume is below its comparable median. "
-                        "The nearby extreme is a possible reaction, and its cost-aware target has limited room. "
-                        "Assess current follow-through, an existing passive entry alternative, or WAIT. "
-                        "These prices do not change the plan, available actions, or authorization."))
-            if len(_encoded(augmented).encode()) <= 100_000:
-                payload = augmented
-    if (frozen_context.get('holding_comparison_fraction') is not None
-            and draft_schema['properties']['candidates']['maxItems'] > 0 and not wait_only):
-        from live.scenario_holding_choices import holding_choices
-        if (first_defense_origin is not None and action_contract
-                and {"REDUCE", "EXIT"}.issubset(candidate_schema["properties"]["action"]["enum"])):
-            comparison = holding_choices(frozen_context, first_defense_origin=first_defense_origin,
-                                         snapshot=frozen_snapshot)
-            if comparison and "first_defense" in comparison:
-                if len(_encoded(dict(payload, holding_choices=comparison)).encode()) > 100_000:
-                    comparison.pop("first_defense")
-        else:
-            comparison = holding_choices(frozen_context)
-        if comparison:
-            augmented = dict(payload, holding_choices=comparison)
-            if len(_encoded(augmented).encode()) <= 100_000:
-                payload = augmented
+    payload, draft_schema, prepared = _draft_inputs(
+        frozen_snapshot, frozen_context, contract, draft_schema, payload,
+        action_contract=action_contract, prepared_reaction_room_enabled=prepared_reaction_room_enabled,
+        first_defense_origin=first_defense_origin, candidate_schema=candidate_schema, wait_only=wait_only)
     draft = call("candidate", draft_prompt, payload, draft_schema)
     category = "FIRST_OBSERVATION" if first_observation else "CANDIDATES_PROVIDED" if draft["candidates"] else "NO_CANDIDATES_SUPPLIED"
     if not explanation_enabled(context) and (len(draft["no_candidate_reason"]) > 2000 or (not draft["candidates"] and not draft["no_candidate_reason"].strip())):

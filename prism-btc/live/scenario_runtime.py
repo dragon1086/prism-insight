@@ -19,6 +19,7 @@ import math
 import sqlite3
 import time
 import uuid
+from live import scenario_first_break
 from live import scenario_management_quarantine as quarantine
 from live import scenario_incident_epoch as incident_epoch
 from contextlib import ExitStack, contextmanager
@@ -180,7 +181,7 @@ class ScenarioRuntime:
                  entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False,
                  opposed_entry_room_ratio=None, pre_target_protection=None, prepared_reaction_room_enabled=False, first_close_slots=0,
                  holding_comparison_fraction=None, residual_window=None, size_trial=None,
-                 observe_loss_streak=False, first_break=None):
+                 observe_loss_streak=False, first_break=None, regime_framing=False):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
@@ -195,6 +196,7 @@ class ScenarioRuntime:
             and getattr(broker, "lane", None) == "MAIN")
         self.size_trial = size_trial if demo_review else None
         self.first_break = first_break if demo_review else None
+        self.regime_framing = demo_review and regime_framing is True
         self.residual_window = residual_window if (pre_target_protection is not None and
             calculated_review_enabled and entry_contract_enabled and convergence_entry_enabled) else None
         self.holding_comparison_fraction = holding_comparison_fraction
@@ -533,7 +535,7 @@ class ScenarioRuntime:
                     'entry_contract_version', 'registered_entry_contract', 'entry_contract_status',
                     'entry_contract_failure_rule', 'entry_contract_observation', 'previous_thesis_assessment',
                     'breakout_cap', 'entry_convergence', 'entry_goal_source', 'entry_goal_untrusted', 'entry_goal_decision_slot', 'immediate_reduce_version',
-                    'explanation_contract_version', 'explanation_source', 'holding_comparison_fraction', 'first_break_review'):
+                    'explanation_contract_version', 'explanation_source', 'holding_comparison_fraction', 'first_break_review', 'review_focus'):
             ctx.pop(key, None)
         if ('immediate_reduce_v1' in self.broker.capabilities
                 and callable(getattr(self.broker, 'prepare_reduce', None))):
@@ -847,6 +849,104 @@ class ScenarioRuntime:
                 exc, BrokerCancellationPending) else 'submission_unknown', model_called=False)
         return dict(status='intent_pending', reason='awaiting_exact_evidence', model_called=False)
 
+    def _restricted_observation(self, current, ctx, snap, slot, now, captured):
+        if (self.calculated_review_enabled and ctx.get('scenario_id') is None
+                and ctx.get('positions') == [] and ctx.get('pending_entries') == []
+                and ctx.get('accounting_status') == 'confirmed'
+                and ctx['entry_convergence']['status'] == 'BLOCKED'
+                and ctx.get('recovery_observing') is True
+                and isinstance(current.get('recovery', {}).get('baseline'), dict)
+                and bool(current['recovery']['baseline'])
+                and isinstance(current['recovery'].get('baseline_input_id'), str)
+                and bool(current['recovery']['baseline_input_id'])
+                and type(current['recovery'].get('baseline_slot')) is int
+                and current['recovery']['baseline_slot'] < slot):
+            # Record bounded public MA facts even while entry is restricted; no model or state promotion.
+            from engine.scenario_ma_context import build_ma_structure_context
+            from live.scenario_analysis_frames import PRIMARY_FRAMES
+            structure = build_ma_structure_context(snap, dict(now=now))
+            observations = dict(scope='PRIMARY_MA_CONTEXT_NOT_MODEL_REVIEW_OR_ORDER_AUTHORITY',
+                snapshot_as_of_ms=snap['as_of_ms'], decision_priority=structure['decision_priority'],
+                entry_convergence=ctx['entry_convergence'],
+                primary={tf:structure['primary'][tf] for tf in PRIMARY_FRAMES})
+            # No entry is legal under the existing gate; do not ask a model to invent one.
+            return dict(status='observation_only', reason='entry_convergence_restricted',
+                        market_observation_facts=observations,
+                        model_called=False, market_observation_only=True,
+                        market_observation_status='observed', verified_flat=True,
+                        observed_at_ms=int(captured*1000))
+
+    def _prepare_review_context(self, current, ctx, snap, slot, now, closed_history):
+        if (self.calculated_review_enabled and 'single' not in self.research_review_mode
+                and ctx.get('scenario_id') is not None and ctx.get('positions')):
+            from live.scenario_explanation import prepare_source
+            if self.holding_comparison_fraction is not None:
+                ctx['holding_comparison_fraction'] = self.holding_comparison_fraction
+            ctx['explanation_contract_version'] = 1
+            prepare_source(snap, ctx)
+        if ctx.get('entry_contract_version') == 2 and ctx.get('scenario_id') is None:
+            ctx['entry_goal_decision_slot'] = slot
+        from live.scenario_entry_goal import prepare_goal_source
+        prepare_goal_source(snap, ctx)
+        from live.scenario_position_flow import build_position_flow
+        ctx["position_flow"] = build_position_flow(self.conn, current["active"], ctx, now, snapshot=snap)
+        ctx['last_closed_trade'] = closed_history
+        if self.regime_framing and _flat_plan_input(ctx):
+            from live.scenario_contract import flat_wait_only
+            if not flat_wait_only(ctx):
+                from core.scenario_review_focus import market_focus
+                ctx['review_focus'] = market_focus(snap)
+        if self.first_break:
+            scenario_first_break.present(current['active'], ctx, slot)
+
+    def _recorded_proposal(self, snap, ctx, slot):
+        """Persist the exact model exchange and verify its inputs before validation."""
+        from live.scenario_provenance import review_policy_binding
+        from analysis.scenario_review_tape import MAX_BYTES
+        review_bindings = review_policy_binding(research_mode=self.research_review_mode)
+        review_record_sequences = []
+        def record_review(event):
+            review_record_sequences.append(self._record_calculated_review(slot, event))
+        review_envelope = self.calculated_review_propose(snap, ctx,
+            record=record_review)
+        # Input projection records insertion order; sorting loses replay evidence.
+        envelope_body = json.dumps(review_envelope, allow_nan=False)
+        if len(envelope_body.encode()) > MAX_BYTES:
+            raise ValueError("review_tape_bound")
+        from live.scenario_review_storage import tape_storage, validate_tape_for_commit
+        stored_tape = tape_storage(self.conn, slot, envelope_body)
+        stored_tape = validate_tape_for_commit(self.conn, slot, envelope_body, stored_tape)
+        self.conn.execute("INSERT INTO llm_scenario_review_tapes VALUES(?,?)",
+                          (slot, stored_tape))
+        self.conn.commit()
+        stored_input = self.conn.execute(
+            "SELECT snapshot,context FROM llm_scenario_decisions WHERE slot=?", (slot,)).fetchone()
+        from observability.review_storage import review_text
+        if stored_input is None or (review_text(stored_input[0]), stored_input[1]) != (_json(snap), _json(ctx)):
+            raise ValueError("review_input_mutated")
+        if review_envelope.get("outcome", {}).get("status") != "COMPLETE":
+            failed = review_envelope.get("outcome", {})
+            if (failed.get("error") == {"type": "ValueError", "message": "research_input_size"}
+                    and review_envelope.get("calls") == 0
+                    and all(op.get("kind") == "clock" for op in review_envelope.get("operations", []))):
+                # Preserve the failed tape; no request/generator was reached.
+                raise ScenarioModelError("input_size")
+            from live.scenario_review_guard import failed_model_call
+            model_failure = failed_model_call(failed)
+            if model_failure is not None:
+                raise ValueError(model_failure)
+            raise ValueError("review_tape_incomplete")
+        from live.scenario_review_storage import review_text
+        from utils.btc_review_event_references import read_event
+        recorded_events = [json.loads(read_event(body, self.conn, slot, sequence, decode_legacy=review_text))
+                           for sequence, body in self.conn.execute(
+            "SELECT sequence,body FROM llm_scenario_review_events WHERE slot=? ORDER BY sequence", (slot,))]
+        expected_events = [operation["event"] for operation in review_envelope["operations"]
+                           if operation["kind"] == "record"]
+        if recorded_events != expected_events:
+            raise ValueError("review_durable_events_mismatch")
+        return review_envelope, review_record_sequences, review_bindings
+
     def _tick(self, claimed):
         """One synchronous tick; callers may run independent protection separately."""
         slot = int(self.clock() // 300)
@@ -971,48 +1071,10 @@ class ScenarioRuntime:
                     if self.size_trial:
                         from live.scenario_risk_allocation import bind_breakout_cap
                         bind_breakout_cap(self.size_trial, current, snap, ctx, now)
-                    if (self.calculated_review_enabled and ctx.get('scenario_id') is None
-                            and ctx.get('positions') == [] and ctx.get('pending_entries') == []
-                            and ctx.get('accounting_status') == 'confirmed'
-                            and ctx['entry_convergence']['status'] == 'BLOCKED'
-                            and ctx.get('recovery_observing') is True
-                            and isinstance(current.get('recovery', {}).get('baseline'), dict)
-                            and bool(current['recovery']['baseline'])
-                            and isinstance(current['recovery'].get('baseline_input_id'), str)
-                            and bool(current['recovery']['baseline_input_id'])
-                            and type(current['recovery'].get('baseline_slot')) is int
-                            and current['recovery']['baseline_slot'] < slot):
-                        # Record bounded public MA facts even while entry is restricted; no model or state promotion.
-                        from engine.scenario_ma_context import build_ma_structure_context
-                        from live.scenario_analysis_frames import PRIMARY_FRAMES
-                        structure = build_ma_structure_context(snap, dict(now=now))
-                        observations = dict(scope='PRIMARY_MA_CONTEXT_NOT_MODEL_REVIEW_OR_ORDER_AUTHORITY',
-                            snapshot_as_of_ms=snap['as_of_ms'], decision_priority=structure['decision_priority'],
-                            entry_convergence=ctx['entry_convergence'],
-                            primary={tf:structure['primary'][tf] for tf in PRIMARY_FRAMES})
-                        # No entry is legal under the existing gate; do not ask a model to invent one.
-                        return dict(status='observation_only', reason='entry_convergence_restricted',
-                                    market_observation_facts=observations,
-                                    model_called=False, market_observation_only=True,
-                                    market_observation_status='observed', verified_flat=True,
-                                    observed_at_ms=int(captured*1000))
-                if (self.calculated_review_enabled and 'single' not in self.research_review_mode
-                        and ctx.get('scenario_id') is not None and ctx.get('positions')):
-                    from live.scenario_explanation import prepare_source
-                    if self.holding_comparison_fraction is not None:
-                        ctx['holding_comparison_fraction'] = self.holding_comparison_fraction
-                    ctx['explanation_contract_version'] = 1
-                    prepare_source(snap, ctx)
-                if ctx.get('entry_contract_version') == 2 and ctx.get('scenario_id') is None:
-                    ctx['entry_goal_decision_slot'] = slot
-                from live.scenario_entry_goal import prepare_goal_source
-                prepare_goal_source(snap, ctx)
-                from live.scenario_position_flow import build_position_flow
-                ctx["position_flow"] = build_position_flow(self.conn, current["active"], ctx, now, snapshot=snap)
-                ctx['last_closed_trade'] = closed_history
-                if self.first_break:
-                    from live import scenario_first_break
-                    scenario_first_break.present(current['active'], ctx, slot)
+                    observation = self._restricted_observation(current, ctx, snap, slot, now, captured)
+                    if observation is not None:
+                        return observation
+                self._prepare_review_context(current, ctx, snap, slot, now, closed_history)
                 if ctx.get("recovery_observing"):
                     recovery_input_event = recovery.prepare_input(self.conn, current, ctx, snap, slot, self.clock())
                     # Baseline, mandatory INPUT and the full decision input must
@@ -1042,50 +1104,7 @@ class ScenarioRuntime:
             review_envelope = review_bindings = None
             if self.calculated_review_enabled:
                 from live.scenario_contract import validate_wire_proposal
-                from live.scenario_provenance import review_policy_binding
-                from analysis.scenario_review_tape import MAX_BYTES
-                review_bindings = review_policy_binding(research_mode=self.research_review_mode)
-                review_record_sequences = []
-                def record_review(event):
-                    review_record_sequences.append(self._record_calculated_review(slot, event))
-                review_envelope = self.calculated_review_propose(snap, ctx,
-                    record=record_review)
-                # Input projection records insertion order; sorting loses replay evidence.
-                envelope_body = json.dumps(review_envelope, allow_nan=False)
-                if len(envelope_body.encode()) > MAX_BYTES:
-                    raise ValueError("review_tape_bound")
-                from live.scenario_review_storage import tape_storage, validate_tape_for_commit
-                stored_tape = tape_storage(self.conn, slot, envelope_body)
-                stored_tape = validate_tape_for_commit(self.conn, slot, envelope_body, stored_tape)
-                self.conn.execute("INSERT INTO llm_scenario_review_tapes VALUES(?,?)",
-                                  (slot, stored_tape))
-                self.conn.commit()
-                stored_input = self.conn.execute(
-                    "SELECT snapshot,context FROM llm_scenario_decisions WHERE slot=?", (slot,)).fetchone()
-                from observability.review_storage import review_text
-                if stored_input is None or (review_text(stored_input[0]), stored_input[1]) != (_json(snap), _json(ctx)):
-                    raise ValueError("review_input_mutated")
-                if review_envelope.get("outcome", {}).get("status") != "COMPLETE":
-                    failed = review_envelope.get("outcome", {})
-                    if (failed.get("error") == {"type": "ValueError", "message": "research_input_size"}
-                            and review_envelope.get("calls") == 0
-                            and all(op.get("kind") == "clock" for op in review_envelope.get("operations", []))):
-                        # Preserve the failed tape; no request/generator was reached.
-                        raise ScenarioModelError("input_size")
-                    from live.scenario_review_guard import failed_model_call
-                    model_failure = failed_model_call(failed)
-                    if model_failure is not None:
-                        raise ValueError(model_failure)
-                    raise ValueError("review_tape_incomplete")
-                from live.scenario_review_storage import review_text
-                from utils.btc_review_event_references import read_event
-                recorded_events = [json.loads(read_event(body, self.conn, slot, sequence, decode_legacy=review_text))
-                                   for sequence, body in self.conn.execute(
-                    "SELECT sequence,body FROM llm_scenario_review_events WHERE slot=? ORDER BY sequence", (slot,))]
-                expected_events = [operation["event"] for operation in review_envelope["operations"]
-                                   if operation["kind"] == "record"]
-                if recorded_events != expected_events:
-                    raise ValueError("review_durable_events_mismatch")
+                review_envelope, review_record_sequences, review_bindings = self._recorded_proposal(snap, ctx, slot)
                 if review_envelope["outcome"]["result"].get("disposition") == "REJECTED_NO_ACTION":
                     from live.scenario_preview import response_contract
                     from live.scenario_review_guard import guard_rejected_review
