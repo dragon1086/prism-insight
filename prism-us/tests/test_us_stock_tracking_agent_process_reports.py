@@ -1462,7 +1462,7 @@ async def test_update_holdings_masks_sold_account_payload(monkeypatch, tmp_path,
     async def fake_analyze_sell_decision(stock):
         return True, "Take profit"
 
-    async def fake_sell_stock(stock, reason, exit_kind=None):
+    async def fake_sell_stock(stock, reason, exit_kind=None, deferred_journals=None):
         if owned_exit:
             stock["_oneil_owned_exit"] = True
         return True
@@ -1485,6 +1485,84 @@ async def test_update_holdings_masks_sold_account_payload(monkeypatch, tmp_path,
     assert "account_key" not in sold[0]
     if owned_exit:
         us_agent_module.ExecutionService.us.assert_not_called()
+
+
+@pytest.mark.parametrize("case", ["filled", "refused", "broker_error", "journal_hangs"])
+@pytest.mark.asyncio
+async def test_batch_sell_orders_do_not_wait_for_journals(monkeypatch, tmp_path, case):
+    calls = []
+    agent = USStockTrackingAgent.__new__(USStockTrackingAgent)
+    agent.db_path = str(tmp_path / "batch.sqlite")
+    agent.conn = sqlite3.connect(agent.db_path)
+    agent.conn.row_factory = sqlite3.Row
+    agent.cursor = agent.conn.cursor()
+    agent.cursor.execute(
+        """CREATE TABLE us_stock_holdings (
+               id INTEGER PRIMARY KEY, account_key TEXT, account_name TEXT, ticker TEXT, company_name TEXT,
+               buy_price REAL, buy_date TEXT, current_price REAL, last_updated TEXT, scenario TEXT,
+               target_price REAL, stop_loss REAL, trigger_type TEXT, trigger_mode TEXT, sector TEXT
+           )"""
+    )
+    agent.cursor.executemany(
+        """INSERT INTO us_stock_holdings
+           (account_key, account_name, ticker, company_name, buy_price, buy_date, current_price, scenario)
+           VALUES ('ACC1', 'primary', ?, ?, 100, '2026-07-01 09:00:00', 100, '{}')""",
+        [("AAA", "AAA"), ("BBB", "BBB")],
+    )
+    agent.conn.commit()
+    agent.active_account = {"name": "primary", "account_key": "ACC1"}
+    agent.message_queue, agent._msg_types = [], []
+    agent._get_live_regime_safe = lambda: {}
+    agent._link_position_exit_intent = lambda **_kwargs: True
+
+    async def current_price(ticker):
+        return {"AAA": 92.0, "BBB": 91.5}[ticker]
+
+    async def sell_decision(_stock):
+        return True, "trend broken"
+
+    async def sell_stock(stock, _reason, *, deferred_journals):
+        calls.append(f"ledger:{stock['ticker']}")
+
+        async def write_journal():
+            calls.append(f"journal:{stock['ticker']}")
+            if case == "journal_hangs":
+                await asyncio.sleep(60)
+
+        deferred_journals.append(write_journal)
+        return True
+
+    class Broker(_FakeAsyncUSTradingContext):
+        async def async_sell_stock(self, ticker, limit_price=None, quantity=None):
+            calls.append(f"order:{ticker}")
+            if case == "broker_error":
+                raise RuntimeError("connection lost")
+            return {"success": case != "refused", "message": case}
+
+    agent._get_current_stock_price = current_price
+    agent._analyze_sell_decision = sell_decision
+    agent.sell_stock = sell_stock
+    published = []
+    _install_signal_modules(monkeypatch, published, [])
+    _install_us_trading_module(monkeypatch)
+    sys.modules["trading.us_stock_trading"].AsyncUSTradingContext = Broker
+
+    run = USStockTrackingAgent.update_holdings(agent)
+    if case == "journal_hangs":
+        with pytest.raises(asyncio.TimeoutError):
+            await asyncio.wait_for(run, timeout=2)
+        assert calls == ["ledger:AAA", "order:AAA", "ledger:BBB", "order:BBB", "journal:AAA"]
+    else:
+        # one order per position, and the journals are there before the buy review starts
+        assert len(await run) == 2
+        assert calls == ["ledger:AAA", "order:AAA", "ledger:BBB", "order:BBB", "journal:AAA", "journal:BBB"]
+    if case in ("filled", "refused"):
+        assert [(p["ticker"], p["trade_result"]["success"]) for p in published] == [
+            ("AAA", case == "filled"), ("BBB", case == "filled")]
+        assert [tuple(row) for row in agent.conn.execute(
+            "SELECT symbol, json_extract(raw_request_json, '$.decision_price') FROM order_intents ORDER BY symbol"
+        )] == [("AAA", "92.0"), ("BBB", "91.5")]
+    agent.conn.close()
 
 
 def test_safe_account_log_label_masks_account_key():

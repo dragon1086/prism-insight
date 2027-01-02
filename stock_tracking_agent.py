@@ -4036,6 +4036,7 @@ class StockTrackingAgent:
         effects = effects_for(self, "update_holdings")
         if effects is None:
             require_execution_runtime(self)
+        journals: list = []
         try:
             logger.info("Starting holdings info update")
 
@@ -4230,7 +4231,7 @@ class StockTrackingAgent:
                     ).get("row_count", 1)
 
                     # Process sell (deletes only this row when N>1, else the ticker)
-                    sell_success = await self.sell_stock(stock, sell_reason)
+                    sell_success = await self.sell_stock(stock, sell_reason, deferred_journals=journals)
 
                     if sell_success:
                         # Call actual account trading function (async)
@@ -4284,6 +4285,7 @@ class StockTrackingAgent:
                                 source_position_id=closed_position_id,
                                 quantity=sell_quantity,
                                 limit_price=current_price,
+                                decision_price=current_price,
                                 reason=sell_reason,
                             )
                             try:
@@ -4402,6 +4404,10 @@ class StockTrackingAgent:
                 raise EffectsFailure("Isolated holdings review did not complete") from None
             logger.error(traceback.format_exc())
             return []
+        finally:
+            # Every sell order of this pass is out; the buy review that follows still sees these journals.
+            for write_journal in journals:
+                await write_journal()
 
     async def generate_report_summary(self) -> str:
         """

@@ -46,9 +46,10 @@ failed run) leaves the row unchanged; the next session's close window judges it 
 On an actual ACT it closes the position the SAME way the batch and Hardstop do, so
 the simulator, the real KIS account and the Telegram channel all stay consistent:
 
-    1. agent.sell_stock(stock_data, reason)   # simulator close + journal + queue msg
+    1. agent.sell_stock(stock_data, reason)   # simulator close + queue msg
     2. ExecutionService.execute_sell(ticker)  # real KIS market order
     3. agent.send_telegram_message(chat_id)   # flush the queued sell message
+    4. trading journals, at run end           # slow LLM text, never ahead of an order
 
 SAFETY (read before enabling):
   - Live selling is gated behind  TREND_EXIT_LIVE=true . Default = SHADOW: it logs
@@ -597,7 +598,7 @@ async def _run_market(market: str, run_id: str) -> Dict[str, Any]:
         logger.info("[US] outside the regular session -> skip (extended-hours prices are not a close)")
         return summary
     conn = _connect()
-    agent = {"ref": None}  # lazily created on first LIVE sell
+    agent = {"ref": None, "journals": []}  # ref: lazily created on first LIVE sell
     ma50_cache: Dict[str, float] = {}  # one fetch per ticker per cycle
     daily_bars: Dict[str, List[Dict[str, Any]]] = {}  # only fetched when TIER1.5 fires
     regime: Dict[str, Any] = {"value": None, "computed": False}
@@ -779,6 +780,8 @@ async def _run_market(market: str, run_id: str) -> Dict[str, Any]:
                 await agent["ref"].send_telegram_message(CHAT_ID, await_broadcast=True)
             except Exception as _e:
                 logger.warning("[%s] run-end portfolio summary failed: %s", market, _e)
+        for write_journal in agent["journals"]:  # every order of this run is already out
+            await write_journal()
         conn.close()
         if agent["ref"] is not None:
             try:
@@ -1072,7 +1075,7 @@ async def _act_on_trigger(conn, market: str, ticker: str, stock_data: Dict[str, 
             release_lock(conn, ticker, market, run_id, new_state="HOLDING")
             return
 
-        # LIVE: 1) simulator close (+journal +telegram queue) via the SAME path as batch.
+        # LIVE: 1) simulator close (+telegram queue) via the SAME path as batch; the journal waits for run end.
         if agent["ref"] is None:
             agent["ref"] = await _make_agent(market)
         ag = agent["ref"]
@@ -1091,7 +1094,8 @@ async def _act_on_trigger(conn, market: str, ticker: str, stock_data: Dict[str, 
         # A trend tier is a 'trend_exit' exit (recorded in trading_history.exit_kind so the
         # re-entry cooldown treats it as churn-risk regardless of realised P&L sign); a raised
         # stop sold in the close window is a 'stop' exit (_exit_kind).
-        sim_ok = await ag.sell_stock(stock_data, reason, exit_kind=_exit_kind(reason))
+        sim_ok = await ag.sell_stock(stock_data, reason, exit_kind=_exit_kind(reason),
+                                     deferred_journals=agent.setdefault("journals", []))
         if not sim_ok:
             logger.error("[%s] %s sell_stock (sim) failed -> aborting, no KIS order", market, ticker)
             release_lock(conn, ticker, market, run_id, new_state="HOLDING")
@@ -1149,6 +1153,7 @@ async def _act_on_trigger(conn, market: str, ticker: str, stock_data: Dict[str, 
                         ),
                         quantity=sold_qty,
                         reason=reason,
+                        decision_price=stock_data.get("current_price"),
                     )
                     result = await seller.execute_sell(
                         ticker,

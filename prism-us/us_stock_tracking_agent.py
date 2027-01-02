@@ -3864,6 +3864,7 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
         effects = effects_for(self, "update_holdings")
         if effects is None:
             require_execution_runtime(self)
+        journals: list = []
         try:
             logger.info("Starting US holdings update")
 
@@ -4056,7 +4057,7 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                         sell_success = True
                         for sib in sibling_rows:
                             sib['current_price'] = current_price
-                            ok = await self.sell_stock(sib, sell_reason)
+                            ok = await self.sell_stock(sib, sell_reason, deferred_journals=journals)
                             sell_success = sell_success and ok
                         # Mark immediately (independent of KIS result) so the
                         # already-deleted sibling rows still in the in-memory
@@ -4067,7 +4068,7 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                             f"(queued order cannot carry a partial quantity)"
                         )
                     else:
-                        sell_success = await self.sell_stock(stock, sell_reason)
+                        sell_success = await self.sell_stock(stock, sell_reason, deferred_journals=journals)
 
                     if sell_success:
                         # Execute actual trading
@@ -4137,6 +4138,7 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
                                         source_position_id=source_position_id,
                                         quantity=sell_quantity,
                                         limit_price=current_price,
+                                        decision_price=current_price,
                                         reason=sell_reason,
                                     )
                                     trade_result = await trading.execute_sell(
@@ -4274,6 +4276,10 @@ Use yahoo_finance and sqlite tools to check latest data, then decide whether to 
             if raise_on_error:
                 raise
             return []
+        finally:
+            # Every sell order of this pass is out; the buy review that follows still sees these journals.
+            for write_journal in journals:
+                await write_journal()
 
     async def generate_report_summary(self) -> str:
         """
