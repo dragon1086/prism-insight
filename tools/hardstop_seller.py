@@ -7,13 +7,14 @@ TIER1 hard stop (scenario stop-loss / absolute -7%). On a trigger it closes the
 position the SAME way the batch does — so the simulator, the real KIS account
 and the Telegram channel all stay consistent:
 
-    1. agent.sell_stock(stock_data, reason)   # simulator close + journal + queue msg
+    1. agent.sell_stock(stock_data, reason)   # simulator close + queue msg
     2. ExecutionService.execute_sell(ticker)  # real KIS market order
     3. agent.send_telegram_message(chat_id)   # flush the queued sell message
+    4. trading journals, at run end           # slow LLM text, never ahead of an order
 
-This is exactly the batch's sequence (stock_tracking_agent.py ~1380-1452),
-reused rather than re-implemented, so there is one source of truth. Hardstop only
-adds the high-frequency TIER1 decision in front of it.
+Steps 1-3 reuse the batch's own methods rather than re-implementing them, so
+there is one source of truth. Hardstop adds the high-frequency TIER1 decision in
+front and moves the journals behind every order of the run.
 
 SAFETY (read before enabling):
   - Live selling is gated behind  HARDSTOP_LIVE=true . Default = SHADOW: it logs
@@ -319,7 +320,7 @@ async def _run_market(market: str, run_id: str) -> Dict[str, Any]:
         logger.info("[US] outside the regular session -> skip (no pre/after-market stops)")
         return summary
     conn = _connect()
-    agent = {"ref": None}  # lazily created on first LIVE sell
+    agent = {"ref": None, "journals": []}  # ref: lazily created on first LIVE sell
     oneil_observations = []
     try:
         _ensure_schema(conn)
@@ -400,6 +401,8 @@ async def _run_market(market: str, run_id: str) -> Dict[str, Any]:
                 await agent["ref"].send_telegram_message(CHAT_ID, await_broadcast=True)
             except Exception as _e:
                 logger.warning("[%s] run-end portfolio summary failed: %s", market, _e)
+        for write_journal in agent["journals"]:  # every order of this run is already out
+            await write_journal()
         conn.close()
         if agent["ref"] is not None:
             try:
@@ -685,7 +688,7 @@ async def _act_on_trigger(conn, market: str, ticker: str, stock_data: Dict[str, 
             release_lock(conn, ticker, market, run_id, new_state="HOLDING")
             return
 
-        # LIVE: 1) simulator close (+journal +telegram queue) via the SAME path as batch.
+        # LIVE: 1) simulator close (+telegram queue) via the SAME path as batch; the journal waits for run end.
         if agent["ref"] is None:
             agent["ref"] = await _make_agent(market)
         ag = agent["ref"]
@@ -704,7 +707,8 @@ async def _act_on_trigger(conn, market: str, ticker: str, stock_data: Dict[str, 
         # Hardstop is the catastrophic hard-stop => always a 'stop' exit (recorded in
         # trading_history.exit_kind so the re-entry cooldown treats it as churn-risk
         # even if it tags out at a marginal profit).
-        sim_ok = await ag.sell_stock(stock_data, reason, exit_kind="stop")
+        sim_ok = await ag.sell_stock(stock_data, reason, exit_kind="stop",
+                                     deferred_journals=agent.setdefault("journals", []))
         if not sim_ok:
             logger.error("[%s] %s sell_stock (sim) failed -> aborting, no KIS order", market, ticker)
             release_lock(conn, ticker, market, run_id, new_state="HOLDING")
@@ -762,6 +766,7 @@ async def _act_on_trigger(conn, market: str, ticker: str, stock_data: Dict[str, 
                         ),
                         quantity=sold_qty,
                         reason=reason,
+                        decision_price=stock_data.get("current_price"),
                     )
                     result = await seller.execute_sell(
                         ticker,

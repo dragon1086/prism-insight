@@ -133,6 +133,7 @@ class OrderIntent:
     limit_price: str | None
     reason: str | None
     created_at: str
+    decision_price: str | None = None
 
     @classmethod
     def create(
@@ -151,6 +152,7 @@ class OrderIntent:
         cash_amount: Any = None,
         limit_price: Any = None,
         reason: str | None = None,
+        decision_price: Any = None,
     ) -> "OrderIntent":
         market = str(market).upper()
         side = str(side).upper()
@@ -192,6 +194,7 @@ class OrderIntent:
             limit_price=_text(limit_price),
             reason=reason,
             created_at=_utc_now(),
+            decision_price=_text(decision_price),
         )
 
     def request_payload(self) -> dict[str, Any]:
@@ -204,6 +207,7 @@ class OrderIntent:
             "quantity": self.quantity,
             "cash_amount": self.cash_amount,
             "limit_price": self.limit_price,
+            "decision_price": self.decision_price,
             "reason": self.reason,
             "source": self.source,
             "source_decision_id": self.source_decision_id,

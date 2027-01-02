@@ -36,10 +36,11 @@ def _db(tmp_path, intents=(), positions=()):
         conn.execute(
             "INSERT INTO order_intents (id, idempotency_key, market, account_id, symbol, side, order_style, quantity,"
             " limit_price, source, source_decision_id, source_position_id, execution_mode, status, raw_request_json,"
-            " created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'live',?,'{}',?,?)",
+            " created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'live',?,?,?,?)",
             (item["id"], item["id"], item.get("market", "KR"), ACCOUNT, item["symbol"], item.get("side", "SELL"),
              item.get("style", "smart"), item.get("qty"), item.get("limit"), item.get("source", "kr_batch"),
-             item.get("decision"), item.get("position"), item.get("status", "SUBMITTED"), item["created"],
+             item.get("decision"), item.get("position"), item.get("status", "SUBMITTED"),
+             json.dumps({"decision_price": item["decided"]} if "decided" in item else {}), item["created"],
              item["created"]))
         if item.get("odno") is not None or item.get("sent_qty") is not None or item.get("broker"):
             conn.execute(
@@ -150,6 +151,24 @@ def test_split_fills_average_and_partial_fill(tmp_path, monkeypatch):
     # no position row for this order: the booked price and exit kind stay unknown, the trace falls back
     assert partial["decision_sell_price"] is None and partial["fill_vs_decision_pct"] is None
     assert partial["exit_kind"] is None
+
+
+@pytest.mark.parametrize("market, tail", [("KR", "1"), ("US", "2")])
+def test_an_order_without_a_position_row_keeps_its_own_decision_price(tmp_path, monkeypatch, market, tail):
+    sell = dict(KR_SELL, market=market, symbol="SYM" + tail, position=f"legacy:{market}:9", limit=None,
+                source="hardstop", decided="100.0")
+    _db(tmp_path, [sell])
+    row = (_kr if market == "KR" else _us)("0000123", "SYM" + tail, 4, 4, 396)
+    _summary, events = _run(tmp_path, monkeypatch, [row], market=market)
+    attrs = events[0]["attributes"]
+    assert attrs["decision_sell_price"] == 100 and attrs["fill_vs_decision_pct"] == pytest.approx(-1.0)
+    assert attrs["submitted_limit_price"] is None and attrs["exit_kind"] is None
+
+
+def test_the_booked_position_price_wins_over_the_order_note(tmp_path, monkeypatch):
+    _db(tmp_path, [KR_BUY, dict(KR_SELL, decided="1")], [KR_POSITION])
+    _summary, events = _run(tmp_path, monkeypatch, [_kr("0000123", "053800", 4, 4, 354000)])
+    assert events[0]["attributes"]["decision_sell_price"] == 88800
 
 
 def test_unfilled_and_rejected_record_a_status_without_a_price(tmp_path, monkeypatch):

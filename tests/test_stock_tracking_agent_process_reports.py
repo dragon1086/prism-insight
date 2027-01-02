@@ -294,6 +294,44 @@ async def test_kr_mirror_failures_keep_buy_and_sell_legacy_commits(monkeypatch):
     assert "hunter2" not in str(comparison)
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize("journal_fails", [False, True])
+async def test_kr_deferred_journal_changes_only_when_it_is_written(journal_fails):
+    async def sell(deferred):
+        agent = StockTrackingAgent.__new__(StockTrackingAgent)
+        agent.conn = sqlite3.connect(":memory:")
+        agent.cursor = agent.conn.cursor()
+        agent.cursor.execute(TABLE_STOCK_HOLDINGS)
+        agent.cursor.execute(TABLE_TRADING_HISTORY)
+        agent.position_ledger_shadow_enabled = False
+        agent.message_queue, agent._msg_types = [], []
+        agent._account_scope = lambda: ("ACC1", "primary")
+        agent._get_trigger_win_rate = lambda _trigger: ""
+        agent._create_journal_entry = AsyncMock(
+            side_effect=RuntimeError("journal unavailable") if journal_fails else None)
+        stock = {"id": 1, "ticker": "005930", "company_name": "Samsung", "buy_price": 100.0,
+                 "buy_date": "2026-07-01 09:00:00", "current_price": 92.0, "account_key": "ACC1",
+                 "account_name": "primary", "scenario": json.dumps({"stop_loss": 93})}
+        agent.cursor.execute(
+            "INSERT INTO stock_holdings (id, account_key, ticker, company_name, buy_price, buy_date) "
+            "VALUES (1, 'ACC1', '005930', 'Samsung', 100.0, '2026-07-01 09:00:00')")
+        agent.conn.commit()
+        journals = [] if deferred else None
+        assert await agent.sell_stock(stock, "stop", exit_kind="stop", deferred_journals=journals) is True
+        ledger = agent.conn.execute(
+            "SELECT ticker, buy_price, sell_price, profit_rate, holding_days, scenario, exit_kind "
+            "FROM trading_history").fetchall()
+        assert agent.conn.execute("SELECT COUNT(*) FROM stock_holdings").fetchone() == (0,)
+        if deferred:
+            agent._create_journal_entry.assert_not_awaited()
+            assert len(journals) == 1
+            await journals[0]()  # a failing journal is swallowed here, as it was inline
+        agent._create_journal_entry.assert_awaited_once()
+        return ledger, agent.message_queue, agent._create_journal_entry.await_args
+
+    assert await sell(deferred=True) == await sell(deferred=False)
+
+
 def test_kr_position_kill_switch_skips_shadow_write():
     agent = StockTrackingAgent.__new__(StockTrackingAgent)
     agent.conn = sqlite3.connect(":memory:")
