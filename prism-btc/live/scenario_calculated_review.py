@@ -890,9 +890,9 @@ def allocation_system_prompt(base):
 def _draft_inputs(frozen_snapshot, frozen_context, contract, draft_schema, payload, *,
                   action_contract, prepared_reaction_room_enabled, first_defense_origin,
                   candidate_schema, wait_only):
-    context = frozen_context
     prepared = None
-    if (action_contract and type(context.get('prepared_entry_plans_version')) is int and context['prepared_entry_plans_version']==1
+    version = frozen_context.get('prepared_entry_plans_version')
+    if (action_contract and type(version) is int and version == 1
             and frozen_context.get('scenario_id') is None and draft_schema['properties']['candidates']['maxItems']>0):
         from live.scenario_entry_plans import prepare, constrain
         menu=prepare(frozen_snapshot,frozen_context,build_ma_structure_context(frozen_snapshot,frozen_context))

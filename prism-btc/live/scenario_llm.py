@@ -186,6 +186,15 @@ def holding_management_instructions(text, context):
     return text + guidance
 
 
+_FOCUS = {
+    'CONTINUATION_CHECK': 'Compare the cost of waiting with the cost of entering late. Identify any genuinely missing confirmation.',
+    'BREAKOUT_CHECK': 'Check continuation versus a failed break. State whether a price crossing alone suffices or a retest adds evidence.',
+    'CORRIDOR': 'Compare room to the opposing boundary with costs and failure risk. Preserve a bounded goal.',
+    'MIXED': 'Distinguish a pullback from a reversal. Identify the next confirmed evidence that would change the decision.',
+    'UNKNOWN': 'Primary evidence is incomplete. Do not infer continuation or a clear path.',
+}
+
+
 def system_instructions(context):
     """One policy source for single-proposal and calculated review callers."""
     from live.scenario_contract import flat_wait_only
@@ -196,6 +205,9 @@ def system_instructions(context):
             text += "Flat WAIT only. Explain the restriction and evidence needed for a future review. Do not propose an entry.\n"
         else:
             text += FLAT_ENTRY_PROMPT
+            focus = context.get("review_focus")
+            if isinstance(focus, str) and focus in _FOCUS:
+                text += "Review emphasis only. No change to permissions, risk or protection. " + _FOCUS[focus] + "\n"
     if context.get('pending_entries') and context.get('pending_wait_policy_version') == 1:
         text += PENDING_WAIT_PROMPT
     if type(context.get('entry_contract_version')) is int and context['entry_contract_version'] in (1, 2):
@@ -205,7 +217,7 @@ def system_instructions(context):
 absent flags are UNKNOWN. Use OBSERVE with WAIT, PROBE with OPEN when requested.
 Reentry needs independent current evidence and exact changed_evidence paths, not just
 changed numbers or a prior win. No promotion arithmetic or higher cap requests.
-Protection survives entry expiry.
+Native protection survives entry expiry.
 baseline_kind is historical, not current first_observation. Unsettled exposure grants no attempt.
 """
         recovery = context.get("recovery") or {}

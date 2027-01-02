@@ -16,7 +16,7 @@ from tests.test_scenario_replay import inputs
 
 
 def observed_settings():
-    return dict(zip(SETTING_KEYS, ("1", "0.9", "5", "2", None, None, None, None, None), strict=True))
+    return dict(zip(SETTING_KEYS, ("1", "0.9", "5", "2", None, None, None, None, None, None), strict=True))
 
 
 def test_twin_contract_uses_live_arguments_and_rejects_implicit_settings():
@@ -76,6 +76,7 @@ def test_operational_twin_runs_native_review_and_frozen_replay(tmp_path, with_wi
     settings = observed_settings()
     if with_window:
         settings["BTC_DEMO_OBSERVE_LOSS_STREAK"] = "true"
+        settings["BTC_REGIME_FRAMING"] = "true"
         settings["BTC_FIRST_BREAK_REVIEW"] = "2:0.5"
         start = bundle["start_ms"] // 1000
         settings["BTC_RESIDUAL_PROTECTION_WINDOW"] = f"{start}:{start + 300}"
@@ -125,7 +126,8 @@ def test_default_twin_rejects_drift_before_writing(tmp_path):
         contract_for(bundle, "OHLC", 1., 10000., policy_profile="current-live-v2", deployment=pin)
 
 
-def test_default_twin_draft_select_native_stop_and_settlement(tmp_path):
+@pytest.mark.parametrize("framing", [False, True])
+def test_default_twin_draft_select_native_stop_and_settlement(tmp_path, framing):
     from backtest.scenario_tape import digest
     from tests.test_scenario_calculated_replay import wire
     from tests.test_scenario_review_guard import model_receipt_hash
@@ -139,6 +141,8 @@ def test_default_twin_draft_select_native_stop_and_settlement(tmp_path):
     def generate(**request):
         payload = restore_model_input(json.loads(request["user_prompt"]))
         ctx = payload["contract_context"]
+        assert ("review_focus" in ctx) is framing
+        assert ("Review emphasis only" in request["system_prompt"]) is framing
         if "selection_token" in request["response_schema"]["properties"]:
             phases.append("SELECT")
             candidate = next(x for x in payload["calculated_candidates"]["candidates"] if x["eligible"])
@@ -163,7 +167,10 @@ def test_default_twin_draft_select_native_stop_and_settlement(tmp_path):
             response = dict(wait_proposal=wait, candidates=[entry], no_candidate_reason="")
         return SimpleNamespace(text=json.dumps(response))
 
-    kwargs = dict(tape_path=tmp_path/"tape.gz", deployment=deployment(observed_settings()))
+    settings = observed_settings()
+    if framing:
+        settings["BTC_REGIME_FRAMING"] = "true"
+    kwargs = dict(tape_path=tmp_path/"tape.gz", deployment=deployment(settings))
     with network_boundary("frozen") as denied:
         recorded = run_replay(bundle, market, tmp_path/"record", mode="fixture",
                               model_generator=generate, clock_monotonic=lambda: 0., **kwargs)

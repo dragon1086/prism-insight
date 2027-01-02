@@ -327,6 +327,7 @@ jobs:
             prism-btc/tests/test_scenario_normalization.py \
             prism-btc/tests/test_scenario_normalization_execution.py \
             prism-btc/tests/test_scenario_tp_ladder.py \
+            prism-btc/tests/test_scenario_policy_boundaries.py \
             prism-btc/tests/test_scenario_prompt_logic.py \
             prism-btc/tests/test_scenario_entry_plans.py \
             prism-btc/tests/test_scenario_timeframe_priority.py \

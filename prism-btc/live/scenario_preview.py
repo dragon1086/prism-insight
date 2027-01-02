@@ -23,6 +23,7 @@ from live.scenario_analysis_frames import ANALYSIS_FRAMES
 
 def response_contract(context):
     from live.scenario_contract import identity_fields, response_schema
+    fraction = context.get("scenario_risk_fraction", .02)
     contract = {
         **identity_fields(context),
         "action": " | ".join(response_schema(context)["properties"]["action"]["enum"]),
@@ -47,7 +48,7 @@ def response_contract(context):
                   "For OPEN the exit reference is quantity-weighted entry price; for active ADJUST it is current mark_price, NOT average entry. LONG TP must be strictly above reference, SHORT TP below. Partial SL must lie strictly between reference and hard_stop.",
                   "Each exit list separately has fractions sum <=1; do not sum TP and partial SL lists together. Leftover may be a hard-stop-protected runner. target_qty=floor_down(max(0,min(remaining_capacity,revision_allocation*fraction-same_intent_target_fills)),quantity_step), not (allocation-fills)*fraction. New ADJUST uses a new remaining-position basis. Skip below-minimum quantities; never round up.",
                   "Flexible TP ladder: prefer evaluating 1–3 structure-based near/intermediate/extension targets with no fixed allocation or spacing. Fewer targets or [] for a justified SL-protected runner remain allowed. Use minimum_quantity/quantity_step to avoid dust tiers, and never restore filled same-intent quotas. Under full-exit allocation, when TP fractions sum to one the last TP absorbs remaining lots. Otherwise floor remainder stays under Full SL. Partial stops never absorb rounding dust. LONG prices increase near-to-far; SHORT decrease. Adjust current remaining exposure, never original size after exits. WAIT keeps existing targets; ADJUST supplies the complete replacement plan.",
-                  "Budget=host initial_equity*scenario_risk_fraction (default 0.02), fixed from accepted OPEN including unfilled entries until reconciled flat. Profits do not enlarge it.",
+                  f"Budget=host initial_equity*{fraction:g}, fixed from accepted OPEN including unfilled entries until reconciled flat. Profits do not enlarge it.",
                   "For each lot D=price-hard_stop for LONG, hard_stop-price for SHORT. New/pending entries require D>0; filled positions allow profitable stops using max(0,D). Lot risk=quantity*(max(0,D)+price*estimated_cost_rate+hard_stop*slippage_bps/10000).",
                   "Total risk=realized_loss+fees_paid+funding_paid+filled lot risk+ALL current pending lot risk+new lot risk. For new entries total risk <= budget; requested cancellation does not remove pending risk. Unknown costs are not zero.",
                   "New order risk <= ORIGINAL budget*confidence AND remaining budget, not remaining budget*confidence. Round quantity DOWN to the supplied quantity_step and obey minimum_quantity/minimum_notional and price_tick. Code is the final risk/precision authority."]}
@@ -80,8 +81,6 @@ def response_contract(context):
                 'Separate host waiting lease starts at next boundary+120s, cap original creation+1h; '
                 'only selected explicit pending_renewal may extend waiting. Cancellation is asynchronous; late fills remain possible. '
                 'Never pre-buffer conditional limits or resubmit under a waiting lease.')
-    fraction = context.get("scenario_risk_fraction", .02)
-    contract["rules"] = [rule.replace("initial_equity*0.02", f"initial_equity*{fraction:g}") for rule in contract["rules"]]
     if context.get("recovery_contract_version") in (1, 2):
         contract["recovery"] = {"decision": "OBSERVE | PROBE", "reason": "1..600 characters",
             "changed_evidence": ["exact numeric paths from contract_context.recovery.changed_evidence"],

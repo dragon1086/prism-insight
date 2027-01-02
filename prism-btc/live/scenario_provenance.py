@@ -38,6 +38,7 @@ _current = ContextVar('scenario_audit', default=None)
 def review_policy_binding(*, research_mode="legacy"):
     """Opt-in identity, separate from the default legacy policy manifest."""
     # Literal, opt-in imports keep this loader independent of supplied names.
+    from core import scenario_review_focus, scenario_opposed_entry
     from analysis import scenario_review_tape
     from backtest import scenario_tape
     from live import (scenario_calculated_review, scenario_review_adapter,
@@ -55,6 +56,8 @@ def review_policy_binding(*, research_mode="legacy"):
     root = Path(__file__).resolve().parents[1]
     modules = {
         'analysis/scenario_review_tape.py': scenario_review_tape,
+        'core/scenario_review_focus.py': scenario_review_focus,
+        'core/scenario_opposed_entry.py': scenario_opposed_entry,
         'backtest/scenario_tape.py': scenario_tape,
         'live/scenario_calculated_review.py': scenario_calculated_review,
         'live/scenario_review_adapter.py': scenario_review_adapter,
@@ -211,7 +214,9 @@ def _manifest():
     if sys.modules.get('live.scenario_entry_geometry') is not scenario_entry_geometry:
         raise ValueError('review_mixed_loaded_policy')
     root = Path(__file__).resolve().parents[1]
-    policy_files = ['core/scenario_convergence.py', 'live/scenario_llm.py', 'live/scenario_contract.py',
+    from core import scenario_review_focus, scenario_opposed_entry  # noqa: F401
+    policy_files = ['core/scenario_review_focus.py', 'core/scenario_opposed_entry.py',
+                    'core/scenario_convergence.py', 'live/scenario_llm.py', 'live/scenario_contract.py',
                     'live/scenario_recovery.py',
                     'live/scenario_review_memory.py',
                     'live/scenario_runner_economics.py',
@@ -254,10 +259,11 @@ def _manifest():
             execution_parity[name] = _loaded_parity(name, source, selected_names)
         else:
             context_name = '_context' if 'runtime' in name else 'context'
-            execution_names = ({'_tick', '_reconcile', '_context', '_enabled', '_valid_open_entry', '_apply_review',
+            execution_names = ({'_restricted_observation', '_prepare_review_context', '_recorded_proposal',
+                                '_tick', '_reconcile', '_context', '_enabled', '_valid_open_entry', '_apply_review',
                                 '_entry_contract_exit', '_entry_contract_registered', '_entry_goal_registered'} if 'runtime' in name else
                 {'_accounting', '_funding_schedule', 'capture_financial_evidence', '_cache_fee_evidence', '_flat_fee_evidence',
-                 '_risk_accounting', '_daily', 'reconcile', 'capture_account'})
+                 '_risk_accounting', '_daily', '_reconcile_children', 'reconcile', 'capture_account'})
             selected_names = {context_name} | execution_names
             selected = [node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)
                         and node.name == context_name]

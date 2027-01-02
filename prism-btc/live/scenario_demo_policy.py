@@ -16,6 +16,7 @@ SETTING_KEYS = (
     "BTC_BREAKOUT_SIZE_TRIAL",
     "BTC_DEMO_OBSERVE_LOSS_STREAK",
     "BTC_FIRST_BREAK_REVIEW",
+    "BTC_REGIME_FRAMING",
 )
 
 
@@ -66,6 +67,7 @@ def decision_protection_options(environment):
     return dict(
         holding_comparison_fraction=fraction if 0 < fraction < 1 else None,
         first_close_slots=int(raw),
+        regime_framing=environment.get("BTC_REGIME_FRAMING") == "true",
         first_break=_first_break(environment.get("BTC_FIRST_BREAK_REVIEW")),
         observe_loss_streak=environment.get("BTC_DEMO_OBSERVE_LOSS_STREAK") == "true",
         size_trial=_size_trial(environment.get("BTC_BREAKOUT_SIZE_TRIAL")),
