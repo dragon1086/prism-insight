@@ -372,7 +372,7 @@ def _check_price_stale(conn, mode: str, now: datetime) -> dict | None:
 
 def _pending_execution_detail(conn, current_pending, current):
     """Use only recent audit evidence for an unresolved, nonhistorical intent."""
-    fallback = '주문 처리 또는 정산 확인이 끝나지 않았습니다.'
+    fallback = ''
     try:
         rows = conn.execute(
             "SELECT intent_id,observed_at,body FROM llm_scenario_audit_events "
@@ -380,6 +380,8 @@ def _pending_execution_detail(conn, current_pending, current):
         row = rows.fetchone()
         if row and row[0] in current_pending and 0 <= current - row[1] <= 180:
             event = json.loads(row[2])
+            if event.get('child_kind') == 'reduce' and event.get('lookup_issue') == 'executions_empty':
+                return '감축 주문의 체결 상세가 조회되지 않습니다. 잔량과 익절 주문 복원 여부를 확인하세요.'
             if event.get('child_kind') == 'native_sl' and event.get('lookup_issue') == 'executions_empty':
                 return '거래소 손절 주문의 체결 상세가 조회되지 않아 정산을 확인할 수 없습니다.'
     except (sqlite3.Error, TypeError, ValueError, AttributeError):
@@ -445,20 +447,22 @@ def _check_execution_stalled(conn, mode: str, now: datetime) -> dict | None:
         protected = (protection.get('status') == 'protection_checked' and type(stamp) in (int,float)
                      and math.isfinite(stamp) and 0 <= current-stamp <= 180)
         detail = '최근 보호 점검은 정상이나 판단 재개와는 별개입니다.' if protected else '최근 보호 상태도 별도 확인이 필요합니다.'
+        reason = _pending_execution_detail(conn, current_pending, current)
+        prefix = f'{reason} ' if reason else ''
         at, until = decision.get('at'), decision.get('management_expires_at')
         if (len(unknown) == 1 and decision.get('status') == 'wait' and decision.get('management_only') is True
                 and type(at) in (int,float) and math.isfinite(at) and 0 <= current-at <= 360
                 and type(until) in (int,float) and math.isfinite(until) and current < until):
             return dict(level='alert',code='execution_stalled',msg=(
-                f'주문 결과 미확정 {len(unknown)}건을 보존하고 있습니다 — {age_text}. '
+                f'{prefix}주문 결과 미확정 {len(unknown)}건을 보존하고 있습니다 — {age_text}. '
                 '최근 보유 관망 판단은 제한 관리 범위에서 완료됐지만 신규 진입은 차단되어 있습니다. '
                 f'원 주문과 전체 정산이 확인된 것은 아닙니다. {detail}'))
         if not unknown:
-            reason = _pending_execution_detail(conn, current_pending, current)
+            reason = reason or '주문 처리 또는 정산 확인이 끝나지 않았습니다.'
             return dict(level='alert', code='execution_stalled', msg=(
                 f'{reason} 새 매매 판단 보류 중입니다. 마지막 판단 기준 {age_text}. {detail}'))
         return dict(level='alert',code='execution_stalled',msg=(
-            f'주문 결과 미확정으로 새 매매 판단이 보류되어 있습니다 — {age_text}, 미확정 주문 {len(unknown)}건. '
+            f'{prefix}주문 결과 미확정으로 새 매매 판단이 보류되어 있습니다 — {age_text}, 미확정 주문 {len(unknown)}건. '
             f'시세 관측이 갱신되어도 해결된 상태가 아닙니다. {detail}'))
     except Exception:
         return None  # Other price/daemon/protection checks remain independent.
