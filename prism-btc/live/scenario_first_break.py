@@ -49,7 +49,7 @@ def start(snapshot, plan, options):
         return None
 
 
-def _position(origin, ctx, slot):
+def _position(origin, ctx, slot, *, require_crossed_fill=True):
     """Require the untouched OPEN, full original fill and untouched exit quotas."""
     p, thesis = ctx["current_plan"], ctx["entry_thesis"]
     (entry,) = p["entries"]
@@ -86,7 +86,7 @@ def _position(origin, ctx, slot):
         and 0 < qty == _number(entry["quantity"]) == _number(thesis["initial_filled_quantity"])
         and qty == _number(anchor["confirmed_filled_quantity"])
         and 0 < fill == _number(thesis["initial_fill_average"])
-        and sign * (fill - _number(origin["edge"])) > 0
+        and (not require_crossed_fill or sign * (fill - _number(origin["edge"])) > 0)
         and p["hard_stop"] == ctx["previous_hard_stop"] == thesis["initial_hard_stop"]
         and not any(
             ctx.get(k)

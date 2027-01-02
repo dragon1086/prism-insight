@@ -19,7 +19,7 @@ import math
 import sqlite3
 import time
 import uuid
-from live import scenario_first_break
+from live import scenario_first_break, scenario_extension_review
 from live import scenario_management_quarantine as quarantine
 from live import scenario_incident_epoch as incident_epoch
 from contextlib import ExitStack, contextmanager
@@ -181,7 +181,7 @@ class ScenarioRuntime:
                  entry_goal_enabled=False, convergence_entry_enabled=False, approved_rearm_enabled=False,
                  opposed_entry_room_ratio=None, pre_target_protection=None, prepared_reaction_room_enabled=False, first_close_slots=0,
                  holding_comparison_fraction=None, residual_window=None, size_trial=None,
-                 observe_loss_streak=False, first_break=None, regime_framing=False):
+                 observe_loss_streak=False, first_break=None, regime_framing=False, extension_fraction=None):
         if type(entry_goal_enabled) is not bool or (entry_goal_enabled and
                 (not entry_contract_enabled or not calculated_review_enabled)):
             raise ValueError('entry_goal_requires_calculated_contract')
@@ -196,6 +196,7 @@ class ScenarioRuntime:
             and getattr(broker, "lane", None) == "MAIN")
         self.size_trial = size_trial if demo_review else None
         self.first_break = first_break if demo_review else None
+        self.extension_fraction = extension_fraction if demo_review else None
         self.regime_framing = demo_review and regime_framing is True
         self.residual_window = residual_window if (pre_target_protection is not None and
             calculated_review_enabled and entry_contract_enabled and convergence_entry_enabled) else None
@@ -535,7 +536,8 @@ class ScenarioRuntime:
                     'entry_contract_version', 'registered_entry_contract', 'entry_contract_status',
                     'entry_contract_failure_rule', 'entry_contract_observation', 'previous_thesis_assessment',
                     'breakout_cap', 'entry_convergence', 'entry_goal_source', 'entry_goal_untrusted', 'entry_goal_decision_slot', 'immediate_reduce_version',
-                    'explanation_contract_version', 'explanation_source', 'holding_comparison_fraction', 'first_break_review', 'review_focus'):
+                    'explanation_contract_version', 'explanation_source', 'holding_comparison_fraction', 'first_break_review', 'review_focus',
+                    scenario_extension_review.KEY):
             ctx.pop(key, None)
         if ('immediate_reduce_v1' in self.broker.capabilities
                 and callable(getattr(self.broker, 'prepare_reduce', None))):
@@ -898,6 +900,8 @@ class ScenarioRuntime:
                 ctx['review_focus'] = market_focus(snap)
         if self.first_break:
             scenario_first_break.present(current['active'], ctx, slot)
+        if self.extension_fraction is not None:
+            scenario_extension_review.present(self.conn, snap, ctx, slot, self.extension_fraction)
 
     def _recorded_proposal(self, snap, ctx, slot):
         """Persist the exact model exchange and verify its inputs before validation."""
@@ -1186,6 +1190,8 @@ class ScenarioRuntime:
                                            fresh, bindings=review_bindings, research_mode=self.research_review_mode,
                                            prepared_reaction_room_enabled=self.prepared_reaction_room_enabled)
                     payload, validated = guarded["payload"], guarded["validated"]
+                    if not scenario_extension_review.confirmed(ctx, fresh, validated):
+                        return {"status": "rejected_no_action", "reason": "extension_unconfirmed"}
                     if self.first_break and not scenario_first_break.confirmed(ctx, fresh, validated):
                         return {"status": "rejected_no_action", "reason": "first_break_unconfirmed"}
                     self._record_calculated_review(slot, dict(kind="FRESH_REVIEW_RECEIPT",
@@ -1280,6 +1286,8 @@ class ScenarioRuntime:
                             raise EntryConvergenceRejection(str(exc)) from exc
                     commit_at = post_validation_at
                     validated = final_guard["validated"]
+                    if not scenario_extension_review.confirmed(ctx, commit_context, validated):
+                        return {"status": "rejected_no_action", "reason": "extension_unconfirmed"}
                     if self.first_break and not scenario_first_break.confirmed(ctx, commit_context, validated):
                         return {"status": "rejected_no_action", "reason": "first_break_unconfirmed"}
                     review_recheck = fresh
